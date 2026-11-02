@@ -451,7 +451,12 @@ function getProfile(id: string): Profile {
     // Deviation: keep layer activations non-decreasing with exposure. Unmixing
     // status densities can leave a tiny dip in a layer's toe (datasheet noise),
     // which would make deep shadows get darker as exposure rises.
-    for (const cv of conv) for (let i = 1; i < GRID; i++) if (cv[i] < cv[i - 1]) cv[i] = cv[i - 1];
+    // Positive (slide/instant) stocks get denser with less light, so for them keep
+    // activations non-increasing instead.
+    const positive = raw.filmType === "positive";
+    for (const cv of conv) for (let i = 1; i < GRID; i++) {
+      if (positive ? cv[i] > cv[i - 1] : cv[i] < cv[i - 1]) cv[i] = cv[i - 1];
+    }
     p.curves = conv;
     const sm2 = inv3(tdot(dens, sd));
     const measuredBase = [0, 1, 2].map(j => dMinSd.reduce((s, v, w) => s + v * dens[w][j], 0));
@@ -615,7 +620,35 @@ export const FILM_STOCKS = {
   "fujiSuperiaXtra400-scan": { negative: "fujiSuperiaXtra400", print: null, saturation: 1.4 },
   "kodakTriX400-2302": { negative: "kodakTriX400", print: "kodak2302", saturation: 0 },
   "kodak5222-2302": { negative: "kodak5222", print: "kodak2302", saturation: 0 },
-} as const satisfies Record<string, { negative: string; print: string | null; saturation: number }>;
+  // More cinema negatives on the 2383 projection print
+  "kodak5277-2383": { negative: "kodak5277", print: "kodak2383", saturation: 1 },
+  "kodak5293-2383": { negative: "kodak5293", print: "kodak2383", saturation: 1 },
+  "kodakExr5248-2383": { negative: "kodakExr5248", print: "kodak2383", saturation: 1 },
+  "kodak5247ii-2383": { negative: "kodak5247ii", print: "kodak2383", saturation: 1 },
+  "kodak5250-2383": { negative: "kodak5250", print: "kodak2383", saturation: 1 },
+  "kodak5206-2383": { negative: "kodak5206", print: "kodak2383", saturation: 1 },
+  "fujiEterna500Vivid-3513di": { negative: "fujiEterna500Vivid", print: "fuji3513di", saturation: 1 },
+  // More photo negatives, lab scanned
+  "kodakPortra800-scan": { negative: "kodakPortra800", print: null, saturation: 1.3 },
+  "kodakUltramax400-scan": { negative: "kodakUltramax400", print: null, saturation: 1.4 },
+  "fujiC200-scan": { negative: "fujiC200", print: null, saturation: 1.35 },
+  "fujiReala-scan": { negative: "fujiReala", print: null, saturation: 1.3 },
+  "fujiPro160c-scan": { negative: "fujiPro160c", print: null, saturation: 1.35 },
+  "fujiPro160s-scan": { negative: "fujiPro160s", print: null, saturation: 1.2 },
+  "fujiNatura1600-scan": { negative: "fujiNatura1600", print: null, saturation: 1.3 },
+  "agfaVista100-scan": { negative: "agfaVista100", print: null, saturation: 1.4 },
+  // Photo negatives printed on paper
+  "kodakPortra400-endura": { negative: "kodakPortra400", print: "kodakEndura", saturation: 1 },
+  "fujiPro400h-dp2": { negative: "fujiPro400h", print: "fujiCaDp2", saturation: 1 },
+  // Slide and instant film, viewed directly (no print or scan)
+  "fujiVelvia50-slide": { negative: "fujiVelvia50", print: null, reversal: true, saturation: 1 },
+  "fujiProvia100f-slide": { negative: "fujiProvia100f", print: null, reversal: true, saturation: 1 },
+  "kodakEktachrome100d-slide": { negative: "kodakEktachrome100d", print: null, reversal: true, saturation: 1 },
+  "kodachrome64-slide": { negative: "kodachrome64", print: null, reversal: true, saturation: 1 },
+  "fujiInstax-slide": { negative: "fujiInstax", print: null, reversal: true, saturation: 1 },
+  "fujiFp100c-slide": { negative: "fujiFp100c", print: null, reversal: true, saturation: 1 },
+  "kodakAerochrome-slide": { negative: "kodakAerochrome", print: null, reversal: true, saturation: 1 },
+} as const satisfies Record<string, { negative: string; print: string | null; saturation: number; reversal?: boolean }>;
 
 export type FilmStockId = keyof typeof FILM_STOCKS;
 
@@ -749,6 +782,31 @@ function buildChain(stock: FilmStockId, opts: FilmOptions): Chain {
   const projWhite = cctToXyz(6500);
   const keep = opts.crossover ?? DEFAULT_CROSSOVER;
   const sat = opts.saturation ?? def.saturation;
+
+  // ---- slide / instant film viewed directly (upstream: no print, no inversion) ----
+  if ("reversal" in def && def.reversal) {
+    const light = spectrumOf(cctToXyz(neg.raw.projectionKelvin ?? 6500));
+    const om = WL.map((_, w) => CMF[w].map(v => v * light[w] * pow10(-neg.dMinSd[w])));
+    const nsd = flat3(neg.sd, -LN10), omf = flat3(om, 1);
+    const project = (d0: number, d1: number, d2: number): Vec3 => {
+      let x = 0, y = 0, z = 0;
+      for (let w = 0, o = 0; w < N; w++, o += 3) {
+        const t = Math.exp(Math.min(0, nsd[o] * d0 + nsd[o + 1] * d1 + nsd[o + 2] * d2));
+        x += t * omf[o]; y += t * omf[o + 1]; z += t * omf[o + 2];
+      }
+      return [x, y, z];
+    };
+    // Clear film (the lightest the slide gets) is display white.
+    const white = project(0, 0, 0)[1] || 1;
+    const k = 1 / white;
+    const runRaw = (rgb: Vec3): Vec3 => {
+      exposeNegative(neg, toXyz(rgb), ev, D, tmp, corr);
+      const v = project(D[0], D[1], D[2]);
+      return [v[0] * k, v[1] * k, v[2] * k];
+    };
+    const balance = neutralAxis(runRaw, keep);
+    return { run: rgb => toDisplay(balance(runRaw(rgb)), sat, false) };
+  }
 
   // ---- colour negative -> print -> projection ----
   if (def.print) {

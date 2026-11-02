@@ -16,6 +16,8 @@ export interface RawFilm {
   exposureBase: number;
   lad: number[] | null;
   colorMasking: number | null;
+  /** Lamp the stock is meant to be viewed/projected under (reversal stocks). */
+  projectionKelvin?: number;
   /** log10 spectral sensitivity per layer (R, G, B order; one layer for B&W). */
   logSensitivity: number[][];
   /** Characteristic curves per layer as [log exposure, density] points. */

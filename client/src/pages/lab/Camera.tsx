@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Layers, Eye, EyeOff } from "lucide-react";
-import { DEFAULT_PARAMS, LOOKS, bakeLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
+import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, bakeLut, pickLook, sectionOf, type LabParams, type LookSection } from "@/lib/lab/pipeline";
+import { SectionChips } from "./SectionChips";
 import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame } from "@/lib/lab/video";
 
@@ -20,6 +21,7 @@ export function CameraView({ onCapture, onClose }: {
   const rendererRef = useRef<LabRenderer | null>(null);
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [look, setLook] = useState(DEFAULT_PARAMS.look);
+  const [section, setSection] = useState<LookSection>(() => { const l = LOOKS.find(x => x.id === DEFAULT_PARAMS.look); return l ? sectionOf(l) : "Signature"; });
   const [liveLook, setLiveLook] = useState(true);
   const [merge, setMerge] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -124,8 +126,9 @@ export function CameraView({ onCapture, onClose }: {
         {busy && <span className="absolute bottom-3 rounded-sm bg-black/70 px-3 py-1 text-xs">{busy}</span>}
       </div>
 
+      <div className="px-[max(12px,env(safe-area-inset-left))] pt-2"><SectionChips value={section} onChange={setSection} dark /></div>
       <div className="-mx-1 flex gap-2 overflow-x-auto px-[max(12px,env(safe-area-inset-left))] py-2">
-        {LOOKS.map(l => (
+        {(LOOKS_BY_SECTION.find(g => g.section === section)?.looks ?? LOOKS).map(l => (
           <button key={l.id} type="button" onClick={() => setLook(l.id)} aria-pressed={look === l.id}
             className={`shrink-0 rounded-sm border px-2.5 py-1 text-xs ${look === l.id ? "border-white bg-white text-black" : "border-white/25 text-white/85"}`}>
             {l.name}

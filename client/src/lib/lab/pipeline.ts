@@ -83,6 +83,8 @@ export interface Stock {
   id: string; name: string; note: string;
   /** "Film" stocks are rendered by the spectral film simulator; "Classic" ones by develop(). */
   group: "Film" | "Classic";
+  /** Where the look is listed in pickers. */
+  section?: LookSection;
   /** Simulator chain (negative + print/scan) for Film stocks. */
   sim?: FilmStockId;
   /** Simulator options (printer lights, crossover, saturation, exposure) for this look. */
@@ -104,6 +106,11 @@ export interface Stock {
 
 type ClassicStock = Omit<Stock, "group" | "sim">;
 
+/** Look picker sections, in display order. */
+export const LOOK_SECTIONS = ["Signature", "Cinema", "Photo", "Slide & Instant", "Black & White", "Classic"] as const;
+export type LookSection = typeof LOOK_SECTIONS[number];
+export const sectionOf = (s: Stock): LookSection => s.section ?? (s.group === "Classic" ? "Classic" : "Cinema");
+
 /**
  * Display-space finishing applied after the film simulation. Hue bends nudge
  * green and blue hues toward cyan (degrees, signed toward 180); chroma scales
@@ -121,8 +128,8 @@ const NEUTRAL: Stock = { id: "neutral", group: "Classic", name: "Kinora Neutral"
  * scan) simulation from published datasheet data. Film data and pipeline adapted
  * from spectral_film_lut by Jan Lohse (MIT); see ./filmsim. Names are our own.
  */
-const film = (id: string, name: string, sim: FilmStockId, note: string): Stock =>
-  ({ ...NEUTRAL, id, name, note, group: "Film", sim });
+const film = (id: string, name: string, sim: FilmStockId, note: string, section: LookSection = "Cinema", simOpts?: FilmOptions): Stock =>
+  ({ ...NEUTRAL, id, name, note, group: "Film", sim, section, ...(simOpts ? { simOpts } : {}) });
 
 /**
  * K-1 Kinora Print: the house look. A daylight cinema negative printed on
@@ -130,7 +137,7 @@ const film = (id: string, name: string, sim: FilmStockId, note: string): Stock =
  * greens and blues, dense blacks that keep detail and a long soft shoulder.
  */
 export const SIGNATURE: Stock = {
-  ...NEUTRAL, id: "kinora-k1", group: "Film", name: "K-1 Kinora Print", sim: "kodak5207-2383",
+  ...NEUTRAL, id: "kinora-k1", group: "Film", section: "Signature", name: "K-1 Kinora Print", sim: "kodak5207-2383",
   note: "The Kinora house look: dense print blacks with detail, soft highlights, even warm skin, quiet cyan-leaning greens and blues.",
   simOpts: { crossover: 0.15, saturation: 0.92 },
   finish: { greenBend: 14, blueBend: 10, chroma: 0.92, toe: 0.02, shoulder: 0.35, warmMid: 0.25, midContrast: 0.12 },
@@ -144,13 +151,38 @@ export const FILM_LOOKS: Stock[] = [
   film("film-200t", "N-200T Tungsten", "kodak5213-2383", "Mid-speed tungsten negative on print: crisp contrast and controlled highlights."),
   film("film-50d", "N-50D Fine Day", "kodak5203-2393", "Slow daylight negative on a premium print: fine detail, deep saturated color."),
   film("film-e500", "E-500 Soft Cine", "fujiEterna500-3513di", "Soft, low-saturation cinema negative on a gentle print: muted greens, quiet highlights."),
-  film("film-p400", "P-400 Portrait", "kodakPortra400-scan", "Portrait negative, lab scanned: forgiving latitude, warm natural skin, pastel highlights."),
-  film("film-p160", "P-160 Natural", "kodakPortra160-scan", "Fine-grain portrait negative scan: soft contrast and true-to-life color."),
-  film("film-g200", "G-200 Golden", "kodakGold200-scan", "Consumer daylight negative scan: warm golden cast, punchy reds and yellows."),
-  film("film-e100", "E-100 Vivid", "kodakEktar100-scan", "Fine-grain vivid negative scan: saturated color, clean blues, crisp contrast."),
-  film("film-h400", "H-400 Pastel", "fujiPro400h-scan", "Pastel portrait negative scan: airy highlights, cool-leaning greens, gentle skin."),
-  film("film-s400", "S-400 Street", "fujiSuperiaXtra400-scan", "Everyday 400-speed negative scan: snappy contrast, bright greens, street-photo color."),
-  film("film-m400", "M-400 Grit", "kodakTriX400-2302", "Classic 400-speed black and white negative printed on B&W print film: gritty mids, bright whites."),
+  film("film-5277", "N-320T Low Light", "kodak5277-2383", "Modern 320-speed tungsten cine negative on print: clean shadows, warm practicals, soft contrast."),
+  film("film-5293", "X-200T Nineties", "kodak5293-2383", "1990s tungsten cine negative on print: punchier contrast and a slightly harder, saturated edge."),
+  film("film-5248", "X-100T Eighties", "kodakExr5248-2383", "1980s 100-speed cine negative on print: fine grain, firm blacks, classic warm skin."),
+  film("film-5247", "C-125 Seventies", "kodak5247ii-2383", "1970s cine negative on print: denser color, richer reds and a vintage studio feel."),
+  film("film-5250", "C-50 Classic Day", "kodak5250-2383", "Early slow daylight cine negative on print: saturated, bright and a little old-Hollywood."),
+  film("film-5206", "B-200D Bright Day", "kodak5206-2383", "Bright daylight cine negative on print: lively color and crisp, clean highlights."),
+  film("film-e500v", "E-500V Vivid Cine", "fujiEterna500Vivid-3513di", "The vivid version of the soft cine negative: more color and contrast, still gentle highlights."),
+  film("film-p400", "P-400 Portrait", "kodakPortra400-scan", "Portrait negative, lab scanned: forgiving latitude, warm natural skin, pastel highlights.", "Photo"),
+  film("film-p160", "P-160 Natural", "kodakPortra160-scan", "Fine-grain portrait negative scan: soft contrast and true-to-life color.", "Photo"),
+  film("film-p800", "P-800 Night Portrait", "kodakPortra800-scan", "Fast portrait negative scan: warm skin under low light, open shadows.", "Photo"),
+  film("film-g200", "G-200 Golden", "kodakGold200-scan", "Consumer daylight negative scan: warm golden cast, punchy reds and yellows.", "Photo"),
+  film("film-u400", "U-400 Everyday", "kodakUltramax400-scan", "Drugstore 400-speed negative scan: warm, saturated, a little nostalgic.", "Photo"),
+  film("film-e100", "E-100 Vivid", "kodakEktar100-scan", "Fine-grain vivid negative scan: saturated color, clean blues, crisp contrast.", "Photo"),
+  film("film-h400", "H-400 Pastel", "fujiPro400h-scan", "Pastel portrait negative scan: airy highlights, cool-leaning greens, gentle skin.", "Photo"),
+  film("film-s400", "S-400 Street", "fujiSuperiaXtra400-scan", "Everyday 400-speed negative scan: snappy contrast, bright greens, street-photo color.", "Photo"),
+  film("film-c200", "C-200 Cool Day", "fujiC200-scan", "Budget daylight negative scan: cool greens and blues, slightly magenta skin, very 2000s.", "Photo"),
+  film("film-r100", "R-100 True Color", "fujiReala-scan", "Accurate-color 100-speed negative scan: faithful skin and neutral greys.", "Photo"),
+  film("film-160c", "P-160C Crisp", "fujiPro160c-scan", "Higher-contrast portrait negative scan: crisp edges, cleaner color separation.", "Photo"),
+  film("film-160s", "P-160S Soft Skin", "fujiPro160s-scan", "Low-contrast portrait negative scan: soft, even skin and calm color.", "Photo"),
+  film("film-n1600", "N-1600 Low Light", "fujiNatura1600-scan", "Very fast negative scan made for available light: natural, slightly cool night color.", "Photo"),
+  film("film-a100", "A-100 Holiday", "agfaVista100-scan", "Consumer European negative scan: bright reds, warm sun, holiday-snapshot color.", "Photo"),
+  film("film-p400p", "P-400 Paper Print", "kodakPortra400-endura", "Portrait negative printed on color paper: richer reds, denser blacks, darkroom feel.", "Photo"),
+  film("film-h400p", "H-400 Paper Print", "fujiPro400h-dp2", "Pastel negative printed on archival color paper: soft and clean with a paper-white glow.", "Photo"),
+  film("film-v50", "V-50 Saturated Slide", "fujiVelvia50-slide", "Slow, saturated slide film: deep blacks, vivid landscapes, little room in the highlights.", "Slide & Instant", { exposure: -0.3 }),
+  film("film-r100f", "R-100F Neutral Slide", "fujiProvia100f-slide", "Neutral slide film: accurate color with slide-film snap.", "Slide & Instant", { exposure: -0.3 }),
+  film("film-e100d", "E-100D Clean Slide", "kodakEktachrome100d-slide", "Clean daylight slide film: crisp contrast, cool-neutral color, bright whites.", "Slide & Instant", { exposure: -0.3 }),
+  film("film-k64", "K-64 Vintage Slide", "kodachrome64-slide", "The classic mid-century slide look: dense reds, deep shadows, warm vintage color.", "Slide & Instant", { exposure: -0.3 }),
+  film("film-inst", "I-1000 Instant", "fujiInstax-slide", "Instant print: soft contrast, warm skin, pale sky and a dreamy, slightly faded feel.", "Slide & Instant", { exposure: -0.8 }),
+  film("film-pa100", "F-100 Peel-Apart", "fujiFp100c-slide", "Peel-apart instant film: soft creamy color and gentle, low-contrast highlights.", "Slide & Instant", { exposure: -0.8 }),
+  film("film-ir40", "IR-40 False Color", "kodakAerochrome-slide", "Color-infrared style false color: reds turn gold, greens go strange. A surreal effect look.", "Slide & Instant"),
+  film("film-m400", "M-400 Grit", "kodakTriX400-2302", "Classic 400-speed black and white negative printed on B&W print film: gritty mids, bright whites.", "Black & White"),
+  film("film-m250", "M-250 Cine Mono", "kodak5222-2302", "Black and white cinema negative on B&W print film: smooth tones, deep blacks, silvery highlights.", "Black & White"),
 ];
 
 const CLASSIC: ClassicStock[] = [
@@ -176,6 +208,10 @@ const CLASSIC: ClassicStock[] = [
 
 /** Every look: film-simulated stocks first (the default group), then the hand-designed Classic set. */
 export const LOOKS: Stock[] = [...FILM_LOOKS, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))];
+
+/** Looks grouped by picker section, in display order (empty sections dropped). */
+export const LOOKS_BY_SECTION: { section: LookSection; looks: Stock[] }[] =
+  LOOK_SECTIONS.map(section => ({ section, looks: LOOKS.filter(l => sectionOf(l) === section) })).filter(g => g.looks.length);
 
 const MID = 0.18; // scene middle grey
 

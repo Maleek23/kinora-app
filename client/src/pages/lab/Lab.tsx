@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { goBack } from "@/lib/nav-history";
+import { SectionChips } from "./SectionChips";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOKS_BY_SECTION, sectionOf, type LookSection, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
@@ -605,6 +606,9 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
+  // Show the section holding the current look; the chips switch sections.
+  const currentLook = LOOKS.find(l => l.id === params.look);
+  const [section, setSection] = useState<LookSection>(currentLook ? sectionOf(currentLook) : "Signature");
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [saving, setSaving] = useState(false);
   const [learning, setLearning] = useState(false);
@@ -664,13 +668,13 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
         </div>
       )}
       <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Kinora stocks</p>
+      <SectionChips value={section} onChange={setSection} />
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {LOOKS.map(l => (
+        {(LOOKS_BY_SECTION.find(g => g.section === section)?.looks ?? LOOKS).map(l => (
           <button key={l.id} type="button" onClick={() => setParams(pickLook(params, l.id))} aria-pressed={params.look === l.id}
             className={`w-24 shrink-0 rounded-sm border p-1.5 text-left ${params.look === l.id ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
             <div className="flex h-10 overflow-hidden rounded-md">{swatches[l.id].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
-            <div className="mt-1 truncate text-xs font-medium">{l.name}</div>
-            <div className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--lab-muted)]">{l.group}</div>
+            <div className="mt-1 line-clamp-2 text-xs font-medium leading-tight">{l.name}</div>
           </button>
         ))}
         {custom && (
@@ -1016,3 +1020,4 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
     </div>
   );
 }
+
