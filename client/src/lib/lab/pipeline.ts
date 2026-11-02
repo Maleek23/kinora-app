@@ -173,12 +173,18 @@ export function imageStats(px: Uint8ClampedArray, map?: (c: Vec3) => Vec3): LabS
  * reference can't tear the image apart.
  */
 export function matchLut(src: LabStats, ref: LabStats, title: string, size = 33): CustomLut {
-  const ratio = src.std.map((s, j) => Math.min(2, Math.max(0.5, ref.std[j] / s)));
+  // Copy the reference's colour fully, but its brightness only partly: a daylight
+  // reference shouldn't turn a night shot into day, or blow out its highlights
+  const ratio = src.std.map((s, j) => {
+    const r = ref.std[j] / s;
+    return j === 0 ? Math.min(1.25, Math.max(0.8, r)) : Math.min(2, Math.max(0.5, r));
+  });
+  const target = ref.mean.map((m, j) => (j === 0 ? src.mean[0] + (m - src.mean[0]) * 0.3 : m)) as Vec3;
   const data = new Float32Array(size ** 3 * 3), st = 1 / (size - 1);
   let i = 0;
   for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
     const l = srgbToLab([r * st, g * st, b * st]);
-    const m = l.map((v, j) => (v - src.mean[j]) * ratio[j] + ref.mean[j]) as Vec3;
+    const m = l.map((v, j) => (v - src.mean[j]) * ratio[j] + target[j]) as Vec3;
     m[0] = Math.min(100, Math.max(0, m[0]));
     const o = labToSrgb(m);
     data[i++] = clamp01(o[0]); data[i++] = clamp01(o[1]); data[i++] = clamp01(o[2]);
