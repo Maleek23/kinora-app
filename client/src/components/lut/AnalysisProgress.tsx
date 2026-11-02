@@ -136,7 +136,7 @@ export function AnalysisProgress({ isActive, onComplete }: AnalysisProgressProps
   const currentStage = ANALYSIS_STAGES[currentStageIndex];
 
   return (
-    <Card className="p-8 border-2 border-primary/20 bg-gradient-to-br from-background to-primary/5 relative overflow-hidden">
+    <Card className="p-8 border-2 border-primary/20 bg-card relative overflow-hidden">
       <div className="relative z-10 space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">

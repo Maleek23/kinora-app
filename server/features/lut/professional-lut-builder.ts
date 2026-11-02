@@ -58,8 +58,13 @@ export function buildLUTFromColorScience(
     }
   }
   
-  // Apply smoothing to reduce banding
-  return smoothLUT(lutMap, gridSize);
+  // This used to return smoothLUT(lutMap, gridSize): a 3x3x3 box filter applied
+  // to every LUT to hide the banding produced by nearest-neighbour lookup. The
+  // blur also corrupted the transform itself — nodes stopped holding the values
+  // the colour science computed. Sampling is now interpolated through
+  // color-core, so the banding is gone at its source and the LUT is returned
+  // exactly as computed.
+  return lutMap;
 }
 
 /**
@@ -341,69 +346,4 @@ function hexToLab(hex: string): Lab {
   };
   
   return rgbToLab(rgb);
-}
-
-/**
- * Smooth 3D LUT to reduce banding
- * Applies a 3x3x3 box filter to each LUT point while preserving identity corners
- */
-function smoothLUT(lutMap: LUTPoint[], gridSize: number): LUTPoint[] {
-  const smoothed: LUTPoint[] = [];
-  const maxIdx = gridSize - 1;
-  
-  for (let b = 0; b < gridSize; b++) {
-    for (let g = 0; g < gridSize; g++) {
-      for (let r = 0; r < gridSize; r++) {
-        const idx = b * gridSize * gridSize + g * gridSize + r;
-        
-        // Preserve the 8 cube corners (identity points)
-        const isCorner = (r === 0 || r === maxIdx) && 
-                         (g === 0 || g === maxIdx) && 
-                         (b === 0 || b === maxIdx);
-        
-        if (isCorner) {
-          smoothed.push(lutMap[idx]);
-          continue;
-        }
-        
-        // Collect neighboring points (3x3x3 kernel)
-        let sumR = 0, sumG = 0, sumB = 0;
-        let count = 0;
-        
-        for (let db = -1; db <= 1; db++) {
-          for (let dg = -1; dg <= 1; dg++) {
-            for (let dr = -1; dr <= 1; dr++) {
-              const nb = b + db;
-              const ng = g + dg;
-              const nr = r + dr;
-              
-              // Check bounds
-              if (nb >= 0 && nb < gridSize && 
-                  ng >= 0 && ng < gridSize && 
-                  nr >= 0 && nr < gridSize) {
-                const nidx = nb * gridSize * gridSize + ng * gridSize + nr;
-                const point = lutMap[nidx];
-                
-                // Weight: center point gets more weight
-                const weight = (dr === 0 && dg === 0 && db === 0) ? 3 : 1;
-                
-                sumR += point.r * weight;
-                sumG += point.g * weight;
-                sumB += point.b * weight;
-                count += weight;
-              }
-            }
-          }
-        }
-        
-        smoothed.push({
-          r: sumR / count,
-          g: sumG / count,
-          b: sumB / count,
-        });
-      }
-    }
-  }
-  
-  return smoothed;
 }

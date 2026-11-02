@@ -37,21 +37,6 @@ export function PageShell({
 }: PageShellProps) {
   return (
     <div className="relative min-h-screen bg-background">
-      {/* Shared background texture */}
-      <div
-        className="fixed inset-0 pointer-events-none z-0"
-        style={{
-          backgroundImage: `
-            linear-gradient(rgba(107, 124, 237, 0.03) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(107, 124, 237, 0.03) 1px, transparent 1px)
-          `,
-          backgroundSize: "24px 24px",
-          imageRendering: "pixelated",
-          maskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
-          WebkitMaskImage: `linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)`,
-        }}
-      />
-
       <main className={`relative z-10 mx-auto px-4 md:px-6 py-8 md:py-12 ${WIDTHS[width]} ${className}`}>
         <header className="mb-10 max-w-3xl space-y-4">
           <div className="flex items-start gap-4">

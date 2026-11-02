@@ -6,6 +6,7 @@ import session from "express-session";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { storage } from "./storage";
+import { isAdminEmail, withAdminTier, ADMIN_TIER } from "./admins";
 import { User as SelectUser } from "@shared/schema";
 import { validatePassword } from "../middleware/validation";
 import { authRateLimiter } from "../middleware/rateLimiter";
@@ -46,7 +47,15 @@ export function setupAuth(app: Express) {
     cookie: {
       maxAge: 1000 * 60 * 60 * 24 * 7, // 1 week
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      // Secure cookies require an HTTPS origin. Serving the production build
+      // over plain HTTP (localhost:5000 being the common case) makes the browser
+      // silently discard connect.sid: login returns 200, then every subsequent
+      // request is 401 and the app looks like it simply refuses to sign you in.
+      // ALLOW_INSECURE_COOKIES=true is the explicit opt-out for that local case.
+      // Never set it on a real deployment.
+      secure:
+        process.env.NODE_ENV === "production" &&
+        process.env.ALLOW_INSECURE_COOKIES !== "true",
       sameSite: "lax",
     },
   };
@@ -67,7 +76,7 @@ export function setupAuth(app: Express) {
         if (!(await comparePasswords(password, user.password))) {
           return done(null, false, { message: "Incorrect password. Please try again." });
         }
-        return done(null, user);
+        return done(null, withAdminTier(user));
       }
     ),
   );
@@ -75,7 +84,7 @@ export function setupAuth(app: Express) {
   passport.serializeUser((user, done) => done(null, user.id));
   passport.deserializeUser(async (id: number, done) => {
     const user = await storage.getUser(id);
-    done(null, user);
+    done(null, user ? withAdminTier(user) : user);
   });
 
   // Sanitize user object by removing password
@@ -99,25 +108,22 @@ export function setupAuth(app: Express) {
       });
     }
 
-    // Validate tier selection
-    const tier = req.body.tier || "free";
-    const allowedTiers = ["free", "creator", "pro"];
-    if (!allowedTiers.includes(tier)) {
-      return res.status(400).json({ 
-        error: "Invalid tier selection",
-        details: "Studio tier is coming soon. Please choose Free, Creator, or Pro." 
-      });
-    }
+    // Tier is an entitlement, not a sign-up preference. New accounts always
+    // start on Free; only the operator allowlist (ADMIN_EMAILS) starts on Pro.
+    // The client used to be able to post tier: "pro" and receive every paid
+    // feature without a checkout, so any requested tier is ignored here.
+    const tier = isAdminEmail(req.body.email) ? ADMIN_TIER : "free";
 
     const user = await storage.createUser({
       ...req.body,
       tier,
       password: await hashPassword(req.body.password),
     });
+    const effectiveUser = withAdminTier(user);
 
-    req.login(user, (err) => {
+    req.login(effectiveUser, (err) => {
       if (err) return next(err);
-      res.status(201).json(sanitizeUser(user));
+      res.status(201).json(sanitizeUser(effectiveUser));
     });
   });
 

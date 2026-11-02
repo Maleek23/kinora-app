@@ -1,14 +1,17 @@
 import { Link, useLocation } from "wouter";
-import { Button } from "@/components/ui/button";
-import { LogIn, LogOut, Settings, Crown, Menu, Clapperboard, Home, Wand2, BookOpen, Sun, Moon } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Menu, Moon, Sun } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/layout/ThemeProvider";
-import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
-import logoImage from "@assets/logo-full-transparent-v2.png";
 import { isAppRoute } from "@/lib/app-routes";
+
+const NAV_ITEMS = [
+  { href: "/studio", label: "Studio", testid: "nav-studio" },
+  { href: "/workflows", label: "Workflows", testid: "nav-workflows" },
+  { href: "/learn", label: "Learn", testid: "nav-learn" },
+  { href: "/upgrade", label: "Pricing", testid: "nav-pricing" },
+];
 
 export function NavBar() {
   const [location] = useLocation();
@@ -16,165 +19,105 @@ export function NavBar() {
   const { theme, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
 
-  // App sections render inside AppShell (own sidebar + topbar); the marketing
-  // nav stays out of the way there.
-  if (isAppRoute(location)) return null;
-
-  const NAV_ITEMS: Array<{ href: string; label: string; icon: LucideIcon; testid: string }> = [
-    { href: "/", label: user ? "Dashboard" : "Home", icon: Home, testid: "nav-home" },
-    { href: "/studio", label: "Studio", icon: Wand2, testid: "nav-studio" },
-    { href: "/workflows", label: "Workflows", icon: Clapperboard, testid: "nav-workflows" },
-    { href: "/learn", label: "Learn", icon: BookOpen, testid: "nav-learn" },
-    { href: "/upgrade", label: "Pricing", icon: Crown, testid: "nav-pricing" },
-  ];
-
-  const NavLinks = ({ mobile = false }: { mobile?: boolean }) => (
-    <>
-      {NAV_ITEMS.map((item) => {
-        const active = location === item.href;
-        const Icon = item.icon;
-        return (
-          <Link key={item.href} href={item.href} onClick={() => mobile && setOpen(false)}>
-            <Button
-              variant="ghost"
-              size="sm"
-              data-testid={item.testid}
-              className={`${mobile ? "w-full justify-start" : "relative"} ${
-                active
-                  ? "text-foreground after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-gradient-to-r after:from-primary after:to-chart-2"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 mr-1.5" />
-              {item.label}
-            </Button>
-          </Link>
-        );
-      })}
-    </>
-  );
-
-  const UserSection = ({ mobile = false }: { mobile?: boolean }) => (
-    <>
-      {user ? (
-        <>
-          {!mobile && (
-            <Badge 
-              variant="outline" 
-              className="text-[10px] uppercase tracking-wider font-semibold bg-gradient-to-r from-primary/5 to-chart-2/5 text-primary border-primary/30 px-2 py-0.5" 
-              data-testid="user-tier-badge"
-            >
-              {user.tier}
-            </Badge>
-          )}
-          {user.tier !== "pro" && user.tier !== "studio" && (
-            <Link href="/upgrade" onClick={() => mobile && setOpen(false)}>
-              <Button
-                size="sm"
-                data-testid="button-upgrade"
-                className={`bg-gradient-to-r from-primary to-chart-2 hover:from-primary/90 hover:to-chart-2/90 text-white shadow-sm ${mobile ? "w-full justify-start" : ""}`}
-              >
-                <Crown className="w-3.5 h-3.5 mr-1.5" />
-                Upgrade
-              </Button>
-            </Link>
-          )}
-          <Link href="/settings" onClick={() => mobile && setOpen(false)}>
-            <Button
-              variant="ghost"
-              size={mobile ? "sm" : "icon"}
-              data-testid="button-settings"
-              className={mobile ? "w-full justify-start" : ""}
-            >
-              <Settings className="w-4 h-4" />
-              {mobile && <span className="ml-2">Settings</span>}
-            </Button>
-          </Link>
-          <Button
-            variant="ghost"
-            size={mobile ? "sm" : "icon"}
-            onClick={() => {
-              logoutMutation.mutate();
-              mobile && setOpen(false);
-            }}
-            data-testid="button-logout"
-            className={mobile ? "w-full justify-start" : ""}
-          >
-            <LogOut className="w-4 h-4" />
-            {mobile && <span className="ml-2">Logout</span>}
-          </Button>
-        </>
-      ) : (
-        <Link href="/auth" onClick={() => mobile && setOpen(false)}>
-          <Button size="sm" data-testid="button-login" className={mobile ? "w-full justify-start" : ""}>
-            <LogIn className="w-4 h-4 mr-2" />
-            Login
-          </Button>
-        </Link>
-      )}
-    </>
-  );
+  // App sections render their own chrome; the marketing bar stays out of the way.
+  // Auth is a focused page and carries its own wordmark. A signed-in home is an
+  // app section too, and would otherwise show two sets of navigation.
+  if (isAppRoute(location) || location === "/auth" || (location === "/" && user)) return null;
 
   return (
-    <nav 
-      className="sticky top-0 bg-background/20 z-50 relative overflow-hidden"
-      style={{ backdropFilter: 'blur(20px)' }}
-    >
-      {/* Subtle grid overlay that shows through */}
-      <div 
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          backgroundImage: `
-            linear-gradient(rgba(107, 124, 237, 0.03) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(107, 124, 237, 0.03) 1px, transparent 1px)
-          `,
-          backgroundSize: '24px 24px',
-          imageRendering: 'pixelated'
-        }}
-      />
-      <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
-        {/* Logo */}
-        <Link href="/">
-          <img 
-            src={logoImage} 
-            alt="Chroma" 
-            className="h-8 w-auto hover:scale-105 transition-transform duration-300 cursor-pointer" 
-            data-testid="button-home"
-          />
+    <nav className="nav-instrument">
+      <div className="nav-instrument-inner">
+        <Link href="/" aria-label="Chroma home">
+          <span className="studio-mark" data-testid="button-home">
+            Chroma
+          </span>
         </Link>
 
-        {/* Desktop Navigation */}
-        <div className="hidden md:flex items-center gap-1 flex-1 justify-end">
-          <NavLinks />
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            data-testid="nav-theme"
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </Button>
-          <div className="h-6 w-px bg-border/50 mx-2" />
-          <div className="flex items-center gap-1.5">
-            <UserSection />
-          </div>
+        <div className="nav-links">
+          {NAV_ITEMS.map((item) => (
+            <Link key={item.href} href={item.href} data-testid={item.testid}>
+              {item.label}
+            </Link>
+          ))}
         </div>
 
-        {/* Mobile Navigation */}
-        <div className="flex md:hidden items-center gap-2">
+        <span className="flex-1" />
+
+        {user && <span className="studio-meta hidden sm:inline">{user.tier}</span>}
+
+        <button
+          type="button"
+          className="studio-icon"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          data-testid="nav-theme"
+        >
+          {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+        </button>
+
+        {user ? (
+          <div className="hidden items-center gap-5 md:flex">
+            <Link href="/settings" className="nav-text" data-testid="button-settings">
+              Settings
+            </Link>
+            <button
+              type="button"
+              className="nav-text"
+              onClick={() => logoutMutation.mutate()}
+              data-testid="button-logout"
+            >
+              Log out
+            </button>
+          </div>
+        ) : (
+          <Link href="/auth" className="studio-btn hidden md:inline-block" data-testid="button-login">
+            Log in
+          </Link>
+        )}
+
+        <div className="flex items-center gap-2 md:hidden">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" data-testid="button-mobile-menu">
-                <Menu className="w-5 h-5" />
-              </Button>
+              <button type="button" className="studio-icon" aria-label="Open menu" data-testid="button-mobile-menu">
+                <Menu className="h-4 w-4" />
+              </button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-[250px]">
-              <div className="flex flex-col gap-4 mt-8">
-                <NavLinks mobile />
-                <div className="pt-4 mt-4 relative before:absolute before:top-0 before:left-0 before:right-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-border/20 before:to-transparent">
-                  <UserSection mobile />
-                </div>
+            <SheetContent side="right" className="w-[260px]">
+              <div className="mt-10 flex flex-col gap-1">
+                {NAV_ITEMS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className="py-2 text-sm"
+                    data-testid={item.testid}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+                <div className="my-4 h-px bg-border" />
+                {user ? (
+                  <>
+                    <Link href="/settings" onClick={() => setOpen(false)} className="py-2 text-sm">
+                      Settings
+                    </Link>
+                    <button
+                      type="button"
+                      className="py-2 text-left text-sm"
+                      onClick={() => {
+                        logoutMutation.mutate();
+                        setOpen(false);
+                      }}
+                      data-testid="button-logout"
+                    >
+                      Log out
+                    </button>
+                  </>
+                ) : (
+                  <Link href="/auth" onClick={() => setOpen(false)} className="studio-btn text-center">
+                    Log in
+                  </Link>
+                )}
               </div>
             </SheetContent>
           </Sheet>

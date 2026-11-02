@@ -16,7 +16,7 @@ export function SpectrumLoader({
         style={{ height }}
       >
         <div
-          className="h-full bg-gradient-to-r from-primary via-chart-2 to-chart-3 transition-all duration-300 ease-out relative"
+          className="h-full bg-primary transition-all duration-300 ease-out relative"
           style={{ width: `${progress}%` }}
         >
           {/* Animated shine effect */}

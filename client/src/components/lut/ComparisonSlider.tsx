@@ -280,7 +280,7 @@ export function ComparisonSlider({
                 data-testid="img-original"
               />
             </div>
-            <div className="absolute top-4 left-4 bg-background/80 backdrop-blur-sm px-3 py-1 rounded-md text-sm font-medium">
+            <div className="absolute top-4 left-4 bg-card px-3 py-1 rounded-md text-sm font-medium">
               Original
             </div>
           </div>
@@ -299,7 +299,7 @@ export function ComparisonSlider({
                 data-testid="img-preview"
               />
             </div>
-            <div className="absolute top-4 right-4 bg-background/80 backdrop-blur-sm px-3 py-1 rounded-md text-sm font-medium">
+            <div className="absolute top-4 right-4 bg-card px-3 py-1 rounded-md text-sm font-medium">
               Preview
             </div>
           </div>
@@ -370,15 +370,15 @@ export function ComparisonSlider({
           )}
 
           {/* Labels */}
-          <div className="absolute top-4 left-4 bg-background/80 backdrop-blur-sm px-3 py-1 rounded-md text-sm font-medium">
+          <div className="absolute top-4 left-4 bg-card px-3 py-1 rounded-md text-sm font-medium">
             Original
           </div>
-          <div className="absolute top-4 right-4 bg-background/80 backdrop-blur-sm px-3 py-1 rounded-md text-sm font-medium">
+          <div className="absolute top-4 right-4 bg-card px-3 py-1 rounded-md text-sm font-medium">
             Preview
           </div>
 
           {showOriginal && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-primary/90 backdrop-blur-sm px-4 py-2 rounded-md text-sm font-medium text-primary-foreground">
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-primary/90 px-4 py-2 rounded-md text-sm font-medium text-primary-foreground">
               Showing Original (Hold Spacebar)
             </div>
           )}

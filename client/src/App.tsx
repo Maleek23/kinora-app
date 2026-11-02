@@ -52,6 +52,7 @@ function Router() {
           component={Studio}
           title="Studio"
           description="Source → analyze → refine → preview → export"
+          bare
         />
         <AppRoute
           path="/dashboard"
@@ -118,35 +119,6 @@ function App() {
         <AuthProvider>
           <TooltipProvider>
             <div className="min-h-screen bg-background relative">
-              {/* Technical grid pattern - subtle aesthetic with natural edge fade */}
-              <div 
-                className="fixed inset-0 pointer-events-none z-0"
-                style={{
-                  backgroundImage: `
-                    linear-gradient(rgba(107, 124, 237, 0.03) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(107, 124, 237, 0.03) 1px, transparent 1px)
-                  `,
-                  backgroundSize: '24px 24px',
-                  imageRendering: 'pixelated',
-                  maskImage: `
-                    linear-gradient(to bottom, 
-                      transparent 0%,
-                      black 15%,
-                      black 85%,
-                      transparent 100%
-                    )
-                  `,
-                  WebkitMaskImage: `
-                    linear-gradient(to bottom, 
-                      transparent 0%,
-                      black 15%,
-                      black 85%,
-                      transparent 100%
-                    )
-                  `
-                }}
-              />
-              
               <div className="relative z-10">
                 <Toaster />
                 <Router />

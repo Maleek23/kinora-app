@@ -53,15 +53,15 @@ export default function Settings() {
   const getTierBadgeColor = (tier: string) => {
     switch (tier.toLowerCase()) {
       case 'free':
-        return 'bg-gradient-to-r from-primary to-chart-2';
+        return 'bg-primary';
       case 'creator':
-        return 'bg-gradient-to-r from-chart-2 to-chart-3';
+        return 'bg-primary';
       case 'pro':
-        return 'bg-gradient-to-r from-chart-3 to-primary';
+        return 'bg-primary';
       case 'studio':
         return 'bg-gradient-to-r from-primary to-chart-3';
       default:
-        return 'bg-gradient-to-r from-primary to-chart-2';
+        return 'bg-primary';
     }
   };
 
@@ -80,24 +80,20 @@ export default function Settings() {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-5xl mx-auto px-4 py-10 space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-2">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-gradient-to-br from-primary/10 to-chart-2/10">
-              <SettingsIcon className="w-6 h-6 text-primary" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold">Settings</h1>
-              <p className="text-sm text-muted-foreground">Manage your account and preferences</p>
-            </div>
+        {/* Header. The AppShell topbar already prints "Settings" and its
+            description, so only the icon-led context line is kept here. */}
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-primary/10">
+            <SettingsIcon className="w-6 h-6 text-primary" />
           </div>
+          <p className="text-sm text-muted-foreground">Manage your account and preferences</p>
         </div>
 
         <div className="grid md:grid-cols-3 gap-6">
           {/* Left Column - Account & Appearance */}
           <div className="md:col-span-2 space-y-6">
             {/* Account Information */}
-            <Card className="bg-background/80 backdrop-blur-sm">
+            <Card className="bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base flex items-center gap-2">
                   <User className="w-4 h-4 text-primary" />
@@ -134,7 +130,7 @@ export default function Settings() {
             </Card>
 
             {/* Theme Settings */}
-            <Card className="bg-background/80 backdrop-blur-sm">
+            <Card className="bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Palette className="w-4 h-4 text-primary" />
@@ -167,7 +163,7 @@ export default function Settings() {
             </Card>
 
             {/* Usage Statistics */}
-            <Card className="bg-background/80 backdrop-blur-sm">
+            <Card className="bg-card">
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -175,7 +171,7 @@ export default function Settings() {
                     Usage Statistics
                   </CardTitle>
                   {usageStats?.unlimited && (
-                    <Badge className="bg-gradient-to-r from-primary to-chart-2 text-white text-[10px] px-2 py-0.5 border-0">
+                    <Badge className="bg-primary text-white text-[10px] px-2 py-0.5 border-0">
                       UNLIMITED
                     </Badge>
                   )}
@@ -232,7 +228,7 @@ export default function Settings() {
                       </>
                     ) : (
                       <div className="text-center py-4">
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-gradient-to-r from-primary/10 to-chart-2/10 text-primary text-sm font-medium">
+                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-medium">
                           <Zap className="w-3.5 h-3.5" />
                           Unlimited Generations
                         </div>
@@ -252,7 +248,7 @@ export default function Settings() {
           {/* Right Column - Subscription */}
           <div className="space-y-6">
             {/* Current Plan */}
-            <Card className={`bg-gradient-to-br ${getTierColor(user.tier)} backdrop-blur-sm`}>
+            <Card className={`bg-gradient-to-br ${getTierColor(user.tier)}`}>
               <CardHeader className="pb-3">
                 <CardTitle className="text-base flex items-center gap-2">
                   {getTierIcon(user.tier)}
@@ -292,7 +288,7 @@ export default function Settings() {
                         </li>
                       </ul>
                       <Link href="/upgrade">
-                        <Button className="w-full h-9 text-xs bg-gradient-to-r from-primary to-chart-2 hover:from-primary/90 hover:to-chart-2/90" data-testid="button-upgrade">
+                        <Button className="w-full h-9 text-xs bg-primary hover:bg-primary/90" data-testid="button-upgrade">
                           <Crown className="w-3.5 h-3.5 mr-1.5" />
                           Upgrade Plan
                           <ArrowRight className="w-3.5 h-3.5 ml-1.5" />

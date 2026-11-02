@@ -109,7 +109,7 @@ const stages: Stage[] = [
     number: 2,
     name: "K-means Clustering",
     technical: "Dominant Color Extraction",
-    description: "Analyzes image to extract 5-8 dominant color clusters, identifying the essential color palette.",
+    description: "Runs k-means over the image to extract its dominant colour clusters - the essential palette.",
     visualization: (
       <div className="space-y-4 w-full max-w-[280px] mx-auto flex flex-col justify-center h-full">
         <div className="grid grid-cols-4 gap-3">
@@ -125,7 +125,7 @@ const stages: Stage[] = [
       </div>
     ),
     details: [
-      "Identifies 5-8 dominant color clusters",
+      "Extracts the dominant colour clusters (k-means, 12 centres)",
       "Preserves color relationships and intensity",
       "Handles complex gradients smoothly",
       "Optimized for cinematic color palettes"
@@ -176,7 +176,7 @@ const stages: Stage[] = [
     details: [
       "Smooth highlight rolloff (prevents clipping)",
       "Rich shadow detail retention",
-      "Emulates film stock response curves",
+      "Applies a Hable filmic tone curve",
       "Professional cinema-grade tonality"
     ]
   },
@@ -222,27 +222,27 @@ const stages: Stage[] = [
     number: 5,
     name: "Gamut Compression",
     technical: "Color Space Mapping",
-    description: "Safely compresses out-of-gamut colors into target color space (Rec.709/P3/Rec.2020) while preserving hue.",
+    description: "Pulls out-of-gamut colors back into Rec.709 by reducing chroma while holding hue.",
     visualization: (
       <div className="w-full max-w-[280px] mx-auto flex items-center justify-center h-full">
         <div className="flex gap-3 justify-center items-end">
           <div className="text-center">
-            <div className="w-16 h-16 rounded-lg bg-gradient-to-br from-primary/30 to-chart-2/30 shadow-lg" />
+            <div className="w-16 h-16 rounded-lg bg-primary/20 shadow-lg" />
             <p className="text-[10px] mt-2 text-foreground/70 font-medium">Rec.709</p>
           </div>
           <div className="text-center">
-            <div className="w-20 h-20 rounded-lg bg-gradient-to-br from-primary/40 to-chart-3/40 shadow-lg" />
+            <div className="w-20 h-20 rounded-lg bg-primary/25 shadow-lg" />
             <p className="text-[10px] mt-2 text-foreground/70 font-medium">P3</p>
           </div>
           <div className="text-center">
-            <div className="w-24 h-24 rounded-lg bg-gradient-to-br from-primary/50 to-chart-3/50 shadow-lg" />
+            <div className="w-24 h-24 rounded-lg bg-primary/30 shadow-lg" />
             <p className="text-[10px] mt-2 text-foreground/70 font-medium">Rec.2020</p>
           </div>
         </div>
       </div>
     ),
     details: [
-      "Supports Rec.709, P3, and Rec.2020 gamuts",
+      "Compresses into the Rec.709 gamut",
       "Hue-preserving compression algorithm",
       "Prevents color clipping artifacts",
       "Broadcast and cinema-safe output"
@@ -250,9 +250,9 @@ const stages: Stage[] = [
   },
   {
     number: 6,
-    name: "Chromatic Adaptation",
+    name: "White Balance",
     technical: "White Balance Correction",
-    description: "Adapts colors to different lighting conditions, ensuring consistent look across varying white points.",
+    description: "Neutralizes the lighting cast, so the extracted look does not carry the reference frame white point.",
     visualization: (
       <div className="w-full max-w-[280px] mx-auto flex items-center justify-center h-full">
         <div className="grid grid-cols-3 gap-3">
@@ -272,7 +272,7 @@ const stages: Stage[] = [
     ),
     details: [
       "Detects image white point (color temperature)",
-      "Applies chromatic adaptation transform",
+      "Estimates the scene white point by gray-world averaging",
       "Neutralizes lighting color cast",
       "Ensures consistent color reproduction"
     ]
@@ -292,14 +292,14 @@ export function SixStageArchitecture() {
 
   return (
     <section className="py-20 relative z-10" data-section="six-stage">
-      <div className="container mx-auto px-4 max-w-5xl rounded-2xl border border-border/20 bg-background/10 backdrop-blur-sm p-8 md:p-12">
+      <div className="container mx-auto px-4 max-w-5xl rounded-2xl border border-border/20 bg-background/10 p-8 md:p-12">
         {/* Header */}
         <div className="mb-12 max-w-3xl">
           <h2 className="text-3xl md:text-4xl font-bold mb-4">
             Six-Stage Color Science Architecture
           </h2>
           <p className="text-base text-foreground/70">
-            Professional color pipeline built on VES and CIE standards. Each stage is scientifically validated.
+            The pipeline behind every LUT, stage by stage. Each stage below maps to code in this repository.
           </p>
         </div>
 
@@ -309,14 +309,20 @@ export function SixStageArchitecture() {
             <button
               key={index}
               onClick={() => goToStage(index)}
-              className={`h-1 rounded-full transition-all ${
-                index === currentStage
-                  ? 'w-10 bg-foreground'
-                  : 'w-1 bg-border hover:bg-muted-foreground/40'
-              }`}
+              className="group flex h-6 items-center"
               data-testid={`button-stage-dot-${index + 1}`}
               aria-label={`Go to stage ${index + 1}`}
-            />
+            >
+              {/* Was a bare 4x4px button: it fails the target-size audit and is genuinely
+                  hard to hit on a phone. Hit area is now 24px tall; the bar stays 4px. */}
+              <span
+                className={`block h-1 rounded-full transition-all ${
+                  index === currentStage
+                    ? 'w-10 bg-foreground'
+                    : 'w-4 bg-border group-hover:bg-muted-foreground/40'
+                }`}
+              />
+            </button>
           ))}
         </div>
 
@@ -359,7 +365,7 @@ export function SixStageArchitecture() {
 
             {/* Right: Visualization */}
             <div className="flex flex-col items-center justify-center" data-testid={`section-stage-${stage.number}-visualization`}>
-              <div className="w-full flex items-center justify-center h-[360px] rounded-xl border border-border/30 bg-background/20 backdrop-blur-sm p-6">
+              <div className="w-full flex items-center justify-center h-[360px] rounded-xl border border-border/30 bg-background/20 p-6">
                 {stage.visualization}
               </div>
             </div>
@@ -404,7 +410,7 @@ export function SixStageArchitecture() {
               className={`p-3 rounded-lg border-0 transition-all text-left hover-elevate ${
                 index === currentStage
                   ? 'bg-primary/10'
-                  : 'bg-background/60 backdrop-blur-sm'
+                  : 'bg-background'
               }`}
               data-testid={`button-minimap-stage-${index + 1}`}
             >

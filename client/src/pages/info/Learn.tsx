@@ -61,7 +61,7 @@ export default function Learn() {
       <div className="grid sm:grid-cols-2 gap-5">
         {TOPICS.map(({ href, icon: Icon, title, body }) => (
           <Link key={href} href={href}>
-            <Card className="h-full bg-background/80 backdrop-blur-sm hover:border-primary/50 transition-colors cursor-pointer">
+            <Card className="h-full bg-card hover:border-primary/50 transition-colors cursor-pointer">
               <CardContent className="p-5 space-y-2">
                 <div className="p-2 rounded-lg bg-primary/10 w-fit">
                   <Icon className="w-4 h-4 text-primary" />

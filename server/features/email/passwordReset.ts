@@ -1,6 +1,17 @@
 import { Resend } from 'resend';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+// Construct the Resend client lazily on first use. Building it at module scope
+// made the entire server fail to boot when RESEND_API_KEY was unset, because
+// `new Resend(undefined)` throws. Email delivery is a secondary feature: it must
+// degrade with a clear error, not block startup.
+let resendClient: Resend | null = null;
+
+function getEmailClient(): Resend | null {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return null;
+  if (!resendClient) resendClient = new Resend(apiKey);
+  return resendClient;
+}
 
 export interface SendPasswordResetEmailParams {
   to: string;
@@ -14,6 +25,13 @@ export async function sendPasswordResetEmail({
   userName,
 }: SendPasswordResetEmailParams): Promise<{ success: boolean; error?: string }> {
   try {
+    const resend = getEmailClient();
+    if (!resend) {
+      const message = 'Email is not configured (RESEND_API_KEY is unset); password reset email was not sent.';
+      console.warn(message);
+      return { success: false, error: message };
+    }
+
     const resetUrl = `${process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000'}/reset-password?token=${resetToken}`;
     
     const { data, error } = await resend.emails.send({

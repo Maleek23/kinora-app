@@ -1,5 +1,5 @@
 {
-  "name": "rest-express",
+  "name": "chromatic-lut-tool",
   "version": "1.0.0",
   "type": "module",
   "license": "MIT",
@@ -114,5 +114,6 @@
   },
   "optionalDependencies": {
     "bufferutil": "^4.0.8"
-  }
+  },
+  "description": "CHROMA — a measured 3D LUT solver and colour toolkit for cinematographers and colourists."
 }

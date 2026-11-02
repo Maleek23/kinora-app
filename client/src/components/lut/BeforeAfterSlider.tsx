@@ -100,10 +100,10 @@ export function BeforeAfterSlider({
       </div>
 
       {/* Labels */}
-      <div className="absolute top-3 left-3 px-2.5 py-1 bg-background/80 backdrop-blur-sm rounded text-xs font-medium">
+      <div className="absolute top-3 left-3 px-2.5 py-1 bg-card rounded text-xs font-medium">
         {beforeLabel}
       </div>
-      <div className="absolute top-3 right-3 px-2.5 py-1 bg-background/80 backdrop-blur-sm rounded text-xs font-medium">
+      <div className="absolute top-3 right-3 px-2.5 py-1 bg-card rounded text-xs font-medium">
         {afterLabel}
       </div>
     </div>

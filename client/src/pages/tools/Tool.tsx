@@ -48,15 +48,36 @@ const STEPS: Array<{ id: FlowStep; label: string; hint: string; icon: LucideIcon
   { id: "export", label: "Export", hint: "Download & deliver", icon: Download },
 ];
 
-/** Human rating for the measured ΔE fidelity of a solved pair LUT. */
+/** Human rating for the measured ΔE00 fidelity of a solved pair LUT. */
+// Thresholds are for CIEDE2000, not the Euclidean Lab distance these were first
+// written against: ΔE00 runs at roughly half of CIE76 over this range, so the
+// original cut-offs would have rated nearly everything "Excellent".
 function fidelityRating(meanDeltaE: number): { label: string; detail: string } {
-  if (meanDeltaE < 2)
+  if (meanDeltaE < 1)
     return { label: "Excellent", detail: "Near-indistinguishable from the graded frame." };
-  if (meanDeltaE < 5)
+  if (meanDeltaE < 2)
     return { label: "Good", detail: "Faithful match; minor smoothing in sparse colors." };
-  if (meanDeltaE < 10)
+  if (meanDeltaE < 4)
     return { label: "Approximate", detail: "Captures the look; check sparse or extreme colors." };
-  return { label: "Rough", detail: "The pair may be mismatched — verify same shot and framing." };
+  return { label: "Low match", detail: "Coarse fit on this frame — verify the pair is the same shot, then check sparse or extreme colors." };
+}
+
+/**
+ * A single 8-bit frame populates only a small share of a fine grid, and the
+ * solver interpolates the rest. Say that plainly, and say what to do about it,
+ * rather than letting a headline percentage imply a denser measurement.
+ */
+function coverageNote(coverage: number, gridSize: number): string {
+  const cells = gridSize ** 3;
+  const populated = Math.max(1, Math.round(coverage * cells));
+  const observed = `${populated.toLocaleString()} of ${cells.toLocaleString()} cells`;
+  if (coverage < 0.01)
+    return `${observed} were directly observed; most cells were interpolated. That is normal for a single frame \u2014 video or a second reference fills more of the grid.`;
+  if (coverage < 0.05)
+    return `${observed} were directly observed; most cells were interpolated. Check the result on a different shot before delivery.`;
+  if (coverage < 0.15)
+    return `${observed} were directly observed; the rest were interpolated. A moderate sample for one frame.`;
+  return `${observed} were directly observed \u2014 a dense sample for a single frame.`;
 }
 
 function StepNav({
@@ -123,6 +144,15 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
       navigate("/auth");
     }
   }, [user, navigate]);
+
+  // Deep link from Home: /studio?source=video|pair preselects that source tab.
+  useEffect(() => {
+    const source = new URLSearchParams(window.location.search).get("source");
+    if (source !== "image" && source !== "video" && source !== "pair") return;
+    if (!user) return;
+    if (source !== "image" && user.tier === "free") return;
+    setMediaType(source);
+  }, [user]);
 
   // Don't render until we know auth status
   if (!user) {
@@ -487,7 +517,9 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
         form.append("gridSize", gridSize);
         form.append("format", `.${format}`);
         form.append("precision", precision);
-        form.append("exportPreview", String(exportPreview));
+        // The Preview step always renders a graded frame. exportPreview only
+        // decides whether that image is offered as a download.
+        form.append("exportPreview", "true");
         response = await fetch("/api/generate-paired-lut", {
           method: "POST",
           body: form,
@@ -502,7 +534,9 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
         form.append("gridSize", gridSize);
         form.append("format", `.${format}`);
         form.append("precision", precision);
-        form.append("exportPreview", String(exportPreview));
+        // The Preview step always renders a graded frame. exportPreview only
+        // decides whether that image is offered as a download.
+        form.append("exportPreview", "true");
         response = await fetch("/api/generate-video-lut", {
           method: "POST",
           body: form,
@@ -519,7 +553,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
             gridSize,
             format: `.${format}`,
             precision,
-            exportPreview,
+            exportPreview: true,
           }),
         });
       }
@@ -565,49 +599,37 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
 
   const panel = (
     <>
-      {/* Guided step rail — always visible so the flow reads as one pipeline */}
-      <div className="mx-auto mb-6 max-w-4xl">
-        <ol className="flex items-start gap-1" data-testid="studio-steps">
+      <div className="studio-rail">
+        <p className="studio-rail-label">Pipeline</p>
+        <ol data-testid="studio-steps">
           {STEPS.map((s, i) => {
             const activeIdx = STEP_ORDER.indexOf(activeStep);
             const done = i < activeIdx;
             const current = i === activeIdx;
             const locked = isStepLocked(s.id);
-            const Icon = s.icon;
             return (
-              <li key={s.id} className="min-w-0 flex-1">
+              <li key={s.id}>
                 <button
                   type="button"
                   onClick={() => goStep(s.id)}
                   data-testid={`studio-step-${s.id}`}
-                  className={`flex w-full flex-col items-center gap-1.5 rounded-lg px-1 py-2 text-center transition-colors ${
-                    current
-                      ? "text-foreground"
-                      : locked
-                        ? "cursor-not-allowed text-muted-foreground/60"
-                        : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  aria-current={current ? "step" : undefined}
+                  disabled={locked}
+                  className={locked ? "cursor-not-allowed opacity-45" : "cursor-pointer"}
                 >
-                  <span
-                    className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-semibold ${
-                      done
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : current
-                          ? "border-primary/50 bg-primary/10 text-primary"
-                          : "border-border bg-muted/40"
-                    }`}
-                  >
-                    {done ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
-                  </span>
-                  <span className="text-xs font-medium leading-none">{s.label}</span>
-                  <span className="hidden text-[11px] leading-tight text-muted-foreground sm:block">
-                    {s.hint}
-                  </span>
+                  <span className="n">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="lbl">{s.label}</span>
+                  <span className="hint">{done ? "done" : s.hint}</span>
                 </button>
               </li>
             );
           })}
         </ol>
+        <div className="studio-rail-foot">
+          {gridSize}³ lattice<br />
+          {(Number(gridSize) ** 3).toLocaleString()} cells<br />
+          tetrahedral
+        </div>
       </div>
         {!hasSource ? (
           <div className="max-w-4xl mx-auto">
@@ -618,7 +640,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
               {!embedded && (
                 <>
                   <div className="inline-flex items-center justify-center mb-3">
-                    <div className="p-3 rounded-xl bg-gradient-to-br from-primary/10 to-chart-2/10 border border-primary/20">
+                    <div className="p-3 rounded-xl bg-primary/10 border border-primary/20">
                       <Wand2 className="w-7 h-7 text-primary" />
                     </div>
                   </div>
@@ -641,29 +663,9 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                 <UsageStatus user={user} />
               </div>
               
-              {/* Feature badges */}
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                <Badge variant="outline" className="px-3 py-1 bg-gradient-to-r from-primary/5 to-chart-2/5 border-primary/20 text-xs">
-                  <CheckCircle2 className="w-3 h-3 mr-1.5" />
-                  Zone Analysis
-                </Badge>
-                <Badge variant="outline" className="px-3 py-1 bg-gradient-to-r from-chart-2/5 to-chart-3/5 border-chart-2/20 text-xs">
-                  <Sparkles className="w-3 h-3 mr-1.5" />
-                  Real-Time Preview
-                </Badge>
-                <Badge variant="outline" className="px-3 py-1 bg-gradient-to-r from-chart-3/5 to-primary/5 border-chart-3/20 text-xs">
-                  <Wand2 className="w-3 h-3 mr-1.5" />
-                  Pro Export
-                </Badge>
-                <Badge variant="outline" className="px-3 py-1 bg-gradient-to-r from-primary/5 to-chart-3/5 border-primary/20 text-xs">
-                  <Sparkles className="w-3 h-3 mr-1.5" />
-                  Video to LUT
-                </Badge>
-                <Badge variant="outline" className="px-3 py-1 bg-gradient-to-r from-chart-2/5 to-primary/5 border-chart-2/20 text-xs">
-                  <GitCompare className="w-3 h-3 mr-1.5" />
-                  Before / After Solve
-                </Badge>
-              </div>
+              <p className="studio-note text-center">
+                Pair solve · CIEDE2000 · tetrahedral · .cube .3dl .lut .dctl
+              </p>
             </div>
 
             {/* Source-type selector */}
@@ -683,10 +685,11 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                     type="button"
                     onClick={() => setSourceType(opt.id)}
                     data-testid={`source-type-${opt.id}`}
+                    data-selected={selected ? "true" : "false"}
                     className={`rounded-lg border px-3 py-2.5 text-center transition-colors ${
                       selected
                         ? "border-primary/50 bg-primary/10 text-foreground"
-                        : "border-border/60 bg-muted/20 text-muted-foreground hover:text-foreground"
+                        : "border-border/60 bg-muted text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <Icon className="mx-auto mb-1 h-4 w-4" />
@@ -705,7 +708,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                     { slot: "after", title: "After — graded", desc: "The final look of the same shot.", url: afterURL },
                   ] as const
                 ).map(({ slot, title, desc, url }) => (
-                  <Card key={slot} className="bg-background/80 backdrop-blur-sm">
+                  <Card key={slot} className="bg-card">
                     <CardContent className="space-y-3 p-4">
                       <div>
                         <h3 className="text-sm font-semibold">{title}</h3>
@@ -734,41 +737,28 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                 ))}
               </div>
             ) : (
-              <UploadZone onImageUpload={handleImageUpload} isAnalyzing={isAnalyzing} />
+              <UploadZone
+                onImageUpload={handleImageUpload}
+                isAnalyzing={isAnalyzing}
+                mode={mediaType === "video" ? "video" : "image"}
+              />
             )}
             
-            {/* Quick info */}
-            <Card className="mt-8 bg-background/80 backdrop-blur-sm">
-              <CardContent className="p-5">
-                <h3 className="font-semibold mb-3 text-sm flex items-center gap-2">
-                  <div className="p-1 rounded bg-primary/10">
-                    <Sparkles className="w-3.5 h-3.5 text-primary" />
-                  </div>
-                  How it works
-                </h3>
-                <ol className="space-y-2.5 text-sm text-muted-foreground">
-                  <li className="flex items-start gap-2.5">
-                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-br from-primary/10 to-chart-2/10 text-primary font-semibold text-xs shrink-0 mt-0.5">1</span>
-                    <span>Upload a color-graded reference image (movie still, photo, etc.)</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-br from-chart-2/10 to-chart-3/10 text-chart-2 font-semibold text-xs shrink-0 mt-0.5">2</span>
-                    <span>Our algorithm analyzes color distribution across shadows, midtones, and highlights</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-br from-chart-3/10 to-primary/10 text-chart-3 font-semibold text-xs shrink-0 mt-0.5">3</span>
-                    <span>Generate a LUT that captures the reference image's color science</span>
-                  </li>
-                </ol>
-              </CardContent>
-            </Card>
+            {/* Method note, set as instrument copy rather than a how-to card */}
+            <div className="mt-8 border-t border-border pt-4">
+              <p className="studio-note">
+                {mediaType === "video"
+                  ? "Upload a clip, then the solver samples frames across it and merges them. A clip is still an approximation — a matched before/after pair is a measurement."
+                  : "Upload a reference, then the solver builds the grid. A single frame is an approximation — a matched before/after pair is a measurement."}
+              </p>
+            </div>
 
           </div>
         ) : (
           <div className="space-y-6">
             {activeStep === "source" ? (
               <div className="space-y-6">
-                <Card className="bg-background/80 backdrop-blur-sm">
+                <Card className="bg-card">
                   <CardContent className="space-y-3 p-5">
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-semibold">
@@ -816,13 +806,13 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                     <AnalysisProgress isActive={isAnalyzing} />
                   </div>
                 ) : !analysis ? (
-                  <Card className="bg-background/80 backdrop-blur-sm">
+                  <Card className="bg-card">
                     <CardContent className="p-5 text-sm text-muted-foreground">
                       Analysis is not available yet. Go back and re-upload your source.
                     </CardContent>
                   </Card>
                 ) : mediaType === "pair" ? (
-                  <Card className="bg-background/80 backdrop-blur-sm">
+                  <Card className="bg-card">
                     <CardContent className="space-y-4 p-5">
                       <div>
                         <h3 className="text-sm font-semibold">Correspondence check</h3>
@@ -857,7 +847,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                     </CardContent>
                   </Card>
                 ) : mediaType === "video" ? (
-                  <Card className="bg-background/80 backdrop-blur-sm">
+                  <Card className="bg-card">
                     <CardContent className="space-y-3 p-5">
                       <h3 className="text-sm font-semibold">Frame sampling plan</h3>
                       <p className="text-sm text-muted-foreground">
@@ -911,7 +901,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                   nextLabel="Continue to export"
                 />
                 {!lutResult ? (
-                  <Card className="bg-background/80 backdrop-blur-sm">
+                  <Card className="bg-card">
                     <CardContent className="space-y-4 p-5">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-semibold">Live preview</h3>
@@ -968,8 +958,8 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                   </Card>
                 ) : (
                   <>
-                    {lutResult.previewData && (
-                      <Card className="bg-background/80 backdrop-blur-sm">
+                    {lutResult.previewData && mediaType !== "pair" && (
+                      <Card className="bg-card">
                         <CardContent className="space-y-3 p-5">
                           <h3 className="text-sm font-semibold">Graded frame</h3>
                           <img
@@ -997,30 +987,38 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                             {fidelityRating(lutResult.fidelity.meanDeltaE).detail}
                           </p>
                           <div className="grid grid-cols-3 gap-3 text-center">
-                            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5">
+                            <div className="rounded-lg border border-border/60 bg-background p-2.5">
                               <p className="text-lg font-bold tabular-nums" data-testid="fidelity-mean">
                                 {lutResult.fidelity.meanDeltaE.toFixed(2)}
                               </p>
-                              <p className="text-[11px] text-muted-foreground">Mean ΔE</p>
+                              <p className="text-[11px] text-muted-foreground">Mean ΔE00</p>
                             </div>
-                            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5">
+                            <div className="rounded-lg border border-border/60 bg-background p-2.5">
                               <p className="text-lg font-bold tabular-nums" data-testid="fidelity-max">
                                 {lutResult.fidelity.maxDeltaE.toFixed(1)}
                               </p>
-                              <p className="text-[11px] text-muted-foreground">Max ΔE</p>
+                              <p className="text-[11px] text-muted-foreground">Max ΔE00</p>
                             </div>
-                            <div className="rounded-lg border border-border/60 bg-background/60 p-2.5">
+                            <div className="rounded-lg border border-border/60 bg-background p-2.5">
                               <p className="text-lg font-bold tabular-nums" data-testid="fidelity-coverage">
                                 {(lutResult.fidelity.coverage * 100).toFixed(1)}%
                               </p>
                               <p className="text-[11px] text-muted-foreground">Cell coverage</p>
                             </div>
                           </div>
+                          <div className="space-y-1">
+                            <p className="text-[11px] text-muted-foreground">
+                              Measured on the frames you supplied, not on unseen footage.
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {coverageNote(lutResult.fidelity.coverage, parseInt(gridSize))}
+                            </p>
+                          </div>
                         </CardContent>
                       </Card>
                     )}
-                    {mediaType === "pair" && lutResult.sourcePreview && (
-                      <Card className="bg-background/80 backdrop-blur-sm">
+                    {mediaType === "pair" && lutResult.sourcePreview && lutResult.previewData && (
+                      <Card className="bg-card">
                         <CardContent className="space-y-3 p-5">
                           <h3 className="text-sm font-semibold">Before vs solved grade</h3>
                           <div className="grid gap-4 sm:grid-cols-2">
@@ -1035,18 +1033,12 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                             </div>
                             <div className="space-y-2">
                               <p className="text-xs font-medium text-muted-foreground">LUT APPLIED</p>
-                              {lutResult.previewData ? (
-                                <img
-                                  src={lutResult.previewData}
-                                  alt="Solved grade applied"
-                                  className="max-h-64 w-full rounded-lg border object-contain"
-                                  data-testid="image-pair-result-after"
-                                />
-                              ) : (
-                                <p className="text-xs text-muted-foreground">
-                                  Enable “Export preview image” in Refine to see the graded frame here.
-                                </p>
-                              )}
+                              <img
+                                src={lutResult.previewData}
+                                alt="Solved grade applied"
+                                className="max-h-64 w-full rounded-lg border object-contain"
+                                data-testid="image-pair-result-after"
+                              />
                             </div>
                           </div>
                         </CardContent>
@@ -1069,13 +1061,13 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                       lutData={lutResult.lutData}
                       defaultFilename={lutResult.filename}
                       format={lutResult.format}
-                      previewData={lutResult.previewData}
+                      previewData={exportPreview ? lutResult.previewData : undefined}
                       onReset={handleReset}
                     />
                     <EditorWorkflowCard lutFilename={lutResult.filename} intensity={intensity} />
                   </>
                 ) : (
-                  <Card className="bg-background/80 backdrop-blur-sm">
+                  <Card className="bg-card">
                     <CardContent className="p-5 text-sm text-muted-foreground">
                       Generate a LUT first — your download and editor recipes will appear here.
                     </CardContent>
@@ -1085,11 +1077,88 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
             )}
           </div>
         )}
+
+      <aside className="studio-aside" aria-label="Readouts">
+        <div>
+          <h2>Session</h2>
+          <div className="studio-rows">
+            <div className="studio-row">
+              <span>Tier</span>
+              <b className="uppercase">{user.tier}</b>
+            </div>
+            <div className="studio-row">
+              <span>Conversions</span>
+              <b>{isFree ? `${conversionsUsed}/3` : "—"}</b>
+            </div>
+            <div className="studio-row">
+              <span>State</span>
+              <b>{lutResult ? "Solved" : isAnalyzing ? "Analyzing" : hasSource ? "Ready" : "Empty"}</b>
+            </div>
+          </div>
+          {isFree && (
+            <div className="studio-meter" aria-hidden="true">
+              <i style={{ width: `${Math.min(100, usagePercentage)}%` }} />
+            </div>
+          )}
+        </div>
+
+        <div>
+          <h2>Lattice</h2>
+          <div className="studio-rows">
+            <div className="studio-row">
+              <span>Grid</span>
+              <b>{gridSize}³</b>
+            </div>
+            <div className="studio-row">
+              <span>Cells</span>
+              <b>{(Number(gridSize) ** 3).toLocaleString()}</b>
+            </div>
+            <div className="studio-row">
+              <span>Intensity</span>
+              <b>{intensity}<small>%</small></b>
+            </div>
+            <div className="studio-row">
+              <span>Format</span>
+              <b>.{format}</b>
+            </div>
+            <div className="studio-row">
+              <span>Precision</span>
+              <b>{precision}<small>bit</small></b>
+            </div>
+          </div>
+        </div>
+
+        {lutResult?.fidelity && (
+          <div>
+            <h2>Residual</h2>
+            <div className="studio-rows">
+              <div className="studio-row">
+                <span>Mean ΔE00</span>
+                <b>{lutResult.fidelity.meanDeltaE.toFixed(2)}</b>
+              </div>
+              <div className="studio-row">
+                <span>Max ΔE00</span>
+                <b>{lutResult.fidelity.maxDeltaE.toFixed(2)}</b>
+              </div>
+              <div className="studio-row">
+                <span>Coverage</span>
+                <b>{(lutResult.fidelity.coverage * 100).toFixed(1)}<small>%</small></b>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-auto">
+          <p className="studio-note">
+            Measured in-sample on the frames you supplied. Expect more residual on new footage.
+          </p>
+        </div>
+      </aside>
     </>
   );
 
   if (embedded) {
-    return <div className="space-y-6">{panel}</div>;
+    return <div className="studio-desk">{panel}</div>;
   }
 
   return (

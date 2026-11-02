@@ -10,7 +10,7 @@ export default function About() {
         {/* Header */}
         <div className="text-center space-y-4 mb-16">
           <h1 className="text-4xl md:text-5xl font-bold">
-            About <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-chart-2 to-chart-3">CHROMA</span>
+            About <span className="text-primary">CHROMA</span>
           </h1>
           <p className="text-lg md:text-xl text-muted-foreground max-w-3xl mx-auto">
             Professional color science tools for cinematographers and colorists, by UN/TITLD
@@ -19,10 +19,10 @@ export default function About() {
 
         <div className="space-y-12">
           {/* Mission */}
-          <Card className="hover-elevate border-primary/30 bg-background/80 backdrop-blur-sm transition-all duration-300">
+          <Card className="hover-elevate border-primary/30 bg-card transition-all duration-300">
             <CardHeader>
               <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-primary/20 to-chart-2/20">
+                <div className="p-3 rounded-xl bg-primary/10">
                   <Target className="w-6 h-6 text-primary" />
                 </div>
                 <CardTitle className="text-2xl md:text-3xl">Our Mission</CardTitle>
@@ -42,10 +42,10 @@ export default function About() {
           </Card>
 
           {/* Technology */}
-          <Card className="hover-elevate border-chart-2/30 bg-background/80 backdrop-blur-sm transition-all duration-300">
+          <Card className="hover-elevate border-chart-2/30 bg-card transition-all duration-300">
             <CardHeader>
               <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-chart-2/20 to-chart-3/20">
+                <div className="p-3 rounded-xl bg-primary/10">
                   <Sparkles className="w-6 h-6 text-chart-2" />
                 </div>
                 <CardTitle className="text-2xl md:text-3xl">Professional Color Science</CardTitle>
@@ -53,7 +53,7 @@ export default function About() {
             </CardHeader>
             <CardContent className="space-y-4 text-muted-foreground">
               <p>
-                CHROMA implements cinema-grade color science verified against VES Technology Committee standards and
+                CHROMA implements cinema-grade color science verified against CIE standards and
                 CIE (International Commission on Illumination) specifications.
               </p>
               
@@ -91,10 +91,10 @@ export default function About() {
           </Card>
 
           {/* Team */}
-          <Card className="hover-elevate border-chart-3/30 bg-background/80 backdrop-blur-sm transition-all duration-300">
+          <Card className="hover-elevate border-chart-3/30 bg-card transition-all duration-300">
             <CardHeader>
               <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-chart-3/20 to-primary/20">
+                <div className="p-3 rounded-xl bg-primary/10">
                   <Users className="w-6 h-6 text-chart-3" />
                 </div>
                 <CardTitle className="text-2xl md:text-3xl">By UN/TITLD</CardTitle>
@@ -113,10 +113,10 @@ export default function About() {
           </Card>
 
           {/* Values */}
-          <Card className="border-primary/30 bg-gradient-to-br from-background to-primary/5 backdrop-blur-sm">
+          <Card className="border-primary/30 bg-card">
             <CardHeader>
               <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-primary/20 to-chart-2/20">
+                <div className="p-3 rounded-xl bg-primary/10">
                   <Zap className="w-6 h-6 text-primary" />
                 </div>
                 <CardTitle className="text-2xl md:text-3xl">Our Values</CardTitle>

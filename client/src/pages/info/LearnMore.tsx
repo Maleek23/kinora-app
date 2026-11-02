@@ -64,7 +64,7 @@ export default function LearnMore() {
     {
       id: 6,
       icon: Sun,
-      title: "Chromatic Adaptation",
+      title: "White Balance",
       gradient: "from-chart-3 to-primary",
       bgGradient: "from-chart-3/10 to-primary/10",
       description: "Automatic white balance correction across varied lighting"
@@ -75,36 +75,36 @@ export default function LearnMore() {
     <div className="min-h-screen relative overflow-hidden">
       {/* Hero Section with Gradient */}
       <div className="relative">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-background to-chart-2/10" />
+        <div className="absolute inset-0 bg-background" />
         <div className="container mx-auto px-4 pt-16 pb-24 max-w-6xl relative z-10">
           <div className="text-center space-y-6 mb-16">
-            <Badge variant="outline" className="mb-2 bg-gradient-to-r from-primary/5 to-chart-2/5 border-primary/20">
+            <Badge variant="outline" className="mb-2 bg-primary/5 border-primary/20">
               Professional Color Science
             </Badge>
-            <h1 className="text-5xl md:text-6xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-foreground via-primary to-foreground leading-tight">
+            <h1 className="text-5xl md:text-6xl font-bold text-foreground leading-tight">
               Cinema-Grade Color Science
             </h1>
             <p className="text-lg text-muted-foreground max-w-3xl mx-auto leading-relaxed">
-              Industry-verified pipeline built on VES Technology Committee and CIE specifications for production-ready LUT generation
+              A pipeline built on CIE specifications for production-ready LUT generation
             </p>
           </div>
 
           {/* Key Principles - Compact */}
           <div className="grid md:grid-cols-3 gap-4 max-w-4xl mx-auto">
-            <div className="p-4 rounded-lg bg-background/80 backdrop-blur-sm border border-primary/20 hover-elevate transition-all">
+            <div className="p-4 rounded-lg bg-card border border-primary/20 hover-elevate transition-all">
               <div className="flex items-center gap-3 mb-2">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-primary/10 to-chart-2/10">
+                <div className="p-2 rounded-lg bg-primary/10">
                   <Check className="w-4 h-4 text-primary" />
                 </div>
                 <h3 className="font-semibold text-sm">Industry Standards</h3>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                VES Technology Committee and CIE chroma science specifications
+                CIE chroma science specifications
               </p>
             </div>
-            <div className="p-4 rounded-lg bg-background/80 backdrop-blur-sm border border-chart-2/20 hover-elevate transition-all">
+            <div className="p-4 rounded-lg bg-card border border-chart-2/20 hover-elevate transition-all">
               <div className="flex items-center gap-3 mb-2">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-chart-2/10 to-chart-3/10">
+                <div className="p-2 rounded-lg bg-primary/10">
                   <Atom className="w-4 h-4 text-chart-2" />
                 </div>
                 <h3 className="font-semibold text-sm">Perceptual Color</h3>
@@ -113,9 +113,9 @@ export default function LearnMore() {
                 CIE L*a*b* transformations matching human vision, not just RGB math
               </p>
             </div>
-            <div className="p-4 rounded-lg bg-background/80 backdrop-blur-sm border border-chart-3/20 hover-elevate transition-all">
+            <div className="p-4 rounded-lg bg-card border border-chart-3/20 hover-elevate transition-all">
               <div className="flex items-center gap-3 mb-2">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-chart-3/10 to-primary/10">
+                <div className="p-2 rounded-lg bg-primary/10">
                   <Layers className="w-4 h-4 text-chart-3" />
                 </div>
                 <h3 className="font-semibold text-sm">Production Ready</h3>
@@ -131,7 +131,7 @@ export default function LearnMore() {
       {/* Six-Stage Pipeline - Visual Flow */}
       <div className="container mx-auto px-4 py-16 max-w-6xl">
         <div className="text-center space-y-3 mb-12">
-          <h2 className="text-3xl md:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-foreground via-primary to-foreground">
+          <h2 className="text-3xl md:text-4xl font-bold text-foreground">
             Six-Stage Professional Pipeline
           </h2>
           <p className="text-base text-muted-foreground max-w-2xl mx-auto">
@@ -145,7 +145,7 @@ export default function LearnMore() {
             return (
               <div
                 key={stage.id}
-                className={`relative p-5 rounded-xl bg-background/80 backdrop-blur-sm border transition-all duration-300 ${
+                className={`relative p-5 rounded-xl bg-card border transition-all duration-300 ${
                   hoveredStage === stage.id 
                     ? 'border-primary/50 shadow-lg scale-105' 
                     : 'border-border/50 hover-elevate'
@@ -154,12 +154,12 @@ export default function LearnMore() {
                 onMouseLeave={() => setHoveredStage(null)}
               >
                 <div className="flex items-start gap-3 mb-3">
-                  <div className={`p-2 rounded-lg bg-gradient-to-br ${stage.bgGradient}`}>
+                  <div className="p-2 rounded-lg bg-primary/10">
                     <Icon className="w-5 h-5 text-primary" />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <Badge className={`bg-gradient-to-r ${stage.gradient} text-white text-[10px] px-1.5 py-0 border-0 h-4`}>
+                      <Badge className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0 border-0 h-4">
                         {stage.id}
                       </Badge>
                       <h3 className="font-semibold text-sm">{stage.title}</h3>
@@ -178,7 +178,7 @@ export default function LearnMore() {
       {/* Tools - Accordion Style */}
       <div className="container mx-auto px-4 py-16 max-w-5xl">
         <div className="text-center space-y-3 mb-10">
-          <h2 className="text-3xl md:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-foreground via-primary to-foreground">
+          <h2 className="text-3xl md:text-4xl font-bold text-foreground">
             Professional Toolkit
           </h2>
           <p className="text-base text-muted-foreground">
@@ -189,16 +189,16 @@ export default function LearnMore() {
         <Accordion type="single" collapsible className="space-y-4" defaultValue="generator">
           {/* Image to LUT Generator */}
           <AccordionItem value="generator" className="border-0">
-            <Card className="bg-background/80 backdrop-blur-sm border-primary/30 overflow-hidden">
+            <Card className="bg-card border-primary/30 overflow-hidden">
               <AccordionTrigger className="px-6 py-5 hover:no-underline">
                 <div className="flex items-center gap-4 flex-1 text-left">
-                  <div className="p-3 rounded-xl bg-gradient-to-br from-primary/10 to-chart-2/10 border border-primary/20">
+                  <div className="p-3 rounded-xl bg-primary/10 border border-primary/20">
                     <Sparkles className="w-5 h-5 text-primary" />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">Image to LUT Generator</h3>
-                      <Badge className="bg-gradient-to-r from-primary to-chart-2 text-white text-[10px] px-2 py-0 border-0">
+                      <Badge className="bg-primary text-white text-[10px] px-2 py-0 border-0">
                         FLAGSHIP
                       </Badge>
                     </div>
@@ -218,16 +218,16 @@ export default function LearnMore() {
                   </p>
 
                   <div className="grid md:grid-cols-2 gap-3">
-                    <div className="p-3 rounded-lg bg-gradient-to-br from-primary/5 to-chart-2/5 border border-primary/10">
+                    <div className="p-3 rounded-lg bg-primary/5 border border-primary/10">
                       <div className="flex items-center gap-2 mb-2">
                         <div className="w-1 h-1 rounded-full bg-primary" />
                         <h4 className="text-xs font-semibold">Industry Standards</h4>
                       </div>
                       <p className="text-xs text-muted-foreground leading-relaxed">
-                        VES Technology Committee and CIE chroma science standards with industry-standard color transformations
+                        CIE chroma science standards with industry-standard color transformations
                       </p>
                     </div>
-                    <div className="p-3 rounded-lg bg-gradient-to-br from-chart-2/5 to-chart-3/5 border border-chart-2/10">
+                    <div className="p-3 rounded-lg bg-primary/5 border border-chart-2/10">
                       <div className="flex items-center gap-2 mb-2">
                         <div className="w-1 h-1 rounded-full bg-chart-2" />
                         <h4 className="text-xs font-semibold">Format Support</h4>
@@ -236,7 +236,7 @@ export default function LearnMore() {
                         Free: .cube • Creator: .cube/.3dl/.look • Pro: all 6 formats incl. .xmp + Resolve .dctl
                       </p>
                     </div>
-                    <div className="p-3 rounded-lg bg-gradient-to-br from-chart-3/5 to-primary/5 border border-chart-3/10">
+                    <div className="p-3 rounded-lg bg-primary/5 border border-chart-3/10">
                       <div className="flex items-center gap-2 mb-2">
                         <div className="w-1 h-1 rounded-full bg-chart-3" />
                         <h4 className="text-xs font-semibold">Precision Control</h4>
@@ -245,7 +245,7 @@ export default function LearnMore() {
                         Adjustable intensity • Grid sizes: 17³/33³/65³ • 8/10/12-bit precision
                       </p>
                     </div>
-                    <div className="p-3 rounded-lg bg-gradient-to-br from-primary/5 to-chart-2/5 border border-primary/10">
+                    <div className="p-3 rounded-lg bg-primary/5 border border-primary/10">
                       <div className="flex items-center gap-2 mb-2">
                         <div className="w-1 h-1 rounded-full bg-primary" />
                         <h4 className="text-xs font-semibold">Real-time Preview</h4>
@@ -262,10 +262,10 @@ export default function LearnMore() {
 
           {/* LUT Converter */}
           <AccordionItem value="converter" className="border-0">
-            <Card className="bg-background/80 backdrop-blur-sm border-chart-2/30 overflow-hidden">
+            <Card className="bg-card border-chart-2/30 overflow-hidden">
               <AccordionTrigger className="px-6 py-5 hover:no-underline">
                 <div className="flex items-center gap-4 flex-1 text-left">
-                  <div className="p-3 rounded-xl bg-gradient-to-br from-chart-2/10 to-chart-3/10 border border-chart-2/20">
+                  <div className="p-3 rounded-xl bg-primary/10 border border-chart-2/20">
                     <ArrowRight className="w-5 h-5 text-chart-2" />
                   </div>
                   <div className="flex-1">
@@ -319,16 +319,16 @@ export default function LearnMore() {
 
           {/* LUT Analyzer */}
           <AccordionItem value="analyzer" className="border-0">
-            <Card className="bg-background/80 backdrop-blur-sm border-chart-3/30 overflow-hidden">
+            <Card className="bg-card border-chart-3/30 overflow-hidden">
               <AccordionTrigger className="px-6 py-5 hover:no-underline">
                 <div className="flex items-center gap-4 flex-1 text-left">
-                  <div className="p-3 rounded-xl bg-gradient-to-br from-chart-3/10 to-primary/10 border border-chart-3/20">
+                  <div className="p-3 rounded-xl bg-primary/10 border border-chart-3/20">
                     <TrendingUp className="w-5 h-5 text-chart-3" />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">LUT Quality Analyzer</h3>
-                      <Badge className="bg-gradient-to-r from-chart-3 to-primary text-white text-[10px] px-2 py-0 border-0">
+                      <Badge className="bg-primary text-white text-[10px] px-2 py-0 border-0">
                         Pro
                       </Badge>
                     </div>
@@ -389,16 +389,16 @@ export default function LearnMore() {
 
           {/* LUT Optimizer */}
           <AccordionItem value="optimizer" className="border-0">
-            <Card className="bg-background/80 backdrop-blur-sm border-primary/30 overflow-hidden">
+            <Card className="bg-card border-primary/30 overflow-hidden">
               <AccordionTrigger className="px-6 py-5 hover:no-underline">
                 <div className="flex items-center gap-4 flex-1 text-left">
-                  <div className="p-3 rounded-xl bg-gradient-to-br from-primary/10 to-chart-2/10 border border-primary/20">
+                  <div className="p-3 rounded-xl bg-primary/10 border border-primary/20">
                     <Zap className="w-5 h-5 text-primary" />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">LUT Optimizer</h3>
-                      <Badge className="bg-gradient-to-r from-chart-3 to-primary text-white text-[10px] px-2 py-0 border-0">
+                      <Badge className="bg-primary text-white text-[10px] px-2 py-0 border-0">
                         Pro
                       </Badge>
                     </div>

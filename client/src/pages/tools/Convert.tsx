@@ -293,30 +293,30 @@ export default function Convert() {
 
   return (
     <div className="min-h-screen bg-background relative">
-      <div className="relative z-10 max-w-5xl mx-auto px-4 py-12 space-y-8">
+      <div className="relative z-10 max-w-5xl mx-auto space-y-8">
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-2 mb-6 bg-muted/50 backdrop-blur-sm">
-          <TabsTrigger value="upload" data-testid="tab-upload" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-primary data-[state=active]:to-chart-2 data-[state=active]:text-primary-foreground">
+        <TabsList className="grid w-full grid-cols-2 mb-6 bg-muted">
+          <TabsTrigger value="upload" data-testid="tab-upload" className="data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm">
             <Upload className="w-4 h-4 mr-2" />
             Upload LUT
           </TabsTrigger>
-          <TabsTrigger value="presets" data-testid="tab-presets" disabled={!user} className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-chart-2 data-[state=active]:to-chart-3 data-[state=active]:text-primary-foreground">
+          <TabsTrigger value="presets" data-testid="tab-presets" disabled={!user} className="data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm">
             <Bookmark className="w-4 h-4 mr-2" />
             My Presets {!user && "(Login Required)"}
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="upload">
-          <Card className="border-primary/30 bg-background/80 backdrop-blur-sm hover-elevate transition-all duration-300">
+          <Card className="border-border bg-card hover-elevate transition-all duration-300">
             <CardHeader>
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-primary/20 to-chart-2/20">
+                <div className="p-2 rounded-lg bg-primary/10">
                   <RefreshCw className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <CardTitle>Upload LUT File</CardTitle>
+                  <CardTitle>Convert LUT Format</CardTitle>
                   <CardDescription>
-                    Convert between .cube and .3dl formats
+                    Read a .cube, .3dl or .lut and re-export it as .cube
                   </CardDescription>
                 </div>
               </div>
@@ -369,11 +369,11 @@ export default function Convert() {
                 <div className="flex items-center gap-2">
                   <label className="text-sm font-semibold">Grid Size</label>
                   {isPro ? (
-                    <Badge className="bg-gradient-to-r from-primary to-chart-2 text-primary-foreground border-0">
+                    <Badge className="bg-primary text-primary-foreground border-0">
                       <Crown className="w-3 h-3 mr-1" />Pro
                     </Badge>
                   ) : isCreatorOrHigher ? (
-                    <Badge className="bg-gradient-to-r from-primary to-chart-2 text-white border-0">
+                    <Badge className="bg-primary text-white border-0">
                       <Sparkles className="w-3 h-3 mr-1" />Creator
                     </Badge>
                   ) : (
@@ -387,7 +387,7 @@ export default function Convert() {
                   onValueChange={setGridSize}
                   disabled={!isCreatorOrHigher}
                 >
-                  <SelectTrigger data-testid="select-grid-size" className="bg-muted/30">
+                  <SelectTrigger data-testid="select-grid-size" aria-label="Output grid size" className="bg-muted/30">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -414,7 +414,7 @@ export default function Convert() {
 
               {/* Convert Button */}
               <Button 
-                className="w-full bg-gradient-to-r from-primary to-chart-2 hover:opacity-90 transition-opacity" 
+                className="w-full bg-primary hover:opacity-90 transition-opacity"
                 size="lg"
                 onClick={handleConvert}
                 disabled={!uploadedFile || isConverting || !parseResult?.success}
@@ -442,10 +442,10 @@ export default function Convert() {
         </TabsContent>
 
         <TabsContent value="presets">
-          <Card className="border-chart-2/30 bg-background/80 backdrop-blur-sm">
+          <Card className="border-chart-2/30 bg-card">
             <CardHeader>
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-chart-2/20 to-chart-3/20">
+                <div className="p-2 rounded-lg bg-primary/10">
                   <Bookmark className="w-5 h-5 text-chart-2" />
                 </div>
                 <div className="flex-1">
@@ -456,7 +456,7 @@ export default function Convert() {
                   </CardDescription>
                 </div>
                 {isCreatorOrHigher && (
-                  <Badge className="bg-gradient-to-r from-primary to-chart-2 text-white border-0">
+                  <Badge className="bg-primary text-white border-0">
                     <Sparkles className="w-3 h-3 mr-1" />Creator+
                   </Badge>
                 )}
@@ -465,7 +465,7 @@ export default function Convert() {
             <CardContent>
               {!presets || presets.length === 0 ? (
                 <div className="text-center py-12">
-                  <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-chart-2/10 to-chart-3/10 flex items-center justify-center">
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
                     <Bookmark className="w-8 h-8 text-muted-foreground" />
                   </div>
                   <p className="text-muted-foreground">
@@ -520,7 +520,7 @@ export default function Convert() {
                                         size="sm"
                                         onClick={() => handleApplyPreset(preset.id, preset.name, preset.format)}
                                         data-testid={`button-apply-preset-${preset.id}`}
-                                        className="bg-gradient-to-r from-primary to-chart-2"
+                                        className="bg-primary"
                                       >
                                         <Upload className="w-4 h-4 mr-2" />
                                         Apply
@@ -561,7 +561,7 @@ export default function Convert() {
                             size="sm"
                             onClick={() => handleApplyPreset(preset.id, preset.name, preset.format)}
                             data-testid={`button-apply-preset-${preset.id}`}
-                            className="bg-gradient-to-r from-primary to-chart-2"
+                            className="bg-primary"
                           >
                             <Upload className="w-4 h-4 mr-2" />
                             Apply

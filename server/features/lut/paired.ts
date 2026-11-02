@@ -14,13 +14,16 @@
  *      sums and the sample counts separately, then divide) — smooth, fast, no
  *      randomness anywhere in this module.
  *   4. Blend with identity by intensity, clamp to gamut.
- *   5. Report fidelity: mean/max ΔE (CIE76 in Lab) between the LUT applied to
- *      the before-frame and the actual graded frame, plus cell coverage.
+ *   5. Report fidelity: mean/max ΔE00 between the LUT applied to the
+ *      before-frame and the actual graded frame, plus cell coverage. The metric
+ *      comes from packages/color-core, the same implementation whose tests pin
+ *      it to the Sharma et al. (2005) reference pairs.
  */
 
 import sharp from "sharp";
 import { exportLUT, type LUTFormat } from "./generator";
-import { rgbToLab, labDistance, type RGB } from "./color-science";
+import { type RGB } from "./color-science";
+import { rgbToLab, deltaE2000 } from "../../../packages/color-core/src/index.ts";
 import type { LUTPoint } from "./professional-lut-builder";
 
 export interface PairedLUTResult {
@@ -28,9 +31,9 @@ export interface PairedLUTResult {
   map: LUTPoint[];
   /** Fraction of LUT cells with direct before/after observations (0-1). */
   coverage: number;
-  /** Mean CIE76 ΔE between LUT(before) and actual after, over sampled pixels. */
+  /** Mean ΔE00 between LUT(before) and actual after, over sampled pixels. */
   meanDeltaE: number;
-  /** Max sampled ΔE. */
+  /** Max sampled ΔE00. */
   maxDeltaE: number;
   /** Working dimensions (both frames are resampled to these). */
   width: number;
@@ -199,13 +202,17 @@ export async function solvePairedLUT(
     const bg = before.data[i * 3 + 1] / 255;
     const bb = before.data[i * 3 + 2] / 255;
     const predicted = trilinearSample(map, n, br, bg, bb);
-    const de = labDistance(
-      rgbToLab(predicted),
-      rgbToLab({
-        r: after.data[i * 3] / 255,
-        g: after.data[i * 3 + 1] / 255,
-        b: after.data[i * 3 + 2] / 255,
-      })
+    // ΔE00 rather than the Euclidean Lab distance this used to compute. This is
+    // the only place the app reports a number to the user, and CIEDE2000 is what the
+    // landing page claims as the product basis, so the reported figure should be the
+    // metric that is actually tested.
+    const de = deltaE2000(
+      rgbToLab([predicted.r, predicted.g, predicted.b]),
+      rgbToLab([
+        after.data[i * 3] / 255,
+        after.data[i * 3 + 1] / 255,
+        after.data[i * 3 + 2] / 255,
+      ])
     );
     sumDE += de;
     if (de > maxDE) maxDE = de;
@@ -240,7 +247,7 @@ export async function generatePairedLUT(
   const solved = await solvePairedLUT(beforeBuffer, afterBuffer, gridSize, intensity);
   const lutData = exportLUT(solved.map, gridSize, format, precision, {
     name: "Chroma Paired Grade",
-    description: `Solved from a before/after frame pair (coverage ${(solved.coverage * 100).toFixed(1)}%, mean ΔE ${solved.meanDeltaE.toFixed(2)})`,
+    description: `Solved from a before/after frame pair (coverage ${(solved.coverage * 100).toFixed(1)}%, mean ΔE00 ${solved.meanDeltaE.toFixed(2)})`,
   });
   return { ...solved, lutData };
 }

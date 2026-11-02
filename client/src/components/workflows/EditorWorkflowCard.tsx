@@ -88,7 +88,7 @@ export function EditorWorkflowCard({ lutFilename, intensity = 100 }: Props) {
   }, [editor, lutFilename, intensity]);
 
   return (
-    <Card className="bg-background/80 backdrop-blur-sm" data-testid="card-editor-workflow">
+    <Card className="bg-card" data-testid="card-editor-workflow">
       <CardContent className="p-5 space-y-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <h3 className="font-semibold text-sm flex items-center gap-2">
@@ -134,7 +134,7 @@ export function EditorWorkflowCard({ lutFilename, intensity = 100 }: Props) {
             <ol className="space-y-2">
               {workflow.steps.map((step, i) => (
                 <li key={step.label} className="flex items-start gap-2.5 text-sm">
-                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-br from-primary/10 to-chart-2/10 text-primary font-semibold text-xs shrink-0 mt-0.5">
+                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/10 text-primary font-semibold text-xs shrink-0 mt-0.5">
                     {i + 1}
                   </span>
                   <span>

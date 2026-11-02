@@ -37,7 +37,7 @@ export default function InstallLuts() {
 
             {/* DaVinci Resolve */}
             <TabsContent value="resolve" className="space-y-6">
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle>Installing LUTs in DaVinci Resolve</CardTitle>
                   <CardDescription>
@@ -114,7 +114,7 @@ export default function InstallLuts() {
 
             {/* Premiere Pro */}
             <TabsContent value="premiere" className="space-y-6">
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle>Installing LUTs in Adobe Premiere Pro</CardTitle>
                   <CardDescription>
@@ -191,7 +191,7 @@ export default function InstallLuts() {
 
             {/* Final Cut Pro */}
             <TabsContent value="finalcut" className="space-y-6">
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle>Installing LUTs in Final Cut Pro</CardTitle>
                   <CardDescription>
@@ -266,7 +266,7 @@ export default function InstallLuts() {
 
             {/* Photoshop */}
             <TabsContent value="photoshop" className="space-y-6">
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle>Installing LUTs in Adobe Photoshop</CardTitle>
                   <CardDescription>
@@ -343,7 +343,7 @@ export default function InstallLuts() {
 
             {/* Lightroom */}
             <TabsContent value="lightroom" className="space-y-6">
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle>Installing Presets in Adobe Lightroom</CardTitle>
                   <CardDescription>
@@ -427,7 +427,7 @@ export default function InstallLuts() {
           </Tabs>
 
           {/* CTA */}
-          <Card className="mt-8 bg-gradient-to-br from-primary/10 to-chart-2/10 border-primary/20">
+          <Card className="mt-8 bg-primary/10 border-primary/20">
             <CardContent className="p-6">
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
@@ -437,7 +437,7 @@ export default function InstallLuts() {
                   </p>
                 </div>
                 <Link href="/auth">
-                  <Button className="bg-gradient-to-r from-primary to-chart-2 hover:opacity-90" data-testid="button-start-creating">
+                  <Button className="bg-primary hover:opacity-90" data-testid="button-start-creating">
                     Start Creating
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>

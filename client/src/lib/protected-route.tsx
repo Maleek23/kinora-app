@@ -43,11 +43,14 @@ export function AppRoute({
   component: Component,
   title,
   description,
+  bare = false,
 }: {
   path: string;
   component: () => React.JSX.Element | null;
   title: string;
   description?: string;
+  /** Render the page without the sidebar/topbar shell (used by Studio). */
+  bare?: boolean;
 }) {
   const { user, isLoading } = useAuth();
 
@@ -65,6 +68,14 @@ export function AppRoute({
     return (
       <Route path={path}>
         <Redirect to="/auth" />
+      </Route>
+    );
+  }
+
+  if (bare) {
+    return (
+      <Route path={path}>
+        <Component />
       </Route>
     );
   }

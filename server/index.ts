@@ -64,7 +64,11 @@ app.use((req, res, next) => {
   server.listen({
     port,
     host: "0.0.0.0",
-    reusePort: true,
+    // SO_REUSEPORT is not implemented on Windows: Node throws ENOTSUP
+    // (errno -4049) and the process dies before it can listen, which made the
+    // server unbootable on any Windows machine. Request it only where the OS
+    // actually supports it; Replit/Linux behaviour is unchanged.
+    ...(process.platform === "win32" ? {} : { reusePort: true }),
   }, () => {
     log(`serving on port ${port}`);
   });

@@ -32,14 +32,19 @@
     
     <!-- PWA Support -->
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#8b5cf6" />
+    <!-- Was #8b5cf6 - a violet matching neither the brand blue (#4C4CF0) nor the
+         accent, so mobile browser chrome was off-brand. Defaults to the light
+         background (the app ships light-first); ThemeProvider rewrites it on
+         every theme change. -->
+    <meta name="theme-color" content="#efede8" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="CHROMA" />
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   </head>
   <body>
     <div id="root"></div>

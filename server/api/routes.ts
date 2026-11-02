@@ -63,6 +63,19 @@ const upload = multer({
 // Cache LUT maps for preview generation
 const lutCache = new Map<string, { map: Map<string, any>, gridSize: number }>();
 
+/**
+ * A baked DCTL is a source file, not a data table: 65^3 points would emit a
+ * multi-megabyte array that Resolve's compiler will not take. Refuse the
+ * combination up front with an actionable message instead of failing at 500.
+ */
+function dctlGridError(format: string, gridSize: string): string | null {
+  const normalised = format.replace(/^\./, "");
+  if (normalised === "dctl" && gridSize === "65") {
+    return "DCTL export is capped at 33×33×33. Choose 17 or 33 for DCTL, or export .cube at 65.";
+  }
+  return null;
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   // Reference: blueprint:javascript_auth_all_persistance
   // Sets up /api/register, /api/login, /api/logout, /api/user
@@ -586,6 +599,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const requestedFormat = (format.startsWith(".") ? format : `.${format}`) as
         | ".cube" | ".3dl" | ".lut" | ".look" | ".xmp" | ".dctl";
 
+      const dctlError = dctlGridError(requestedFormat, gridSize);
+      if (dctlError) {
+        return res.status(400).json({ error: dctlError, maxGrid: 33, format: "dctl" });
+      }
+
       // Optional seed for reproducibility; defaults to the deterministic pipeline seed.
       const parsedSeed = parseInt((req.body as any)?.seed, 10);
       const seed = Number.isFinite(parsedSeed) ? parsedSeed : DEFAULT_SEED;
@@ -671,6 +689,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) {
         return res.status(400).json({ error: "Invalid intensity" });
+      }
+
+      const dctlError = dctlGridError(format, gridSize);
+      if (dctlError) {
+        return res.status(400).json({ error: dctlError, maxGrid: 33, format: "dctl" });
       }
 
       const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";
@@ -796,6 +819,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) {
           return res.status(400).json({ error: "Invalid intensity" });
+        }
+
+        const dctlError = dctlGridError(format, gridSize);
+        if (dctlError) {
+          return res.status(400).json({ error: dctlError, maxGrid: 33, format: "dctl" });
         }
 
         const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";

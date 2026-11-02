@@ -88,22 +88,17 @@ export default function Optimize() {
 
   const canAccess = user && canUseOptimizer(user.tier as any);
 
+  // The AppShell topbar already shows "Optimize / Remove invalid points and
+  // smooth gradients"; this page used to open with a large centred "LUT
+  // Optimizer" heading restating exactly that.
   return (
-      <div className="max-w-4xl mx-auto px-4 py-12">
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold mb-3">
-            LUT <span className="text-foreground">Optimizer</span>
-          </h1>
-          <p className="text-muted-foreground text-lg">
-            Remove invalid points, reduce banding, and smooth your LUTs
-          </p>
-        </div>
+      <div className="max-w-4xl mx-auto">
 
         {!canAccess ? (
-          <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+          <Card className="hover-elevate bg-card transition-all duration-300">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-chart-2/20 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
                   <Sparkles className="w-5 h-5 text-primary" />
                 </div>
                 Upgrade to Pro for LUT Optimizer
@@ -114,12 +109,11 @@ export default function Optimize() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <h3 className="font-semibold">What the Optimizer does:</h3>
+                <h2 className="font-semibold">What the Optimizer does:</h2>
                 <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground">
-                  <li>Removes invalid RGB values outside [0,1] range</li>
-                  <li>Smooths color gradients to reduce banding</li>
-                  <li>Fixes discontinuities in LUT data</li>
-                  <li>Optimizes file size while preserving quality</li>
+                  <li>Clamps RGB values back into the [0, 1] range</li>
+                  <li>Replaces NaN points, which strict parsers reject</li>
+                  <li>Re-exports the result so the LUT loads cleanly</li>
                 </ul>
               </div>
               <Button className="w-full" data-testid="button-upgrade-optimizer" asChild>
@@ -132,7 +126,7 @@ export default function Optimize() {
           </Card>
         ) : (
           <>
-            <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300 mb-6">
+            <Card className="hover-elevate bg-card transition-all duration-300 mb-6">
               <CardHeader>
                 <CardTitle>Upload LUT to Optimize</CardTitle>
                 <CardDescription>
@@ -153,7 +147,7 @@ export default function Optimize() {
                       size="lg"
                       onClick={handleOptimize}
                       disabled={optimizeMutation.isPending}
-                      className="bg-gradient-to-r from-primary to-chart-2"
+                      className="bg-primary"
                       data-testid="button-start-optimization"
                     >
                       {optimizeMutation.isPending ? (
@@ -207,7 +201,7 @@ export default function Optimize() {
                   <Button
                     size="lg"
                     onClick={handleDownload}
-                    className="w-full bg-gradient-to-r from-green-500 to-chart-2"
+                    className="w-full bg-emerald-600"
                     data-testid="button-download-optimized"
                   >
                     <Download className="w-5 h-5 mr-2" />

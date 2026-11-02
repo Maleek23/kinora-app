@@ -40,7 +40,7 @@ export default function Workflows() {
       width="lg"
       actions={
         <Link href="/studio">
-          <Button className="bg-gradient-to-r from-primary to-chart-2 text-white">
+          <Button className="bg-primary text-white">
             Generate a LUT <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
         </Link>
@@ -66,7 +66,7 @@ export default function Workflows() {
 
       {/* Workflow detail */}
       {EDITOR_WORKFLOWS.filter((w) => w.id === active).map((w) => (
-        <Card key={w.id} className="mb-10 bg-background/80 backdrop-blur-sm">
+        <Card key={w.id} className="mb-10 bg-card">
           <CardContent className="p-6 space-y-4">
             <div>
               <h2 className="text-xl font-semibold">{w.name}</h2>
@@ -75,7 +75,7 @@ export default function Workflows() {
             <ol className="space-y-3">
               {w.steps.map((s, i) => (
                 <li key={s.label} className="flex items-start gap-3 text-sm">
-                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gradient-to-br from-primary/10 to-chart-2/10 text-primary font-semibold text-xs shrink-0 mt-0.5">
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary font-semibold text-xs shrink-0 mt-0.5">
                     {i + 1}
                   </span>
                   <span>
@@ -99,7 +99,7 @@ export default function Workflows() {
       </h2>
       <div className="grid md:grid-cols-2 gap-5">
         {EDITOR_TARGETS.map((e) => (
-          <Card key={e.id} className="bg-background/80 backdrop-blur-sm">
+          <Card key={e.id} className="bg-card">
             <CardContent className="p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">{e.name}</h3>

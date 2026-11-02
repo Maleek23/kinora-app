@@ -16,6 +16,17 @@ import {
 } from "./color-science";
 import { generateLookLUT, generateXmpPreset, generateDCTL } from "./format-exporters";
 import { buildLUTFromColorScience, type LUTPoint } from "./professional-lut-builder";
+// Sampling, interpolation and the LUT data layout all come from color-core.
+// Previously this file reimplemented lookup with Math.round per channel
+// (nearest-neighbour), which made the on-screen preview a different transform
+// from the one written to the exported file.
+import {
+  makeLut,
+  lutIndex,
+  applyLutBuffer,
+  type Lut3D,
+  type Interp,
+} from "../../../packages/color-core/src/index.ts";
 
 interface HSL {
   h: number;
@@ -579,12 +590,39 @@ function generate1dLUT(lutMap: LUTPoint[], gridSize: number, precision: string =
   return lut;
 }
 
-// Apply LUT to image for preview
+/**
+ * Convert the app's node map ("r,g,b" grid-index keys, byte values 0-255) into
+ * color-core's dense, red-fastest Lut3D in [0,1]. Nodes the map omits fall back
+ * to identity, so a partial map still interpolates sensibly.
+ */
+function lutFromNodeMap(lutMap: Map<string, RGB>, gridSize: number): Lut3D {
+  const lut = makeLut(gridSize);
+  const denom = gridSize - 1;
+  for (let b = 0; b < gridSize; b++) {
+    for (let g = 0; g < gridSize; g++) {
+      for (let r = 0; r < gridSize; r++) {
+        const node = lutMap.get(`${r},${g},${b}`);
+        const o = lutIndex(gridSize, r, g, b);
+        lut.data[o]     = (node ? node.r : (r / denom) * 255) / 255;
+        lut.data[o + 1] = (node ? node.g : (g / denom) * 255) / 255;
+        lut.data[o + 2] = (node ? node.b : (b / denom) * 255) / 255;
+      }
+    }
+  }
+  return lut;
+}
+
+// Apply LUT to image for preview.
+// Sampling now goes through color-core (tetrahedral by default) so the preview
+// renders the transform the exported .cube actually describes. The previous
+// implementation rounded each channel to the nearest grid node, so what a user
+// approved on screen was not what the file contained.
 export async function applyLUTToImage(
   imageBuffer: Buffer,
   lutMap: Map<string, RGB>,
   gridSize: number,
-  intensity: number
+  intensity: number,
+  interp: Interp = "tetrahedral"
 ): Promise<Buffer> {
   // Single-pass decode with security limits
   const { data, info } = await sharp(imageBuffer, {
@@ -596,30 +634,29 @@ export async function applyLUTToImage(
     .raw()
     .toBuffer({ resolveWithObject: true });
 
+  const channels = info.channels;
+  const lut = lutFromNodeMap(lutMap, gridSize);
+
+  // color-core works in [0,1]; the untouched source bytes drive the mix-back.
+  const pixels = new Float64Array(data.length);
+  for (let i = 0; i < data.length; i++) pixels[i] = data[i] / 255;
+  applyLutBuffer(lut, pixels, channels, interp);
+
   const processedData = Buffer.from(data);
-
-  for (let i = 0; i < data.length; i += info.channels) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-
-    const rIdx = Math.round((r / 255) * (gridSize - 1));
-    const gIdx = Math.round((g / 255) * (gridSize - 1));
-    const bIdx = Math.round((b / 255) * (gridSize - 1));
-
-    const key = `${rIdx},${gIdx},${bIdx}`;
-    const transformed = lutMap.get(key) || { r, g, b };
-
-    processedData[i] = Math.round(r + (transformed.r - r) * (intensity / 100));
-    processedData[i + 1] = Math.round(g + (transformed.g - g) * (intensity / 100));
-    processedData[i + 2] = Math.round(b + (transformed.b - b) * (intensity / 100));
+  const mix = intensity / 100;
+  for (let i = 0; i < data.length; i += channels) {
+    for (let c = 0; c < 3; c++) {
+      const src = data[i + c];
+      const v = src + (pixels[i + c] * 255 - src) * mix;
+      processedData[i + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+    }
   }
 
   return sharp(processedData, {
     raw: {
       width: info.width,
       height: info.height,
-      channels: info.channels,
+      channels,
     },
   })
     .jpeg()

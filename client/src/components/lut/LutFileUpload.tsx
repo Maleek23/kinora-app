@@ -58,7 +58,7 @@ export function LutFileUpload({
         relative min-h-[320px] border-2 border-dashed rounded-xl
         transition-all duration-300 flex flex-col items-center justify-center
         cursor-pointer group
-        bg-gradient-to-br from-background to-chart-2/5
+        bg-background
         ${
           isDragging
             ? "border-chart-2 bg-chart-2/15 scale-[1.01] shadow-xl shadow-chart-2/20"
@@ -74,7 +74,7 @@ export function LutFileUpload({
     >
       {/* Animated background gradient */}
       <div className="absolute inset-0 rounded-xl overflow-hidden pointer-events-none">
-        <div className={`absolute inset-0 bg-gradient-to-br from-chart-2/5 via-transparent to-chart-3/5 transition-opacity ${isDragging ? 'opacity-100' : 'opacity-0'}`} />
+        <div className={`absolute inset-0 bg-primary/5 transition-opacity ${isDragging ? 'opacity-100' : 'opacity-0'}`} />
       </div>
 
       <input
@@ -90,18 +90,18 @@ export function LutFileUpload({
       <div className="flex flex-col items-center gap-6 pointer-events-none relative z-10 px-6">
         {/* Icon Container */}
         {uploadedFile && !isProcessing ? (
-          <div className="relative p-6 rounded-2xl bg-gradient-to-br from-green-500/20 to-chart-2/20 transition-all duration-500">
-            <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-green-500/20 to-chart-2/20 blur-lg" />
+          <div className="relative p-6 rounded-2xl bg-emerald-500/15 transition-all duration-500">
+            <div className="absolute inset-0 rounded-2xl bg-emerald-500/15 blur-lg" />
             <CheckCircle className="w-16 h-16 text-green-500 relative z-10" />
           </div>
         ) : (
           <div className={`
-            relative p-6 rounded-2xl bg-gradient-to-br from-chart-2/20 to-chart-3/20
+            relative p-6 rounded-2xl bg-primary/10
             transition-all duration-500
             ${isDragging ? 'scale-110 rotate-3' : 'group-hover:scale-105'}
             ${isProcessing ? 'animate-pulse' : ''}
           `}>
-            <div className={`absolute inset-0 rounded-2xl bg-gradient-to-br from-chart-2/30 to-chart-3/30 blur-lg transition-opacity ${isDragging ? 'opacity-100' : 'opacity-0'}`} />
+            <div className={`absolute inset-0 rounded-2xl bg-primary/25 blur-lg transition-opacity ${isDragging ? 'opacity-100' : 'opacity-0'}`} />
             
             {isProcessing ? (
               <Loader2 className="w-16 h-16 text-chart-2 animate-spin relative z-10" />
@@ -115,18 +115,18 @@ export function LutFileUpload({
         <div className="text-center space-y-2">
           {uploadedFile && !isProcessing ? (
             <>
-              <h3 className="text-2xl font-bold text-foreground">
+              <h2 className="text-2xl font-bold text-foreground">
                 {uploadedFile.name}
-              </h3>
+              </h2>
               <p className="text-base text-muted-foreground">
                 Click to select a different file
               </p>
             </>
           ) : (
             <>
-              <h3 className="text-2xl font-bold text-foreground">
+              <h2 className="text-2xl font-bold text-foreground">
                 {isProcessing ? "Processing LUT..." : isDragging ? "Drop to Upload" : "Upload LUT File"}
-              </h3>
+              </h2>
               <p className="text-base text-muted-foreground max-w-sm">
                 {isProcessing 
                   ? "Analyzing your LUT file" 
@@ -154,7 +154,7 @@ export function LutFileUpload({
               <Button 
                 size="lg" 
                 variant="default"
-                className="pointer-events-auto mt-1 bg-gradient-to-r from-chart-2 to-chart-3 hover:opacity-90 px-6"
+                className="pointer-events-auto mt-1 bg-primary hover:opacity-90 px-6"
                 onClick={(e) => {
                   e.stopPropagation();
                   inputRef.current?.click();

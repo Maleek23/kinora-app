@@ -1,0 +1,4 @@
+# Build artefacts
+out/
+node_modules/
+*.tsbuildinfo

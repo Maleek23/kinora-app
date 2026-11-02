@@ -27,17 +27,17 @@ export default function CreateFromImages() {
               {/* Desktop flow */}
               <div className="hidden sm:block">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 text-center py-6 px-4 border border-border/50 rounded-md bg-gradient-to-br from-primary/5 to-chart-2/5">
+                  <div className="flex-1 text-center py-6 px-4 border border-border/50 rounded-md bg-primary/5">
                     <div className="text-sm font-semibold mb-1 text-foreground">1. Upload</div>
                     <div className="text-xs text-muted-foreground">Reference image</div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-primary flex-shrink-0" />
-                  <div className="flex-1 text-center py-6 px-4 border border-border/50 rounded-md bg-gradient-to-br from-chart-2/5 to-chart-3/5">
+                  <div className="flex-1 text-center py-6 px-4 border border-border/50 rounded-md bg-primary/5">
                     <div className="text-sm font-semibold mb-1 text-foreground">2. Configure</div>
                     <div className="text-xs text-muted-foreground">Grid & format</div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-primary flex-shrink-0" />
-                  <div className="flex-1 text-center py-6 px-4 border border-border/50 rounded-md bg-gradient-to-br from-chart-3/5 to-primary/5">
+                  <div className="flex-1 text-center py-6 px-4 border border-border/50 rounded-md bg-primary/5">
                     <div className="text-sm font-semibold mb-1 text-foreground">3. Generate</div>
                     <div className="text-xs text-muted-foreground">Download LUT</div>
                   </div>
@@ -46,21 +46,21 @@ export default function CreateFromImages() {
               
               {/* Mobile flow */}
               <div className="sm:hidden space-y-4">
-                <div className="text-center py-6 px-4 border border-border/50 rounded-md bg-gradient-to-br from-primary/5 to-chart-2/5">
+                <div className="text-center py-6 px-4 border border-border/50 rounded-md bg-primary/5">
                   <div className="text-sm font-semibold mb-1 text-foreground">1. Upload</div>
                   <div className="text-xs text-muted-foreground">Reference image</div>
                 </div>
                 <div className="flex justify-center">
                   <ArrowRight className="w-4 h-4 text-primary rotate-90" />
                 </div>
-                <div className="text-center py-6 px-4 border border-border/50 rounded-md bg-gradient-to-br from-chart-2/5 to-chart-3/5">
+                <div className="text-center py-6 px-4 border border-border/50 rounded-md bg-primary/5">
                   <div className="text-sm font-semibold mb-1 text-foreground">2. Configure</div>
                   <div className="text-xs text-muted-foreground">Grid & format</div>
                 </div>
                 <div className="flex justify-center">
                   <ArrowRight className="w-4 h-4 text-primary rotate-90" />
                 </div>
-                <div className="text-center py-6 px-4 border border-border/50 rounded-md bg-gradient-to-br from-chart-3/5 to-primary/5">
+                <div className="text-center py-6 px-4 border border-border/50 rounded-md bg-primary/5">
                   <div className="text-sm font-semibold mb-1 text-foreground">3. Generate</div>
                   <div className="text-xs text-muted-foreground">Download LUT</div>
                 </div>
@@ -75,13 +75,13 @@ export default function CreateFromImages() {
           
           <div className="space-y-12">
             {/* Step 1 */}
-            <Card className="overflow-hidden bg-background/80 backdrop-blur-sm border-border/50">
+            <Card className="overflow-hidden bg-card border-border/50">
               <CardContent className="p-0">
                 <div className="grid md:grid-cols-2 gap-0">
                   {/* Left: Content */}
                   <div className="p-8 space-y-4">
                     <div className="flex items-start gap-4">
-                      <div className="flex-shrink-0 w-10 h-10 rounded-lg border border-primary/30 bg-gradient-to-br from-primary/10 to-chart-2/10 flex items-center justify-center">
+                      <div className="flex-shrink-0 w-10 h-10 rounded-lg border border-primary/30 bg-primary/10 flex items-center justify-center">
                         <span className="text-base font-mono text-primary">1</span>
                       </div>
                       <div className="flex-1 space-y-3">
@@ -102,10 +102,10 @@ export default function CreateFromImages() {
                   </div>
                   
                   {/* Right: Visual */}
-                  <div className="bg-gradient-to-br from-primary/5 to-chart-2/5 p-8 flex items-center justify-center border-l border-border/30">
+                  <div className="bg-primary/5 p-8 flex items-center justify-center border-l border-border/30">
                     <div className="w-full max-w-xs">
-                      <div className="aspect-square rounded-lg border-2 border-dashed border-primary/30 bg-background/50 backdrop-blur-sm flex flex-col items-center justify-center gap-4 p-6">
-                        <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-primary/20 to-chart-2/20 flex items-center justify-center">
+                      <div className="aspect-square rounded-lg border-2 border-dashed border-primary/30 bg-background/50 flex flex-col items-center justify-center gap-4 p-6">
+                        <div className="w-16 h-16 rounded-xl bg-primary/10 flex items-center justify-center">
                           <Upload className="w-8 h-8 text-primary" />
                         </div>
                         <div className="text-center space-y-1">
@@ -120,11 +120,11 @@ export default function CreateFromImages() {
             </Card>
 
             {/* Step 2 */}
-            <Card className="overflow-hidden bg-background/80 backdrop-blur-sm border-border/50">
+            <Card className="overflow-hidden bg-card border-border/50">
               <CardContent className="p-0">
                 <div className="grid md:grid-cols-2 gap-0">
                   {/* Left: Visual */}
-                  <div className="bg-gradient-to-br from-chart-2/5 to-chart-3/5 p-6 flex items-center justify-center border-r border-border/30">
+                  <div className="bg-primary/5 p-6 flex items-center justify-center border-r border-border/30">
                     <div className="w-full flex flex-col items-center gap-4">
                       <ColorCube3D size={240} rotating={true} />
                       <p className="text-xs text-center text-muted-foreground font-mono">3D LUT Color Space</p>
@@ -134,7 +134,7 @@ export default function CreateFromImages() {
                   {/* Right: Content */}
                   <div className="p-8 space-y-4">
                     <div className="flex items-start gap-4">
-                      <div className="flex-shrink-0 w-10 h-10 rounded-lg border border-chart-2/30 bg-gradient-to-br from-chart-2/10 to-chart-3/10 flex items-center justify-center">
+                      <div className="flex-shrink-0 w-10 h-10 rounded-lg border border-chart-2/30 bg-primary/10 flex items-center justify-center">
                         <span className="text-base font-mono text-chart-2">2</span>
                       </div>
                       <div className="flex-1 space-y-3">
@@ -162,13 +162,13 @@ export default function CreateFromImages() {
             </Card>
 
             {/* Step 3 */}
-            <Card className="overflow-hidden bg-background/80 backdrop-blur-sm border-border/50">
+            <Card className="overflow-hidden bg-card border-border/50">
               <CardContent className="p-0">
                 <div className="grid md:grid-cols-2 gap-0">
                   {/* Left: Content */}
                   <div className="p-8 space-y-4">
                     <div className="flex items-start gap-4">
-                      <div className="flex-shrink-0 w-10 h-10 rounded-lg border border-chart-3/30 bg-gradient-to-br from-chart-3/10 to-primary/10 flex items-center justify-center">
+                      <div className="flex-shrink-0 w-10 h-10 rounded-lg border border-chart-3/30 bg-primary/10 flex items-center justify-center">
                         <span className="text-base font-mono text-chart-3">3</span>
                       </div>
                       <div className="flex-1 space-y-3">
@@ -190,7 +190,7 @@ export default function CreateFromImages() {
                   </div>
                   
                   {/* Right: Visual */}
-                  <div className="bg-gradient-to-br from-chart-3/5 to-primary/5 p-8 flex items-center justify-center border-l border-border/30">
+                  <div className="bg-primary/5 p-8 flex items-center justify-center border-l border-border/30">
                     <svg viewBox="0 0 200 200" className="w-full max-w-xs">
                       <defs>
                         <linearGradient id="curveGrad" x1="0%" y1="0%" x2="100%" y2="100%">

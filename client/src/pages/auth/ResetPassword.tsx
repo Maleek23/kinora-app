@@ -105,7 +105,7 @@ export default function ResetPassword() {
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
       {/* Simple gradient background */}
-      <div className="absolute inset-0 z-0 overflow-hidden bg-gradient-to-br from-background via-background to-primary/5" />
+      <div className="absolute inset-0 z-0 overflow-hidden bg-background" />
 
       <div className="relative z-10 min-h-screen flex items-center justify-center p-4 sm:p-6 md:p-8">
         <div className="w-full max-w-md space-y-8">
@@ -121,7 +121,7 @@ export default function ResetPassword() {
           </div>
 
           {/* Reset Form Card */}
-          <Card className="hover-elevate bg-background/80 backdrop-blur-sm border-2 transition-all duration-300">
+          <Card className="hover-elevate bg-card border-2 transition-all duration-300">
             <CardHeader className="space-y-2">
               <CardTitle className="text-2xl font-bold">Create New Password</CardTitle>
               <CardDescription>
@@ -138,7 +138,7 @@ export default function ResetPassword() {
                     </AlertDescription>
                   </Alert>
                   
-                  <Button className="w-full bg-gradient-to-r from-primary to-chart-2" asChild data-testid="button-login">
+                  <Button className="w-full bg-primary" asChild data-testid="button-login">
                     <Link href="/auth">
                       Go to Login
                     </Link>
@@ -194,7 +194,7 @@ export default function ResetPassword() {
 
                   <Button 
                     type="submit" 
-                    className="w-full bg-gradient-to-r from-primary to-chart-2" 
+                    className="w-full bg-primary"
                     disabled={loading || !token}
                     data-testid="button-reset-password"
                   >

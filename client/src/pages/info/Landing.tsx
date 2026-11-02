@@ -1,295 +1,355 @@
 import { Link } from "wouter";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Sparkles, ArrowRight, Check, Lightbulb, Layers, Zap, Crown, TrendingUp } from "lucide-react";
-import logoImage from "@assets/logo-full-transparent-v2.png";
 import { Footer } from "@/components/layout/Footer";
-import { HeroSection } from "@/components/visual/HeroSection";
-import { SixStageArchitecture } from "@/components/education/SixStageArchitecture";
+
+// What you can hand the solver. Plain sentences, no card grid: the page should
+// read like the instrument it is describing.
+const WAYS_IN = [
+  {
+    n: "01",
+    title: "A single still",
+    body: "One graded frame. The engine reads its palette and builds a LUT in that direction. An approximation by nature \u2014 one frame cannot show how colours moved.",
+  },
+  {
+    n: "02",
+    title: "A video clip",
+    body: "Frames are sampled across the whole clip and merged with a trimmed mean, so a single lucky frame does not decide the look.",
+  },
+  {
+    n: "03",
+    title: "A matched pair",
+    body: "You know both ends. Every source pixel is placed into a LUT cell and its target accumulated, so the transform is solved directly \u2014 and the residual is measured on the frames you supplied.",
+  },
+];
+
+const TOOLS = [
+  {
+    name: "Analyze",
+    body: "Out-of-range points, banding runs, and a 0\u2013100 score before a LUT reaches a session.",
+  },
+  {
+    name: "Convert",
+    body: "Read .cube, .3dl or .lut and re-export, so a look can move between tools that disagree on formats.",
+  },
+  {
+    name: "Optimize",
+    body: "Clamp out-of-range values and clear NaN points, so a LUT that trips a validator still gets through.",
+  },
+  {
+    name: "Presets",
+    body: "Keep finished LUTs in one place, grouped into folders, ready to reapply.",
+  },
+];
+
+const SPECS = [
+  { k: "Lattice", v: "17\u00b3 \u2014 65\u00b3" },
+  { k: "Interpolation", v: "Tetrahedral" },
+  { k: "Precision", v: "8 \u2014 12 bit" },
+  { k: "Output", v: ".cube .3dl .lut .look .xmp .dctl" },
+];
+
+const MEASURED = [
+  { k: "Mean \u0394E00", v: "2.66" },
+  { k: "p95", v: "6.59" },
+  { k: "Maximum", v: "77.50" },
+  { k: "Reproduced", v: "48\u201383", small: true },
+];
+
+const SHOTS = [
+  {
+    title: "Matched pair",
+    src: "/media/shots/studio-pair.png",
+    alt: "Studio matched-pair stage with a before frame and an after frame loaded",
+    body: "Both ends known. The LUT is solved directly and scored in \u0394E00.",
+  },
+  {
+    title: "Refine",
+    src: "/media/shots/studio-image-refine.png",
+    alt: "Refine stage with intensity, grid size, format and precision controls",
+    body: "Intensity, grid, format and precision — set before the solve.",
+  },
+  {
+    title: "Preview",
+    src: "/media/shots/studio-image-preview.png",
+    alt: "Studio preview comparing the original frame with the LUT-graded frame",
+    body: "Drag the split to check the fit before exporting.",
+  },
+];
+
+const GRADES = [
+  { name: "Licorice", src: "/media/reference/licorice.png", reproduced: "48" },
+  { name: "Cliff", src: "/media/reference/cliff.png", reproduced: "58" },
+  { name: "Gems", src: "/media/reference/gems.png", reproduced: "62" },
+  { name: "Bat", src: "/media/reference/bat.png", reproduced: "83" },
+];
+
+const SOURCES = [
+  {
+    name: "Sharma 2005",
+    href: "https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/",
+    note: "CIEDE2000 implementation notes and supplementary test data.",
+  },
+  {
+    name: "ACES",
+    href: "https://acescentral.com/",
+    note: "Academy Color Encoding System, the reference for scene-linear colour.",
+  },
+  {
+    name: "OpenColorIO",
+    href: "https://opencolorio.org/",
+    note: "Open colour-management framework and LUT format reference.",
+  },
+  {
+    name: "DaVinci Resolve",
+    href: "https://www.blackmagicdesign.com/products/davinciresolve",
+    note: "Host application for .cube and .dctl LUTs.",
+  },
+];
+
+const PLANS: Array<{
+  name: string;
+  price: string;
+  cadence: string;
+  lines: string[];
+  cta: string;
+  href: string;
+  featured?: boolean;
+}> = [
+  {
+    name: "Free",
+    price: "$0",
+    cadence: "to start",
+    lines: ["3 generations / month", "17\u00b3 grid", ".cube only", "3 saved LUTs"],
+    cta: "Create account",
+    href: "/auth",
+  },
+  {
+    name: "Creator",
+    price: "$7",
+    cadence: "per month",
+    lines: ["Unlimited generations", "17\u00b3 \u00b7 33\u00b3", ".cube .3dl .look", "30 saved LUTs"],
+    cta: "Upgrade",
+    href: "/upgrade",
+  },
+  {
+    name: "Pro",
+    price: "$12",
+    cadence: "per month",
+    lines: [
+      "Everything in Creator",
+      "Up to 65\u00b3",
+      "Analyzer + Optimizer",
+      "All formats incl. Resolve .dctl",
+      "Unlimited storage",
+    ],
+    cta: "Upgrade",
+    href: "/upgrade",
+    featured: true,
+  },
+  {
+    name: "Studio",
+    price: "$25",
+    cadence: "per month",
+    lines: ["Everything in Pro", "Unlimited storage", "Priority on new builds"],
+    cta: "Upgrade",
+    href: "/upgrade",
+  },
+];
 
 export default function Landing() {
   return (
     <>
-      {/* Cinema-Grade Hero Section */}
-      <HeroSection />
-
-      {/* Gradient blending: Hero to Six-Stage */}
-      <div className="relative -mt-12 h-20 pointer-events-none z-20">
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-background" />
-      </div>
-
-      {/* Six-Stage Architecture Educational Section */}
-      <SixStageArchitecture />
-
-      {/* Gradient blending: Six-Stage to Features */}
-      <div className="relative -mt-8 h-16 pointer-events-none z-20">
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/50 to-background" />
-      </div>
-
-      {/* Features Overview */}
-      <section className="relative z-10 py-10 px-4">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-8">
-            <h2 className="text-3xl font-bold mb-2">Professional LUT Tools</h2>
-            <p className="text-muted-foreground">Everything you need for cinema-grade color grading</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300 p-6 border-0">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-chart-2/20 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-6 h-6 text-primary" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-semibold mb-2">Image, Video & Pair to LUT</h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    Look-inspired grades from stills and clips, plus exact before/after frame-pair solving with measured ΔE accuracy
-                  </p>
-                </div>
-              </div>
-            </Card>
-
-            <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300 p-6 border-0">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-chart-2/20 to-chart-3/20 flex items-center justify-center shrink-0">
-                  <ArrowRight className="w-6 h-6 text-chart-2" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-semibold mb-2">Convert & Optimize</h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    Convert between all major formats and optimize for maximum quality
-                  </p>
-                </div>
-              </div>
-            </Card>
-
-            <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300 p-6 border-0">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-chart-3/20 to-primary/20 flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-6 h-6 text-chart-3" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-semibold mb-2">Quality Analysis</h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    Deep quality scoring, banding detection, and professional metrics
-                  </p>
-                </div>
-              </div>
-            </Card>
-
-            <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300 p-6 border-0">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-chart-2/20 flex items-center justify-center shrink-0">
-                  <Check className="w-6 h-6 text-primary" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-semibold mb-2">VES + CIE Standards</h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    Built on industry standards for accurate, professional color science
-                  </p>
-                </div>
-              </div>
-            </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* Gradient blending: Features to Pricing */}
-      <div className="relative -mt-4 h-20 pointer-events-none z-20">
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/60 to-background" />
-      </div>
-
-      {/* Pricing Section */}
-      <section className="relative z-10 py-10 px-4">
-        <div className="w-full mx-auto space-y-8 max-w-6xl">
-          {/* Section Header */}
-          <div className="text-center space-y-3">
-            <h2 className="text-3xl sm:text-4xl font-bold">
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-chart-2 to-chart-3">Simple, Transparent</span> Pricing
-            </h2>
-            <p className="text-base text-muted-foreground max-w-2xl mx-auto">
-              Professional tools for every stage of your workflow
+      <main id="main">
+        {/* ---------- hero ---------- */}
+        <section className="studio-hero">
+          <div className="studio-hero-main">
+            <p className="studio-kicker">LUT solver · CIEDE2000</p>
+            <h1>A reference, reduced to a lattice.</h1>
+            <p className="studio-lede">
+              Chroma fits a 3D LUT to a matched before/after pair and reports the residual in{" "}
+              <b>ΔE00</b> — mean, p95, maximum — on the frames you supplied.
             </p>
+            <dl className="studio-specs">
+              {SPECS.map((s) => (
+                <div key={s.k}>
+                  <dt>{s.k}</dt>
+                  <dd>{s.v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="studio-cta">
+              <Link href="/studio" className="studio-btn">
+                Open Studio
+              </Link>
+              <Link href="/learn" className="studio-link">
+                Read the method
+              </Link>
+            </div>
           </div>
-          
-          {/* Pricing Cards */}
-          <div className="grid md:grid-cols-2 lg:flex lg:items-end lg:justify-center gap-6 max-w-6xl mx-auto">
-            {/* Free Tier */}
-            <Card className="hover-elevate backdrop-blur-sm transition-all duration-300 flex flex-col border-0 h-[360px] lg:w-64 relative overflow-hidden bg-gradient-to-br from-background via-background to-background/95">
-              <CardHeader className="space-y-2 pb-4 relative z-10">
-                <CardTitle className="text-xl flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-gradient-to-r from-primary to-chart-2 shadow-lg shadow-primary/50"></span>
-                  Free
-                </CardTitle>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-bold bg-gradient-to-r from-primary to-chart-2 bg-clip-text text-transparent">$0</span>
-                  <span className="text-sm text-muted-foreground">/mo</span>
-                </div>
-                <CardDescription className="text-xs">For trying out</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2 flex-1 px-6 relative z-10">
-                <div className="space-y-2">
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">3 generations/month</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">.cube format</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">17³ grid size</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Save up to 3 LUTs</span>
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="px-6 pt-4 mt-auto">
-                <Button variant="outline" size="sm" className="w-full" data-testid="button-free-plan" asChild>
-                  <Link href="/auth">Get Started</Link>
-                </Button>
-              </CardFooter>
-            </Card>
+          <aside className="studio-hero-note">
+            <span className="studio-kicker">What it will not do</span>
+            <p>
+              A 3D LUT maps colour to colour. It cannot see where a pixel sits in the frame, so
+              windows, split toning and local tone mapping survive only partly. Measured
+              reproduction of real film looks: 48–83%.
+            </p>
+          </aside>
+        </section>
 
-            {/* Creator Tier */}
-            <Card className="hover-elevate backdrop-blur-sm transition-all duration-300 flex flex-col border-0 h-[440px] lg:w-64 relative overflow-hidden bg-gradient-to-br from-chart-2/20 via-background to-background/95">
-              <CardHeader className="space-y-2 pb-4 relative z-10">
-                <CardTitle className="text-xl flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-gradient-to-r from-chart-2 to-chart-3 shadow-lg shadow-chart-2/50"></span>
-                  Creator
-                </CardTitle>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-bold bg-gradient-to-r from-chart-2 to-chart-3 bg-clip-text text-transparent">$7</span>
-                  <span className="text-sm text-muted-foreground">/mo</span>
-                </div>
-                <CardDescription className="text-xs">For independent work</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2 flex-1 px-6 relative z-10">
-                <div className="space-y-2">
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Unlimited generations</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">17³ & 33³ grid sizes</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">.cube, .3dl, .look</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Save up to 30 LUTs</span>
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="px-6 pt-4 mt-auto">
-                <Button size="sm" className="w-full" data-testid="button-creator-plan" asChild>
-                  <Link href="/upgrade">Upgrade</Link>
-                </Button>
-              </CardFooter>
-            </Card>
+        {/* ---------- measured strip ---------- */}
+        <section aria-label="Measured residual" className="studio-stats">
+          {MEASURED.map((m) => (
+            <div key={m.k} className="studio-stat">
+              <span>{m.k}</span>
+              <b>
+                {m.v}
+                {m.small && <small>%</small>}
+              </b>
+            </div>
+          ))}
+        </section>
+        <p className="studio-fine">
+          In-sample on four reference grades, fitted at 65³; reproduction = 1 − residual ΔE00 /
+          grade ΔE00. The maximum is one outlier pixel — p95 is the working figure. Expect more
+          residual on new footage.
+        </p>
 
-            {/* Pro Tier */}
-            <Card className="hover-elevate backdrop-blur-sm transition-all duration-300 flex flex-col border-0 relative h-[520px] lg:w-72 bg-gradient-to-br from-primary/25 via-chart-2/15 to-background/95 shadow-xl shadow-primary/20">
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-20">
-                <Badge className="bg-gradient-to-r from-primary to-chart-2 text-white text-xs px-3 py-1 border-0 shadow-lg shadow-primary/50">
-                  Popular
-                </Badge>
+        {/* ---------- screenshots ---------- */}
+        <section className="studio-section" id="studio-shots">
+          <div className="studio-section-head">
+            <h2>Inside the studio.</h2>
+            <span className="studio-kicker">Source · refine · preview</span>
+          </div>
+          <div className="studio-shots">
+            {SHOTS.map((shot) => (
+              <figure className="studio-shot" key={shot.title}>
+                <img
+                  src={shot.src}
+                  alt={shot.alt}
+                  width={1440}
+                  height={1000}
+                  loading="lazy"
+                  decoding="async"
+                />
+                <figcaption>
+                  <span className="studio-kicker">{shot.title}</span>
+                  <p>{shot.body}</p>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+
+        {/* ---------- reference grades ---------- */}
+        <section className="studio-section" id="measurements">
+          <div className="studio-section-head">
+            <h2>Four looks, measured.</h2>
+            <span className="studio-kicker">48–83% reproduced</span>
+          </div>
+          <div className="studio-grades">
+            {GRADES.map((grade) => (
+              <figure className="studio-grade" key={grade.name}>
+                <img
+                  src={grade.src}
+                  alt={`${grade.name} reference grade on the test frame`}
+                  width={784}
+                  height={256}
+                  loading="lazy"
+                  decoding="async"
+                />
+                <figcaption>
+                  <span>{grade.name}</span>
+                  <b>
+                    {grade.reproduced}
+                    <small>%</small>
+                  </b>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+          <p className="studio-media-note">
+            Reproduction = 1 − residual ΔE00 / grade ΔE00, in-sample at 65³. The maximum is a
+            single-pixel outlier; p95 is the working figure.
+          </p>
+        </section>
+
+        {/* ---------- sources ---------- */}
+        <section className="studio-section" id="sources">
+          <div className="studio-section-head">
+            <h2>Method &amp; sources.</h2>
+            <span className="studio-kicker">Open references</span>
+          </div>
+          <ul className="studio-sources">
+            {SOURCES.map((source) => (
+              <li key={source.name}>
+                <a href={source.href} target="_blank" rel="noopener noreferrer">
+                  {source.name}
+                </a>
+                <span>{source.note}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* ---------- ways in ---------- */}
+        <section className="studio-section">
+          <div className="studio-section-head">
+            <h2>Bring a reference. Take a LUT.</h2>
+            <span className="studio-kicker">Three ways in</span>
+          </div>
+          <div className="studio-cols">
+            {WAYS_IN.map((w) => (
+              <article key={w.n} className="studio-col">
+                <span className="studio-col-n">{w.n}</span>
+                <h3>{w.title}</h3>
+                <p>{w.body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* ---------- toolkit ---------- */}
+        <section className="studio-section">
+          <div className="studio-section-head">
+            <h2>Then check it, fix it, keep it.</h2>
+            <span className="studio-kicker">Toolkit</span>
+          </div>
+          <dl className="studio-list">
+            {TOOLS.map((t) => (
+              <div key={t.name} className="studio-list-row">
+                <dt>{t.name}</dt>
+                <dd>{t.body}</dd>
               </div>
-              <CardHeader className="space-y-2 pb-4 relative z-10">
-                <CardTitle className="text-xl flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-gradient-to-r from-chart-3 to-primary shadow-lg shadow-chart-3/50"></span>
-                  Pro
-                </CardTitle>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-bold bg-gradient-to-r from-chart-3 to-primary bg-clip-text text-transparent">$12</span>
-                  <span className="text-sm text-muted-foreground">/mo</span>
-                </div>
-                <CardDescription className="text-xs">For professionals</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2 flex-1 px-6 relative z-10">
-                <div className="space-y-2">
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Everything in Creator</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Analyzer & Optimizer</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Up to 65³ grid size</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">All formats incl. Resolve .dctl</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Unlimited storage</span>
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="px-6 pt-4 mt-auto">
-                <Button size="sm" className="w-full" data-testid="button-pro-plan" asChild>
-                  <Link href="/upgrade">Upgrade</Link>
-                </Button>
-              </CardFooter>
-            </Card>
+            ))}
+          </dl>
+        </section>
 
-            {/* Studio Tier */}
-            <Card className="hover-elevate backdrop-blur-sm transition-all duration-300 flex flex-col border-0 relative h-[600px] lg:w-64 bg-gradient-to-br from-chart-3/25 via-primary/15 to-background/95">
-              <CardHeader className="space-y-2 pb-4 relative z-10">
-                <CardTitle className="text-xl flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-gradient-to-r from-primary to-chart-3 shadow-lg shadow-primary/50"></span>
-                  Studio
-                </CardTitle>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-4xl font-bold bg-gradient-to-r from-primary to-chart-3 bg-clip-text text-transparent">$25</span>
-                  <span className="text-sm text-muted-foreground">/mo</span>
-                </div>
-                <CardDescription className="text-xs">For teams & agencies</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2 flex-1 px-6 relative z-10">
-                <div className="space-y-2">
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Everything in Pro</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Branded LUTs</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Team collaboration</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="text-xs text-muted-foreground">Batch processing</span>
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="px-6 pt-4 mt-auto">
-                <Button size="sm" className="w-full" data-testid="button-studio-plan" asChild>
-                  <Link href="/upgrade">Upgrade</Link>
-                </Button>
-              </CardFooter>
-            </Card>
+        {/* ---------- pricing ---------- */}
+        <section className="studio-section">
+          <div className="studio-section-head">
+            <h2>Pricing</h2>
+            <span className="studio-kicker">No seats, no call</span>
           </div>
-        </div>
-      </section>
-
-      {/* Gradient blending: Pricing to Footer */}
-      <div className="relative h-12 pointer-events-none z-20">
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/70 to-background" />
-      </div>
+          <div className="studio-plans">
+            {PLANS.map((p) => (
+              <article key={p.name} className={p.featured ? "studio-plan is-featured" : "studio-plan"}>
+                <h3>{p.name}</h3>
+                <p className="studio-price">
+                  {p.price}
+                  <small>{p.cadence}</small>
+                </p>
+                <ul>
+                  {p.lines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+                <Link href={p.href} className={p.featured ? "studio-btn" : "studio-btn-ghost"}>
+                  {p.cta}
+                </Link>
+              </article>
+            ))}
+          </div>
+        </section>
+      </main>
 
       <Footer />
     </>

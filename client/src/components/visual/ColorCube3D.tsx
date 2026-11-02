@@ -44,7 +44,7 @@ export function ColorCube3D({ size = 200, rotating = true }: ColorCube3DProps) {
         ].map(({ name, color, transform }) => (
           <div
             key={name}
-            className={`absolute w-full h-full bg-gradient-to-br ${color} opacity-70 border border-white/20 backdrop-blur-sm`}
+            className={`absolute w-full h-full bg-gradient-to-br ${color} opacity-70 border border-white/20`}
             style={{
               transform,
               width: size,

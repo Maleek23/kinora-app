@@ -41,7 +41,7 @@ export default function Support() {
     <div className="min-h-screen bg-background">
       {/* Hero Section */}
       <section className="relative py-20 md:py-32 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-background to-chart-2/10" />
+        <div className="absolute inset-0 bg-background" />
         
         <div className="container mx-auto px-4 relative z-10">
           <div className="max-w-3xl mx-auto text-center">
@@ -65,10 +65,10 @@ export default function Support() {
           <div className="max-w-5xl mx-auto">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Email Support */}
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <div className="flex items-center justify-between mb-2">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-chart-2/20 flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
                       <Mail className="w-6 h-6 text-primary" />
                     </div>
                     <Badge variant="secondary">
@@ -85,7 +85,7 @@ export default function Support() {
                   </p>
                   <Button 
                     asChild 
-                    className="w-full bg-gradient-to-r from-primary to-chart-2"
+                    className="w-full bg-primary"
                     data-testid="button-email-support"
                   >
                     <a href="mailto:hello@untitld.co">
@@ -97,10 +97,10 @@ export default function Support() {
               </Card>
 
               {/* Documentation */}
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <div className="flex items-center justify-between mb-2">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-chart-2/20 to-chart-3/20 flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
                       <Book className="w-6 h-6 text-chart-2" />
                     </div>
                     <Badge variant="secondary">
@@ -149,7 +149,7 @@ export default function Support() {
             </div>
 
             <div className="space-y-4">
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle className="text-lg">What file formats do you support?</CardTitle>
                 </CardHeader>
@@ -170,7 +170,7 @@ export default function Support() {
                 </CardContent>
               </Card>
 
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle className="text-lg">How does the Image-to-LUT generator work?</CardTitle>
                 </CardHeader>
@@ -178,7 +178,7 @@ export default function Support() {
                   <p className="mb-2">
                     Our professional color science pipeline analyzes your reference image using CIE L*a*b* perceptual color space, 
                     k-means clustering, and filmic tone curves to extract cinema-quality color grades. The process is verified against 
-                    VES and CIE industry standards.
+                    CIE industry standards.
                   </p>
                   <Button asChild variant="ghost" className="mt-2 p-0 h-auto text-primary" data-testid="link-color-science">
                     <a href="/color-science">
@@ -188,7 +188,7 @@ export default function Support() {
                 </CardContent>
               </Card>
 
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle className="text-lg">What's the difference between Free and paid tiers?</CardTitle>
                 </CardHeader>
@@ -205,7 +205,7 @@ export default function Support() {
                 </CardContent>
               </Card>
 
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle className="text-lg">How do I install LUTs in my editing software?</CardTitle>
                 </CardHeader>
@@ -222,7 +222,7 @@ export default function Support() {
                 </CardContent>
               </Card>
 
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle className="text-lg">Can I cancel my subscription anytime?</CardTitle>
                 </CardHeader>
@@ -235,7 +235,7 @@ export default function Support() {
                 </CardContent>
               </Card>
 
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle className="text-lg">Is my payment information secure?</CardTitle>
                 </CardHeader>
@@ -251,7 +251,7 @@ export default function Support() {
                 </CardContent>
               </Card>
 
-              <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+              <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
                   <CardTitle className="text-lg">I forgot my password. How do I reset it?</CardTitle>
                 </CardHeader>
@@ -276,7 +276,7 @@ export default function Support() {
 
       {/* Still Need Help */}
       <section className="py-12 md:py-20 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-t from-primary/5 to-transparent" />
+        <div className="absolute inset-0 bg-background" />
         <div className="container mx-auto px-4 relative z-10">
           <div className="max-w-2xl mx-auto text-center">
             <MessageCircle className="w-16 h-16 text-primary mx-auto mb-6" />
@@ -289,7 +289,7 @@ export default function Support() {
             <Button 
               asChild 
               size="lg"
-              className="bg-gradient-to-r from-primary to-chart-2"
+              className="bg-primary"
               data-testid="button-contact-support"
             >
               <a href="mailto:hello@untitld.co">

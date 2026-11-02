@@ -7,3 +7,27 @@ vite.config.ts.*
 # Python bridge artefacts
 __pycache__/
 *.pyc
+
+# Local secrets — never commit
+.env
+.env.*
+!.env.example
+
+# persistent local store (accounts, presets)
+data/
+
+# Local scratch and generated logs
+.tmp/
+build.log
+*.log
+
+# Experimental media and design exploration (not shipped)
+client/public/media/film/
+client/public/media/footage/
+attached_assets/video_test/
+prototypes/
+DESIGN_PROMPT.md
+
+# Removed film/tour generator and its title cards
+scripts/build-tour.mjs
+scripts/film-cards/

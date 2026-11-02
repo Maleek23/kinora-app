@@ -58,16 +58,16 @@ export default function Upgrade() {
   };
 
   const getTierColor = (tier: TierType) => {
+    // The reference uses a single accent. These used to return four different
+    // two-stop gradients, each prefixed with bg-gradient-to-br at the call site.
     switch (tier) {
       case "free":
-        return "from-primary/20 to-chart-2/20 text-primary";
       case "creator":
-        return "from-primary/20 to-chart-2/20 text-primary";
       case "pro":
-        return "from-chart-2/20 to-chart-3/20 text-chart-2";
       case "studio":
-        return "from-chart-3/20 to-chart-2/20 text-chart-3";
+        return "bg-primary/10 text-primary";
     }
+    return "bg-primary/10 text-primary";
   };
 
   return (
@@ -87,7 +87,7 @@ export default function Upgrade() {
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto mb-12">
           {/* Free Tier */}
           <Card 
-            className={`relative border-muted/50 bg-card/80 backdrop-blur-sm flex flex-col h-full ${currentTier === "free" ? "ring-2 ring-primary" : ""}`}
+            className={`relative border-muted/50 bg-card flex flex-col h-full ${currentTier === "free" ? "ring-2 ring-primary" : ""}`}
             data-testid="card-tier-free"
           >
             {currentTier === "free" && (
@@ -97,7 +97,7 @@ export default function Upgrade() {
             )}
             <CardHeader>
               <div className="flex items-center gap-2 mb-2">
-                <div className={`w-7 h-7 rounded-lg bg-gradient-to-br ${getTierColor("free")} flex items-center justify-center`}>
+                <div className={`w-7 h-7 rounded-lg ${getTierColor("free")} flex items-center justify-center`}>
                   {getTierIcon("free")}
                 </div>
                 <CardTitle className="text-xl">Free</CardTitle>
@@ -133,7 +133,7 @@ export default function Upgrade() {
 
           {/* Creator Tier */}
           <Card 
-            className={`relative border-primary/30 bg-gradient-to-br from-card/80 to-primary/5 backdrop-blur-sm flex flex-col h-full ${currentTier === "creator" ? "ring-2 ring-primary" : ""}`}
+            className={`relative border-primary/30 bg-card flex flex-col h-full ${currentTier === "creator" ? "ring-2 ring-primary" : ""}`}
             data-testid="card-tier-creator"
           >
             {currentTier === "creator" && (
@@ -143,7 +143,7 @@ export default function Upgrade() {
             )}
             <CardHeader>
               <div className="flex items-center gap-2 mb-2">
-                <div className={`w-7 h-7 rounded-lg bg-gradient-to-br ${getTierColor("creator")} flex items-center justify-center`}>
+                <div className={`w-7 h-7 rounded-lg ${getTierColor("creator")} flex items-center justify-center`}>
                   {getTierIcon("creator")}
                 </div>
                 <CardTitle className="text-xl">Creator</CardTitle>
@@ -178,7 +178,7 @@ export default function Upgrade() {
             </CardContent>
             <CardFooter className="mt-auto">
               <Button 
-                className="w-full bg-gradient-to-r from-primary to-chart-2 hover:opacity-90"
+                className="w-full bg-primary hover:opacity-90"
                 onClick={() => handleUpgrade("creator")}
                 disabled={isLoading !== null || currentTier === "creator"}
                 data-testid="button-subscribe-creator"
@@ -202,12 +202,12 @@ export default function Upgrade() {
 
           {/* Pro Tier */}
           <Card 
-            className={`relative border-chart-2/30 shadow-lg shadow-chart-2/10 bg-gradient-to-br from-card/80 to-chart-2/5 backdrop-blur-sm flex flex-col h-full ${currentTier === "pro" ? "ring-2 ring-chart-2" : ""}`}
+            className={`relative border-chart-2/30 shadow-lg shadow-chart-2/10 bg-card flex flex-col h-full ${currentTier === "pro" ? "ring-2 ring-chart-2" : ""}`}
             data-testid="card-tier-pro"
           >
             {currentTier !== "pro" && currentTier !== "studio" && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge className="bg-gradient-to-r from-chart-2 to-chart-3 text-white border-0" data-testid="badge-recommended">
+                <Badge className="bg-primary text-white border-0" data-testid="badge-recommended">
                   <Sparkles className="w-3 h-3 mr-1" />
                   Most Popular
                 </Badge>
@@ -218,10 +218,10 @@ export default function Upgrade() {
                 <Badge variant="default" data-testid="badge-current-tier-pro">Current Plan</Badge>
               </div>
             )}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-chart-2 via-chart-3 to-chart-2" />
+            <div className="absolute top-0 left-0 right-0 h-1 bg-primary" />
             <CardHeader>
               <div className="flex items-center gap-2 mb-2">
-                <div className={`w-7 h-7 rounded-lg bg-gradient-to-br ${getTierColor("pro")} flex items-center justify-center`}>
+                <div className={`w-7 h-7 rounded-lg ${getTierColor("pro")} flex items-center justify-center`}>
                   {getTierIcon("pro")}
                 </div>
                 <CardTitle className="text-xl">Pro</CardTitle>
@@ -257,7 +257,7 @@ export default function Upgrade() {
             </CardContent>
             <CardFooter className="mt-auto">
               <Button 
-                className="w-full bg-gradient-to-r from-chart-2 to-chart-3 hover:opacity-90"
+                className="w-full bg-primary hover:opacity-90"
                 onClick={() => handleUpgrade("pro")}
                 disabled={isLoading !== null || currentTier === "pro"}
                 data-testid="button-subscribe-pro"
@@ -281,7 +281,7 @@ export default function Upgrade() {
 
           {/* Studio Tier */}
           <Card 
-            className={`relative border-chart-3/30 bg-gradient-to-br from-card/80 to-chart-3/5 backdrop-blur-sm flex flex-col h-full ${currentTier === "studio" ? "ring-2 ring-chart-3" : ""}`}
+            className={`relative border-chart-3/30 bg-card flex flex-col h-full ${currentTier === "studio" ? "ring-2 ring-chart-3" : ""}`}
             data-testid="card-tier-studio"
           >
             {currentTier === "studio" && (
@@ -291,7 +291,7 @@ export default function Upgrade() {
             )}
             <CardHeader>
               <div className="flex items-center gap-2 mb-2">
-                <div className={`w-7 h-7 rounded-lg bg-gradient-to-br ${getTierColor("studio")} flex items-center justify-center`}>
+                <div className={`w-7 h-7 rounded-lg ${getTierColor("studio")} flex items-center justify-center`}>
                   {getTierIcon("studio")}
                 </div>
                 <CardTitle className="text-xl">Studio</CardTitle>
@@ -315,7 +315,7 @@ export default function Upgrade() {
             </CardContent>
             <CardFooter className="mt-auto">
               <Button 
-                className="w-full bg-gradient-to-r from-chart-3 to-chart-2 hover:opacity-90"
+                className="w-full bg-primary hover:opacity-90"
                 onClick={() => handleUpgrade("studio")}
                 disabled={isLoading !== null || currentTier === "studio"}
                 data-testid="button-subscribe-studio"
@@ -342,7 +342,7 @@ export default function Upgrade() {
         <div className="mt-16 text-center">
           <h3 className="text-2xl font-bold mb-8">Why Upgrade?</h3>
           <div className="grid md:grid-cols-3 gap-6 max-w-4xl mx-auto">
-            <Card className="border-muted/50 bg-card/80 backdrop-blur-sm">
+            <Card className="border-muted/50 bg-card">
               <CardHeader>
                 <Sparkles className="w-8 h-8 text-primary mb-2" />
                 <CardTitle className="text-lg">Full Professional Power</CardTitle>
@@ -354,7 +354,7 @@ export default function Upgrade() {
               </CardContent>
             </Card>
 
-            <Card className="border-muted/50 bg-card/80 backdrop-blur-sm">
+            <Card className="border-muted/50 bg-card">
               <CardHeader>
                 <Zap className="w-8 h-8 text-primary mb-2" />
                 <CardTitle className="text-lg">Build Your Library</CardTitle>
@@ -366,7 +366,7 @@ export default function Upgrade() {
               </CardContent>
             </Card>
 
-            <Card className="border-muted/50 bg-card/80 backdrop-blur-sm">
+            <Card className="border-muted/50 bg-card">
               <CardHeader>
                 <Crown className="w-8 h-8 text-primary mb-2" />
                 <CardTitle className="text-lg">Team Collaboration</CardTitle>
@@ -381,10 +381,10 @@ export default function Upgrade() {
         </div>
 
         {/* Security Trust Indicators */}
-        <Card className="mt-16 max-w-3xl mx-auto border-primary/20 bg-gradient-to-br from-card to-primary/5">
+        <Card className="mt-16 max-w-3xl mx-auto border-primary/20 bg-card">
           <CardHeader className="text-center">
             <div className="flex justify-center mb-2">
-              <div className="p-3 rounded-xl bg-gradient-to-br from-green-500/20 to-emerald-500/20">
+              <div className="p-3 rounded-xl bg-emerald-500/15">
                 <Shield className="w-6 h-6 text-green-500" />
               </div>
             </div>

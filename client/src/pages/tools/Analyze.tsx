@@ -86,11 +86,11 @@ export default function Analyze() {
 
   return (
     <>
-      <div className="max-w-5xl mx-auto px-4 py-12 space-y-8">
-      <Card className="border-chart-2/30 bg-background/80 backdrop-blur-sm hover-elevate transition-all duration-300">
+      <div className="max-w-5xl mx-auto space-y-8">
+      <Card className="border-chart-2/30 bg-card hover-elevate transition-all duration-300">
         <CardHeader>
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-gradient-to-br from-chart-2/20 to-chart-3/20">
+            <div className="p-2 rounded-lg bg-primary/10">
               <BarChart3 className="w-5 h-5 text-chart-2" />
             </div>
             <div>
@@ -115,10 +115,10 @@ export default function Analyze() {
       {analysisResult && (
         <div data-testid="analysis-results">
           {/* File Info */}
-          <Card className="border-primary/30 bg-background/80 backdrop-blur-sm hover-elevate transition-all duration-300">
+          <Card className="border-primary/30 bg-card hover-elevate transition-all duration-300">
             <CardHeader>
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-gradient-to-br from-primary/20 to-chart-2/20">
+                <div className="p-2 rounded-lg bg-primary/10">
                   <Info className="w-5 h-5 text-primary" />
                 </div>
                 <CardTitle>File Information</CardTitle>
@@ -151,11 +151,11 @@ export default function Analyze() {
           </Card>
 
           {/* Quality Analysis */}
-          <Card className="border-chart-3/30 bg-background/80 backdrop-blur-sm hover-elevate transition-all duration-300">
+          <Card className="border-chart-3/30 bg-card hover-elevate transition-all duration-300">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="p-2 rounded-lg bg-gradient-to-br from-chart-3/20 to-primary/20">
+                  <div className="p-2 rounded-lg bg-primary/10">
                     <Sparkles className="w-5 h-5 text-chart-3" />
                   </div>
                   <CardTitle>Quality Analysis</CardTitle>
@@ -164,7 +164,7 @@ export default function Analyze() {
                   variant={getQualityScore(analysisResult.quality).variant}
                   className={
                     getQualityScore(analysisResult.quality).variant === "default" 
-                      ? "bg-gradient-to-r from-green-500 to-emerald-500 text-white" 
+                      ? "bg-emerald-600 text-white"
                       : ""
                   }
                 >
@@ -257,10 +257,10 @@ export default function Analyze() {
       )}
 
       {/* Demo Section */}
-      <Card className="border-primary/30 bg-background/80 backdrop-blur-sm hover-elevate transition-all duration-300">
+      <Card className="border-primary/30 bg-card hover-elevate transition-all duration-300">
         <CardHeader>
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-gradient-to-br from-primary/20 to-chart-2/20">
+            <div className="p-2 rounded-lg bg-primary/10">
               <Sparkles className="w-5 h-5 text-primary" />
             </div>
             <div>

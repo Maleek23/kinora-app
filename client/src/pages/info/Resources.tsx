@@ -50,9 +50,9 @@ export default function Resources() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
             {resources.map((resource) => (
               <Link key={resource.href} href={resource.href}>
-                <Card className="hover-elevate active-elevate-2 bg-background/80 backdrop-blur-sm border-primary/20 h-full cursor-pointer group shadow-lg hover:shadow-2xl transition-shadow" data-testid={`card-${resource.href.split('/').pop()}`}>
+                <Card className="hover-elevate active-elevate-2 bg-card border-primary/20 h-full cursor-pointer group shadow-lg hover:shadow-2xl transition-shadow" data-testid={`card-${resource.href.split('/').pop()}`}>
                   <CardHeader className="p-6 sm:p-8">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-4 sm:mb-6 rounded-2xl bg-gradient-to-br from-primary/30 to-chart-2/30 flex items-center justify-center group-hover:scale-110 transition-transform">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-4 sm:mb-6 rounded-2xl bg-primary/20 flex items-center justify-center group-hover:scale-110 transition-transform">
                       <resource.icon className="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
                     </div>
                     <CardTitle className="text-lg sm:text-xl text-center flex items-center justify-center gap-2 mb-3">
@@ -75,11 +75,11 @@ export default function Resources() {
         <div className="max-w-6xl mx-auto">
           <div className="max-w-4xl mx-auto">
             <Link href="/learn-more">
-              <Card className="hover-elevate active-elevate-2 bg-gradient-to-br from-background/80 to-chart-3/5 backdrop-blur-sm border-chart-3/30 cursor-pointer group shadow-xl hover:shadow-2xl transition-shadow">
+              <Card className="hover-elevate active-elevate-2 bg-card border-border cursor-pointer group shadow-sm hover:shadow-md transition-shadow">
                 <CardHeader className="p-6 sm:p-8">
                   <div className="flex items-center gap-4 sm:gap-6">
-                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-gradient-to-br from-chart-3/30 to-primary/30 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
-                      <BookOpen className="w-7 h-7 sm:w-8 sm:h-8 text-chart-3" />
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
+                      <BookOpen className="w-7 h-7 sm:w-8 sm:h-8 text-primary" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <CardTitle className="text-xl sm:text-2xl flex items-center justify-between mb-2">

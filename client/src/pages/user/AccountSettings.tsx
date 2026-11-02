@@ -138,27 +138,13 @@ export default function AccountSettings() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto p-6 max-w-4xl">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-2">
-            <h1 className="text-4xl font-bold text-foreground">
-              Account Settings
-            </h1>
-            <Badge 
-              variant={isPro ? "default" : "secondary"}
-              className={`${isPro ? 'bg-gradient-to-r from-primary to-chart-2' : ''}`}
-              data-testid="badge-tier"
-            >
-              {user.tier === "studio" ? <><Crown className="w-3 h-3 mr-1" /> Studio</> : isPro ? <><Zap className="w-3 h-3 mr-1" /> Pro</> : "Free"}
-            </Badge>
-          </div>
-          <p className="text-muted-foreground">
-            Manage your profile and account preferences
-          </p>
-        </div>
-
+    <div>
+      <div className="max-w-4xl">
+        {/* Header removed: AppShell already renders the title "Settings" and its
+            description, and it also renders the tier badge. This page repeated
+            both, directly beneath them. The wrapper also used to be
+            min-h-screen + container p-6, which stacked a second full page
+            padding inside the shell's own. */}
         <div className="space-y-6">
           {/* Account Information */}
           <Card>
@@ -172,7 +158,7 @@ export default function AccountSettings() {
             <CardContent className="space-y-4">
               <div>
                 <Label className="text-sm font-medium">Email</Label>
-                <div className="flex items-center gap-2 mt-2 p-3 bg-muted/50 rounded-lg">
+                <div className="flex items-center gap-2 mt-2 p-3 bg-muted rounded-lg">
                   <Mail className="w-4 h-4 text-muted-foreground" />
                   <span className="text-sm" data-testid="text-email">{user.email}</span>
                 </div>
@@ -183,7 +169,7 @@ export default function AccountSettings() {
 
               <div>
                 <Label className="text-sm font-medium">Current Plan</Label>
-                <div className="flex items-center justify-between mt-2 p-3 bg-muted/50 rounded-lg">
+                <div className="flex items-center justify-between mt-2 p-3 bg-muted rounded-lg">
                   <div className="flex items-center gap-2">
                     {user.tier === "free" && <span className="text-sm font-semibold">Free</span>}
                     {user.tier === "creator" && <span className="text-sm font-semibold">Creator</span>}
@@ -229,7 +215,7 @@ export default function AccountSettings() {
                       value={profileData.occupation}
                       onValueChange={(value) => setProfileData({ ...profileData, occupation: value })}
                     >
-                      <SelectTrigger data-testid="select-occupation">
+                      <SelectTrigger data-testid="select-occupation" aria-label="Occupation">
                         <SelectValue placeholder="Select your role" />
                       </SelectTrigger>
                       <SelectContent>
@@ -264,7 +250,7 @@ export default function AccountSettings() {
                     value={profileData.yearsExperience}
                     onValueChange={(value) => setProfileData({ ...profileData, yearsExperience: value })}
                   >
-                    <SelectTrigger data-testid="select-experience">
+                    <SelectTrigger data-testid="select-experience" aria-label="Years of experience">
                       <SelectValue placeholder="Select years of experience" />
                     </SelectTrigger>
                     <SelectContent>
@@ -350,7 +336,7 @@ export default function AccountSettings() {
 
                 <Button 
                   type="submit" 
-                  className="w-full bg-gradient-to-r from-primary to-chart-2"
+                  className="w-full bg-primary"
                   disabled={updateProfileMutation.isPending}
                   data-testid="button-save-profile"
                 >

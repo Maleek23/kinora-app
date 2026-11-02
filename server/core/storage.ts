@@ -1,4 +1,6 @@
 // Reference: blueprint:javascript_auth_all_persistance
+import fs from "node:fs";
+import path from "node:path";
 import { type User, type InsertUser, type SavedPreset, type InsertPreset, type PasswordResetToken, type InsertPasswordResetToken } from "@shared/schema";
 import session from "express-session";
 import createMemoryStore from "memorystore";
@@ -9,6 +11,21 @@ import { eq, and, desc } from "drizzle-orm";
 
 const MemoryStore = createMemoryStore(session);
 const PgSession = connectPgSimple(session);
+
+// File-backed persistence for the memory store: without this, every restart
+// wipes accounts, presets and usage counters.
+const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data");
+const DATA_FILE = path.join(DATA_DIR, "storage.json");
+
+const dateReplacer = (_key: string, value: unknown) =>
+  value instanceof Date ? { $date: value.toISOString() } : value;
+
+const dateReviver = (_key: string, value: unknown) => {
+  if (value && typeof value === "object" && typeof (value as { $date?: unknown }).$date === "string") {
+    return new Date((value as { $date: string }).$date);
+  }
+  return value;
+};
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -46,15 +63,75 @@ export class MemStorage implements IStorage {
   private nextId: number;
   private nextPresetId: number;
   public sessionStore: session.Store;
+  private ready = false;
 
   constructor() {
-    this.users = new Map();
-    this.presets = new Map();
+    this.users = this.trackedMap<User>();
+    this.presets = this.trackedMap<SavedPreset>();
     this.nextId = 1;
     this.nextPresetId = 1;
     this.sessionStore = new MemoryStore({
       checkPeriod: 86400000, // 24 hours
     });
+    this.load();
+    this.ready = true;
+  }
+
+  /** A Map that persists the whole store whenever it changes. */
+  private trackedMap<T>(): Map<number, T> {
+    const map = new Map<number, T>();
+    const set = map.set.bind(map);
+    const remove = map.delete.bind(map);
+    map.set = (key: number, value: T) => {
+      const result = set(key, value);
+      if (this.ready) this.flush();
+      return result;
+    };
+    map.delete = (key: number) => {
+      const result = remove(key);
+      if (this.ready) this.flush();
+      return result;
+    };
+    return map;
+  }
+
+  private load(): void {
+    try {
+      if (!fs.existsSync(DATA_FILE)) return;
+      const raw = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"), dateReviver) as {
+        users?: User[];
+        presets?: SavedPreset[];
+        nextId?: number;
+        nextPresetId?: number;
+      };
+      for (const user of raw.users ?? []) this.users.set(user.id, user);
+      for (const preset of raw.presets ?? []) this.presets.set(preset.id, preset);
+      this.nextId = raw.nextId ?? Math.max(0, ...(raw.users ?? []).map((u) => u.id)) + 1;
+      this.nextPresetId = raw.nextPresetId ?? Math.max(0, ...(raw.presets ?? []).map((p) => p.id)) + 1;
+      console.log(`[storage] loaded ${this.users.size} user(s), ${this.presets.size} preset(s)`);
+    } catch (error) {
+      console.error("[storage] load failed, starting empty:", error);
+    }
+  }
+
+  private flush(): void {
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const body = JSON.stringify(
+        {
+          users: [...this.users.values()],
+          presets: [...this.presets.values()],
+          nextId: this.nextId,
+          nextPresetId: this.nextPresetId,
+        },
+        dateReplacer
+      );
+      const tmp = `${DATA_FILE}.tmp`;
+      fs.writeFileSync(tmp, body, "utf8");
+      fs.renameSync(tmp, DATA_FILE);
+    } catch (error) {
+      console.error("[storage] save failed:", error);
+    }
   }
 
   async getUser(id: number): Promise<User | undefined> {

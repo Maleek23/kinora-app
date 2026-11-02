@@ -12,7 +12,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
     const stored = localStorage.getItem("theme") as Theme;
-    return stored || "dark";
+    return stored || "light";
   });
 
   useEffect(() => {
@@ -20,6 +20,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.remove("light", "dark");
     root.classList.add(theme);
     localStorage.setItem("theme", theme);
+
+    // Keep the browser's own chrome (mobile address bar, form controls) in sync
+    // with the in-app theme. index.html pinned this to an off-brand violet and
+    // never updated it.
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#0a0a0a" : "#ffffff");
   }, [theme]);
 
   const toggleTheme = () => {

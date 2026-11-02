@@ -26,7 +26,7 @@ export default function LutFormats() {
       <section className="relative z-10 py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-6xl mx-auto space-y-6 sm:space-y-8">
           <h2 className="text-xl sm:text-2xl font-semibold">Format Decision Tree</h2>
-          <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+          <Card className="hover-elevate bg-card transition-all duration-300">
             <CardContent className="p-4 sm:p-8 md:p-12">
               {/* Decision Tree SVG - hidden on small screens */}
               <svg viewBox="0 0 800 420" className="hidden md:block w-full h-auto">
@@ -116,21 +116,21 @@ export default function LutFormats() {
               
               {/* Mobile-friendly list */}
               <div className="md:hidden space-y-4">
-                <div className="p-4 rounded-lg border-2 border-primary/40 bg-gradient-to-br from-primary/10 to-chart-3/5">
+                <div className="p-4 rounded-lg border-2 border-primary/40 bg-primary/5">
                   <p className="font-bold text-sm mb-1">.cube Format</p>
                   <p className="text-xs text-muted-foreground mb-2">DaVinci, Premiere, Final Cut</p>
                   <div className="px-2 py-1 rounded bg-primary/20 border border-primary/40 text-xs text-primary font-semibold text-center">
                     RECOMMENDED FOR MOST
                   </div>
                 </div>
-                <div className="p-4 rounded-lg border border-chart-2/30 bg-gradient-to-br from-chart-2/10 to-primary/5">
+                <div className="p-4 rounded-lg border border-border bg-muted/40">
                   <p className="font-bold text-sm mb-1">.3dl Format</p>
                   <p className="text-xs text-muted-foreground mb-2">Avid, Nuke, Broadcast</p>
                   <div className="px-2 py-1 rounded bg-muted border border-border text-xs text-muted-foreground font-semibold text-center">
                     High-end Pro
                   </div>
                 </div>
-                <div className="p-4 rounded-lg border border-chart-3/30 bg-gradient-to-br from-chart-3/10 to-chart-2/5">
+                <div className="p-4 rounded-lg border border-border bg-muted/40">
                   <p className="font-bold text-sm mb-1">.lut Format (1D)</p>
                   <p className="text-xs text-muted-foreground mb-2">Simple tone curves, gamma only</p>
                   <div className="px-2 py-1 rounded bg-muted border border-border text-xs text-muted-foreground font-semibold text-center">
@@ -150,7 +150,7 @@ export default function LutFormats() {
           
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
             {/* .cube Format */}
-            <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+            <Card className="hover-elevate bg-card transition-all duration-300">
               <CardHeader>
                 <div className="flex items-center justify-between mb-2">
                   <Badge variant="default">Recommended</Badge>
@@ -188,7 +188,7 @@ export default function LutFormats() {
             </Card>
 
             {/* .3dl Format */}
-            <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+            <Card className="hover-elevate bg-card transition-all duration-300">
               <CardHeader>
                 <div className="flex items-center justify-between mb-2">
                   <Badge variant="secondary">Creator+</Badge>
@@ -226,7 +226,7 @@ export default function LutFormats() {
             </Card>
 
             {/* .lut Format */}
-            <Card className="hover-elevate bg-background/80 backdrop-blur-sm transition-all duration-300">
+            <Card className="hover-elevate bg-card transition-all duration-300">
               <CardHeader>
                 <div className="flex items-center justify-between mb-2">
                   <Badge variant="secondary">Pro</Badge>
@@ -269,11 +269,11 @@ export default function LutFormats() {
       {/* Recommendation */}
       <section className="relative z-10 py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-5xl mx-auto">
-          <Card className="bg-background/80 backdrop-blur-sm border-2">
+          <Card className="bg-card border-2">
             <CardContent className="p-4 sm:p-6 md:p-8">
               <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-6">
                 <div className="flex-shrink-0">
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-chart-2/20 flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
                     <HelpCircle className="w-6 h-6 text-primary" />
                   </div>
                 </div>
@@ -309,7 +309,7 @@ export default function LutFormats() {
           <h2 className="text-lg sm:text-xl font-semibold">Continue Learning</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             <Link href="/resources/create-from-images">
-              <Card className="hover-elevate active-elevate-2 bg-background/80 backdrop-blur-sm cursor-pointer group h-full">
+              <Card className="hover-elevate active-elevate-2 bg-card cursor-pointer group h-full">
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center justify-between">
                     Quick Start Guide
@@ -323,7 +323,7 @@ export default function LutFormats() {
             </Link>
             
             <Link href="/resources/install-luts">
-              <Card className="hover-elevate active-elevate-2 bg-background/80 backdrop-blur-sm cursor-pointer group h-full">
+              <Card className="hover-elevate active-elevate-2 bg-card cursor-pointer group h-full">
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center justify-between">
                     Installation Guides

@@ -1,0 +1,21 @@
+{
+  "name": "@chromatic/color-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chromatic color-science engine: transforms, LUTs, tetrahedral interpolation, CIEDE2000 validation. Dependency-free and deterministic.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "chroma": "./bin/chroma.ts"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "test:watch": "node --test --watch test/",
+    "chroma": "node bin/chroma.ts"
+  },
+  "engines": {
+    "node": ">=23.6"
+  }
+}

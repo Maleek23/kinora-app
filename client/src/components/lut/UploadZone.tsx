@@ -1,15 +1,24 @@
 import { useCallback, useState, useRef, useId } from "react";
-import { CloudUpload, Image as ImageIcon, Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { CloudUpload, Loader2 } from "lucide-react";
 
 interface UploadZoneProps {
   onImageUpload: (file: File) => void;
   isAnalyzing: boolean;
   multiple?: boolean;
+  /** Narrows the stage copy and the file picker to what the mode accepts. */
+  mode?: "image" | "video" | "pair";
 }
 
-export function UploadZone({ onImageUpload, isAnalyzing, multiple = false }: UploadZoneProps) {
+/**
+ * The stage. Dark, gridded, and deliberately plain: the reference frame is the
+ * only thing that should draw the eye once it is loaded.
+ */
+export function UploadZone({
+  onImageUpload,
+  isAnalyzing,
+  multiple = false,
+  mode = "image",
+}: UploadZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
@@ -21,16 +30,16 @@ export function UploadZone({ onImageUpload, isAnalyzing, multiple = false }: Upl
 
       const files = Array.from(e.dataTransfer.files);
       const mediaFiles = files.filter(
-        file => file.type.startsWith("image/") || file.type.startsWith("video/")
+        (file) => file.type.startsWith("image/") || file.type.startsWith("video/"),
       );
 
       if (multiple) {
-        mediaFiles.forEach(file => onImageUpload(file));
+        mediaFiles.forEach((file) => onImageUpload(file));
       } else if (mediaFiles[0]) {
         onImageUpload(mediaFiles[0]);
       }
     },
-    [onImageUpload, multiple]
+    [onImageUpload, multiple],
   );
 
   const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -46,43 +55,47 @@ export function UploadZone({ onImageUpload, isAnalyzing, multiple = false }: Upl
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = e.target.files ? Array.from(e.target.files) : [];
-      
+
       if (multiple) {
-        files.forEach(file => onImageUpload(file));
+        files.forEach((file) => onImageUpload(file));
       } else if (files[0]) {
         onImageUpload(files[0]);
       }
     },
-    [onImageUpload, multiple]
+    [onImageUpload, multiple],
   );
 
   return (
     <div
-      className={`
-        relative min-h-[280px] border-2 rounded-xl overflow-hidden
-        transition-all duration-300 flex flex-col items-center justify-center
-        cursor-pointer group
-        ${
-          isDragging
-            ? "border-primary shadow-lg shadow-primary/20"
-            : "border-border/30 hover:border-primary/50"
-        }
-        ${isAnalyzing ? "pointer-events-none" : ""}
-      `}
+      className="relative flex min-h-[360px] cursor-pointer flex-col items-center justify-center overflow-hidden border transition-colors"
+      style={{
+        background: "#0d0d0c",
+        borderColor: isDragging ? "#2a6b57" : "#2a2925",
+      }}
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onClick={() => !isAnalyzing && inputRef.current?.click()}
       data-testid="upload-zone"
     >
-      {/* Simple background gradient */}
-      <div className="absolute inset-0 pointer-events-none bg-gradient-to-br from-background via-background to-primary/5" />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px)",
+          backgroundSize: "32px 32px",
+        }}
+      />
 
       <input
         ref={inputRef}
         id={inputId}
         type="file"
-        accept="image/jpeg,image/jpg,image/png,image/heic,image/heif,image/webp,image/tiff,image/tif,video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo"
+        accept={
+          mode === "video"
+            ? "video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo"
+            : "image/jpeg,image/jpg,image/png,image/heic,image/heif,image/webp,image/tiff,image/tif"
+        }
         onChange={handleFileSelect}
         className="hidden"
         disabled={isAnalyzing}
@@ -90,65 +103,58 @@ export function UploadZone({ onImageUpload, isAnalyzing, multiple = false }: Upl
         data-testid="input-file"
       />
 
-      <div className="flex flex-col items-center gap-4 pointer-events-none relative z-10 px-6 max-w-2xl">
-        {/* Compact icon container */}
-        <div className={`
-          relative p-4 rounded-full
-          bg-card border-2 transition-all duration-300
-          ${isDragging ? 'border-primary/50 shadow-lg shadow-primary/10' : 'border-border'}
-        `}>
-          <div className="relative z-10">
-            {isAnalyzing ? (
-              <Loader2 className="w-12 h-12 text-primary" />
-            ) : (
-              <CloudUpload className={`w-12 h-12 transition-colors ${isDragging ? 'text-primary' : 'text-foreground/60'}`} />
-            )}
-          </div>
+      <div className="relative z-10 flex max-w-2xl flex-col items-center gap-5 px-6 text-center">
+        <div className="flex h-11 w-11 items-center justify-center border border-[#3a3833]">
+          {isAnalyzing ? (
+            <Loader2 className="h-5 w-5 animate-spin text-[#8fd3b8]" />
+          ) : (
+            <CloudUpload className="h-5 w-5 text-[#b9b5aa]" />
+          )}
         </div>
 
-        {/* Compact typography */}
-        <div className="text-center space-y-2">
-          <h3 className="text-xl font-bold">
-            {isAnalyzing ? "Analyzing Image" : isDragging ? "Drop to Analyze" : multiple ? "Upload Images" : "Upload Image or Video"}
-          </h3>
-          <p className="text-sm text-muted-foreground max-w-lg">
-            {isAnalyzing 
-              ? "Processing color science..." 
+        <div className="space-y-2">
+          <h2 className="text-[22px] font-normal leading-tight tracking-[-0.02em] text-[#f2f0eb]">
+            {isAnalyzing
+              ? "Analyzing"
               : isDragging
-              ? "Release to extract color grading"
-              : `Drag and drop ${multiple ? "images" : "your image or video clip"} here, or click to browse`
-            }
+                ? mode === "video"
+                  ? "Drop to sample"
+                  : "Drop to analyze"
+                : multiple
+                  ? "Upload frames"
+                  : mode === "video"
+                    ? "Drop a clip"
+                    : "Drop a reference frame"}
+          </h2>
+          <p className="font-mono text-[10px] uppercase leading-relaxed tracking-[0.14em] text-[#8b877e]">
+            {isAnalyzing
+              ? mode === "video"
+                ? "Reading frames across the clip"
+                : "Reading colour distribution"
+              : isDragging
+                ? "Release to sample"
+                : "or click to browse — nothing leaves this machine"}
           </p>
         </div>
 
-        {/* File formats and button */}
         {!isAnalyzing && (
-          <div className="flex flex-col items-center gap-3 w-full">
-            <div className="flex flex-wrap gap-2 justify-center">
-              {['JPG', 'PNG', 'HEIC', 'WEBP', 'TIFF', 'MP4', 'MOV'].map((format) => (
-                <Badge 
-                  key={format}
-                  variant="secondary" 
-                  className="font-mono text-xs px-2 py-0.5"
-                >
-                  {format}
-                </Badge>
-              ))}
+          <div className="flex flex-col items-center gap-4">
+            <div className="font-mono text-[9px] tracking-[0.16em] text-[#87837a]">
+              {mode === "video"
+                ? "MP4 · MOV · WEBM · MKV"
+                : "JPG · PNG · HEIC · WEBP · TIFF"}
             </div>
-            
-            <Button 
-              size="sm" 
-              variant="default"
-              className="pointer-events-auto mt-1"
+            <button
+              type="button"
+              className="pointer-events-auto border-0 bg-[#1b4d3e] px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#f2f0eb] transition-colors hover:bg-[#143b30]"
               onClick={(e) => {
                 e.stopPropagation();
                 inputRef.current?.click();
               }}
               data-testid="button-select-file"
             >
-              <ImageIcon className="w-4 h-4 mr-2" />
-              <span>Select Image</span>
-            </Button>
+              Select file
+            </button>
           </div>
         )}
       </div>

@@ -86,7 +86,7 @@ export default function ForgotPassword() {
           </div>
 
           {/* Reset Form Card */}
-          <Card className="bg-background/80 backdrop-blur-sm border-2">
+          <Card className="bg-card border-2">
             <CardHeader className="space-y-2">
               <CardTitle className="text-2xl font-bold">Forgot Password?</CardTitle>
               <CardDescription>

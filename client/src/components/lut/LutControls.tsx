@@ -97,7 +97,11 @@ export function LutControls({
                 <HelpCircle className="w-3.5 h-3.5 text-muted-foreground cursor-help" />
               </TooltipTrigger>
               <TooltipContent side="right" className="max-w-xs">
-                <p>Number of color points in the LUT. Higher values create smoother gradients but larger files.</p>
+                <p>
+                  More colour points resolve finer transitions, but each point needs enough pixels
+                  behind it. A single frame fills only a fraction of a 65&sup3; grid; the rest is
+                  interpolated from neighbouring points.
+                </p>
               </TooltipContent>
             </Tooltip>
           </div>
@@ -154,6 +158,12 @@ export function LutControls({
               </div>
             )}
           </RadioGroup>
+          <p className="text-xs text-muted-foreground">
+            Resolution is not the same thing as accuracy. A single reference frame populates only a
+            small share of a fine grid, and the solver interpolates the rest — so more grid points
+            help only as far as your reference actually covers them. Video mode samples several
+            frames, which fills the grid more densely.
+          </p>
         </div>
 
         {/* Format Selector */}
@@ -208,6 +218,11 @@ export function LutControls({
               Upgrade to Pro for all formats including .lut and .xmp (Lightroom presets)
             </p>
           )}
+          {format === "dctl" && gridSize === "65" && (
+            <p className="text-xs text-muted-foreground">
+              DCTL is capped at 33³. Choose 17 or 33 for DCTL, or switch to .cube for 65.
+            </p>
+          )}
         </div>
 
         {/* Precision Selector */}
@@ -247,14 +262,14 @@ export function LutControls({
             htmlFor="export-preview" 
             className="font-normal cursor-pointer text-sm"
           >
-            Export preview image with LUT
+            Include preview image in download
           </Label>
           <Tooltip>
             <TooltipTrigger asChild>
               <HelpCircle className="w-3.5 h-3.5 text-muted-foreground cursor-help" />
             </TooltipTrigger>
             <TooltipContent side="right" className="max-w-xs">
-              <p>Download a preview image showing the LUT effect alongside the LUT file for reference.</p>
+              <p>Add a preview image of the graded result alongside the LUT file. The Preview step always shows the graded frame.</p>
             </TooltipContent>
           </Tooltip>
         </div>
@@ -265,7 +280,7 @@ export function LutControls({
             className="w-full"
             size="lg"
             onClick={onGenerate}
-            disabled={isGenerating}
+            disabled={isGenerating || (format === "dctl" && gridSize === "65")}
             data-testid="button-generate"
           >
             {isGenerating ? (
