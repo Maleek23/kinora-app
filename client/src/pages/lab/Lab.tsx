@@ -2,17 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
-  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download,
+  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import JSZip from "jszip";
 import { CameraView } from "./Camera";
+import { decodeTo, fitPairs, type PairFit } from "@/lib/lab/pairs";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
@@ -363,7 +364,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     const r = rendererRef.current; if (!r) return;
     if (showOriginal) r.setLut(neutralLut, 17);
     else r.setLut(bakeLut(params, custom, 33), 33);
-  }, [colorKey, showOriginal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [colorKey, showOriginal, custom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ratio = ASPECTS.find(a => a.id === params.aspect)?.ratio ?? null;
   const crop = cropFor(ratio, srcSize.w || 1, srcSize.h || 1);
@@ -579,6 +580,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [saving, setSaving] = useState(false);
+  const [learning, setLearning] = useState(false);
   useEffect(() => { library.list().then(setSaved); }, []);
 
   const applySaved = (l: SavedLook) => {
@@ -670,6 +672,12 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
         : <button type="button" onClick={() => setSaving(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-save-look">
             <Bookmark className="h-4 w-4" /> Save this look to My looks
           </button>}
+      {learning
+        ? <PairsForm unbake={params.unbake ?? 0} onCancel={() => setLearning(false)}
+            onLearned={fit => { setCustom(fit.lut); setParams({ look: "custom", lookStrength: 1 }); setMsg(`${fit.lut.title}: average ΔE00 ${fit.deltaE.toFixed(1)} across ${fit.pairs.length} pairs. Save it to My looks to keep it.`); }} />
+        : <button type="button" onClick={() => setLearning(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-learn-pairs">
+            <Layers className="h-4 w-4" /> Learn a look from pairs
+          </button>}
       <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-match">
         <ImageIcon className="h-4 w-4" /> Match a reference image
         <input type="file" accept="image/*" className="sr-only" onChange={onReference} />
@@ -680,6 +688,88 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
         <input type="file" accept=".cube" className="sr-only" onChange={onCube} />
       </label>
       {msg && <p className="text-xs text-[var(--lab-muted)]" role="status">{msg}</p>}
+    </div>
+  );
+}
+
+/**
+ * Learn a look from 2–12 before/after pairs of the same shots: the original
+ * from the phone or camera, and the same frame as the look you want renders it.
+ */
+function PairsForm({ unbake, onLearned, onCancel }: { unbake: number; onLearned: (fit: PairFit) => void; onCancel: () => void }) {
+  type Row = { id: number; before?: File; after?: File };
+  const [rows, setRows] = useState<Row[]>([{ id: 1 }, { id: 2 }]);
+  const [name, setName] = useState("Learned look");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [fit, setFit] = useState<PairFit | null>(null);
+  const ready = rows.filter(r => r.before && r.after);
+  const set = (id: number, k: "before" | "after", f?: File) => setRows(rs => rs.map(r => (r.id === id ? { ...r, [k]: f } : r)));
+
+  const learn = async () => {
+    setBusy(true); setErr(null); setFit(null);
+    try {
+      const pairs = [];
+      for (const [i, r] of ready.entries()) {
+        const b = await decodeTo(r.before!, { edge: 320 });
+        const a = await decodeTo(r.after!, { width: b.width, height: b.height });
+        pairs.push({ name: `Pair ${i + 1}`, before: b.data, after: a.data, width: b.width, height: b.height });
+      }
+      await new Promise(res => setTimeout(res, 30)); // let the busy state paint
+      // Custom LUTs sit on the Lab's neutral development, so learn from what that hands them
+      const base = { size: 33, title: "base", data: bakeLut({ ...DEFAULT_PARAMS, look: "neutral", unbake }, null, 33) };
+      const result = fitPairs(pairs, c => sampleCustom(base, c), name.trim() || "Learned look");
+      setFit(result);
+      onLearned(result);
+    } catch (e) { setErr((e as Error).message || "Those images couldn't be read."); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="grid gap-2 rounded-sm border border-[var(--lab-line)] p-3" data-testid="lab-pairs">
+      <p className="text-xs text-[var(--lab-muted)]">
+        Shoot the same scene twice: once plain (Before) and once with the look you want (After). Add 2 to 12 pairs across
+        daylight, night and skin. Kinora learns one LUT that turns every Before into its After.
+      </p>
+      {rows.map((r, i) => (
+        <div key={r.id} className="grid grid-cols-[auto_1fr_1fr_auto] items-center gap-1.5 text-xs">
+          <span className="w-5 font-mono text-[var(--lab-muted)]">{i + 1}</span>
+          {(["before", "after"] as const).map(k => (
+            <label key={k} className={`cursor-pointer truncate rounded-sm border px-2 py-1.5 ${r[k] ? "border-[var(--lab-accent)]" : "border-dashed border-[var(--lab-line)] text-[var(--lab-muted)]"}`}>
+              {r[k]?.name ?? (k === "before" ? "Before" : "After")}
+              <input type="file" accept="image/*" className="sr-only" data-testid={`pair-${i}-${k}`} onChange={e => { set(r.id, k, e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+          ))}
+          <button type="button" aria-label={`Remove pair ${i + 1}`} disabled={rows.length <= 2} onClick={() => setRows(rs => rs.filter(x => x.id !== r.id))}
+            className="rounded-sm p-1 text-[var(--lab-muted)] hover:text-[var(--lab-fg)] disabled:opacity-30"><X className="h-3.5 w-3.5" /></button>
+        </div>
+      ))}
+      <div className="flex items-center gap-3">
+        <button type="button" disabled={rows.length >= 12} onClick={() => setRows(rs => [...rs, { id: Math.max(...rs.map(x => x.id)) + 1 }])}
+          className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)] disabled:opacity-40"><Plus className="h-3.5 w-3.5" /> Add pair</button>
+        <span className="ml-auto font-mono text-[10px] text-[var(--lab-muted)]">{ready.length} of {rows.length} ready</span>
+      </div>
+      <label className="grid gap-1 text-xs text-[var(--lab-muted)]">Name
+        <input value={name} onChange={e => setName(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
+      </label>
+      {fit && (
+        <div className="grid gap-1 rounded-sm bg-[var(--lab-raised)] p-2 text-xs" data-testid="pairs-report">
+          <div className="flex justify-between font-medium"><span>Fit, all pairs</span><span>ΔE00 {fit.deltaE.toFixed(1)}</span></div>
+          {fit.pairs.map(p => (
+            <div key={p.name} className="flex justify-between gap-2 text-[var(--lab-muted)]">
+              <span>{p.name}{p.suspect && <span className="ml-1 text-amber-600"> · doesn't look like the same shot</span>}</span>
+              <span className="font-mono">{p.startDeltaE.toFixed(1)} → {p.deltaE.toFixed(1)}</span>
+            </div>
+          ))}
+          <p className="text-[var(--lab-muted)]">Under 3 is a close match; under 1.5 is hard to tell apart.</p>
+        </div>
+      )}
+      {err && <p className="text-xs text-red-600" role="alert">{err}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={learn} disabled={busy || ready.length < 2} data-testid="pairs-learn"
+          className="rounded-sm bg-[var(--lab-accent)] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] disabled:opacity-40">{busy ? "Learning…" : "Learn the look"}</button>
+        <button type="button" onClick={onCancel} className="px-2 text-xs text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">{fit ? "Done" : "Cancel"}</button>
+      </div>
     </div>
   );
 }

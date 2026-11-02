@@ -215,7 +215,7 @@ function sat(c: Vec3, s: number): Vec3 {
 }
 
 // ---------- reference matching (Lab-space statistics transfer) ----------
-function srgbToLab(c: Vec3): Vec3 {
+export function srgbToLab(c: Vec3): Vec3 {
   const r = toLinear(c[0]), g = toLinear(c[1]), b = toLinear(c[2]);
   const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, yy = 0.2126 * r + 0.7152 * g + 0.0722 * b, z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
   const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
@@ -293,7 +293,7 @@ export function parseCube(text: string, title = "Imported LUT"): CustomLut {
   return { size, data: new Float32Array(vals), title };
 }
 
-function sampleCustom(lut: CustomLut, c: Vec3): Vec3 {
+export function sampleCustom(lut: CustomLut, c: Vec3): Vec3 {
   const n = lut.size, d = lut.data, m = n - 1;
   const f = c.map(v => clamp01(v) * m);
   const i0 = f.map(v => Math.min(m - 1, Math.floor(v)));
