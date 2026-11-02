@@ -237,7 +237,7 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
   const encBase = printBlack(devBase.map(toSrgb) as Vec3, base);
   const encStock = stock === base ? encBase : printBlack(devStock.map(toSrgb) as Vec3, stock);
   let o = encStock.map((v, i) => mix(encBase[i], v, p.lookStrength)) as Vec3;
-  if (stock !== base) o = o.map((v, i) => mix(v, toneSplit(o, stock)[i], p.lookStrength)) as Vec3;
+  if (stock !== base) { const toned = toneSplit(o, stock); o = o.map((v, i) => mix(v, toned[i], p.lookStrength)) as Vec3; }
 
   // Shadows / highlights shaping (display-referred)
   if (p.highlights || p.shadows) {

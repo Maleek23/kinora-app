@@ -79,7 +79,7 @@ export default function Lab() {
 
   const save = useCallback((item: GalleryItem) => {
     setItems(prev => prev.map(i => (i.id === item.id ? item : i)));
-    gallery.put(item);
+    gallery.saveEdits(item.id, item.params, item.custom ?? null);
   }, []);
 
   const remove = useCallback((id: string) => {
@@ -178,7 +178,7 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
                       ? <video src={`${urls.get(it.id)}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                       : <img src={urls.get(it.id)} alt="" className="h-full w-full object-cover" draggable={false} />}
                     {isVideo(it.blob) && <Play className="absolute right-1 bottom-1 h-3.5 w-3.5 fill-white text-white drop-shadow" />}
-                    {it.params.look !== "neutral" && (
+                    {it.params.look !== DEFAULT_PARAMS.look && (
                       <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 text-[10px] text-white">
                         {LOOKS.find(l => l.id === it.params.look)?.name ?? "Custom"}
                       </span>
@@ -208,7 +208,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   const [tab, setTab] = useState<Tab>("looks");
   const [device, setDevice] = useState<DeviceProfile>(DEVICES[0]);
   const [sheet, setSheet] = useState<"device" | "export" | null>(null);
-  const [custom, setCustom] = useState<CustomLut | null>(null);
+  const [custom, setCustom] = useState<CustomLut | null>(item.custom ?? null);
   const [showOriginal, setShowOriginal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [srcSize, setSrcSize] = useState({ w: 0, h: 0 });
@@ -240,10 +240,14 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   const undo = () => { lastEdit.current.key = ""; setHist(h => h.past.length ? { params: h.past[h.past.length - 1], past: h.past.slice(0, -1), future: [h.params, ...h.future] } : h); };
   const redo = () => { lastEdit.current.key = ""; setHist(h => h.future.length ? { params: h.future[0], past: [...h.past, h.params], future: h.future.slice(1) } : h); };
 
+  // Debounced save, plus a final save on close so an edit made just before "Done" isn't lost
+  const latest = useRef({ params, custom });
+  latest.current = { params, custom };
   useEffect(() => {
-    const t = setTimeout(() => onSave({ ...item, params }), 400);
+    const t = setTimeout(() => onSave({ ...item, ...latest.current }), 400);
     return () => clearTimeout(t);
-  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params, custom]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onSave({ ...item, ...latest.current }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load the photo (or the video's frames) into the GPU
   useEffect(() => {
@@ -267,7 +271,8 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
         if (v.readyState < 2) return;
         rendererRef.current?.setImage(v, v.videoWidth, v.videoHeight);
         drawRef.current();
-        setTime({ t: v.currentTime, d: v.duration || 0 });
+        // The scrubber only needs a few updates a second; re-rendering the editor every frame stalls playback
+        setTime(x => (Math.abs(x.t - v.currentTime) >= 0.25 || x.d !== (v.duration || 0) ? { t: v.currentTime, d: v.duration || 0 } : x));
       });
       return () => { alive = false; stop(); v.pause(); v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); };
     }
@@ -357,12 +362,15 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     if (t.id === "hald") {
       const c = document.createElement("canvas"); c.width = c.height = 512;
       c.getContext("2d")!.putImageData(haldClut(params, custom), 0, 0);
-      return new Promise<void>(res => c.toBlob(b => { if (b) download(b, `${base}_hald.png`); res(); }, "image/png"));
+      const png = await new Promise<Blob | null>(res => c.toBlob(res, "image/png"));
+      if (!png) throw new Error("The HALD image couldn't be encoded.");
+      return download(png, `${base}_hald.png`);
     }
     // Finished photo: full resolution, texture and crop included, no device emulation
-    const full = await decode(item.blob, 8192);
     const c = document.createElement("canvas");
     const r = new LabRenderer(c);
+    // Phones often cap textures at 4096 px; a larger upload fails and renders black
+    const full = await decode(item.blob, Math.min(8192, r.gl.getParameter(r.gl.MAX_TEXTURE_SIZE) as number));
     r.setImage(full); r.setLut(bakeLut(params, custom, 33), 33);
     const fc = cropFor(ratio, full.width, full.height);
     const w = Math.round(full.width * fc[2]), h = Math.round(full.height * fc[3]);

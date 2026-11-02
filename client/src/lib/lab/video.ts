@@ -59,46 +59,52 @@ export async function exportVideo(o: VideoExportOptions): Promise<{ blob: Blob; 
   const w = Math.round(cw * scale / 2) * 2, h = Math.round(ch * scale / 2) * 2; // encoders want even sizes
 
   const canvas = document.createElement("canvas");
-  const r = new LabRenderer(canvas);
-  r.setLut(o.lut, o.lutSize);
-
-  // Route the clip's audio into the recording without playing it out loud
-  const stream = canvas.captureStream(30);
+  let gl: WebGL2RenderingContext | null = null;
   let audioCtx: AudioContext | null = null;
-  try {
-    audioCtx = new AudioContext();
-    const dest = audioCtx.createMediaStreamDestination();
-    audioCtx.createMediaElementSource(video).connect(dest);
-    dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
-  } catch { /* clip has no audio, or the browser blocks it: record picture only */ }
-
-  const rec = new MediaRecorder(stream, { mimeType: fmt.mime, videoBitsPerSecond: 12_000_000 });
   const chunks: Blob[] = [];
-  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-  const done = new Promise<void>(res => { rec.onstop = () => res(); });
+  try {
+    const r = new LabRenderer(canvas);
+    gl = r.gl;
+    r.setLut(o.lut, o.lutSize);
 
-  const draw = () => {
-    r.setImage(video, video.videoWidth, video.videoHeight);
-    r.render({ ...o.state, crop, device: null, outScale: video.videoWidth / (o.previewWidth || video.videoWidth) }, w, h);
-    if (video.duration) o.onProgress?.(video.currentTime / video.duration);
-  };
-  const stopFrames = onEachFrame(video, draw);
-  video.currentTime = 0;
-  await new Promise(res => (video.onseeked = res));
-  draw();
-  rec.start(250);
-  await audioCtx?.resume();
-  await video.play();
+    // Route the clip's audio into the recording without playing it out loud
+    const stream = canvas.captureStream(30);
+    try {
+      audioCtx = new AudioContext();
+      const dest = audioCtx.createMediaStreamDestination();
+      audioCtx.createMediaElementSource(video).connect(dest);
+      dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    } catch { /* clip has no audio, or the browser blocks it: record picture only */ }
 
-  await new Promise<void>((res, rej) => {
-    video.onended = () => res();
-    o.signal?.addEventListener("abort", () => { video.pause(); rej(new DOMException("Export cancelled", "AbortError")); });
-  }).finally(() => { stopFrames(); if (rec.state !== "inactive") rec.stop(); });
-  await done;
+    const rec = new MediaRecorder(stream, { mimeType: fmt.mime, videoBitsPerSecond: 12_000_000 });
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    const done = new Promise<void>(res => { rec.onstop = () => res(); });
 
-  audioCtx?.close();
-  r.gl.getExtension("WEBGL_lose_context")?.loseContext();
-  URL.revokeObjectURL(url);
+    const draw = () => {
+      r.setImage(video, video.videoWidth, video.videoHeight);
+      r.render({ ...o.state, crop, device: null, outScale: video.videoWidth / (o.previewWidth || video.videoWidth) }, w, h);
+      if (video.duration) o.onProgress?.(video.currentTime / video.duration);
+    };
+    const stopFrames = onEachFrame(video, draw);
+    video.currentTime = 0;
+    await new Promise(res => (video.onseeked = res));
+    draw();
+    rec.start(250);
+    await audioCtx?.resume();
+    await video.play();
+
+    await new Promise<void>((res, rej) => {
+      video.onended = () => res();
+      o.signal?.addEventListener("abort", () => { video.pause(); rej(new DOMException("Export cancelled", "AbortError")); });
+    }).finally(() => { stopFrames(); if (rec.state !== "inactive") rec.stop(); });
+    await done;
+  } finally {
+    // Release everything even when decoding, recording or the user aborts
+    video.pause();
+    audioCtx?.close().catch(() => {});
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    URL.revokeObjectURL(url);
+  }
   o.onProgress?.(1);
   return { blob: new Blob(chunks, { type: fmt.mime.split(";")[0] }), ext: fmt.ext };
 }

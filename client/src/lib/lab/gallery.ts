@@ -4,7 +4,7 @@
  * and nothing leaves the device.
  */
 
-import type { LabParams } from "./pipeline";
+import type { CustomLut, LabParams } from "./pipeline";
 
 export interface GalleryItem {
   id: string;
@@ -12,23 +12,28 @@ export interface GalleryItem {
   created: number;
   blob: Blob;
   params: LabParams;
+  custom?: CustomLut | null; // imported or reference-matched look, so it survives reopening
 }
 
-const DB = "chroma-lab", STORE = "photos";
+const DB = "chroma-lab", STORE = "photos", EDITS = "edits";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id" });
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      // Media and edits live in separate stores, so saving a slider change never rewrites the photo or video
+      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: "id" });
+      if (!req.result.objectStoreNames.contains(EDITS)) req.result.createObjectStore(EDITS, { keyPath: "id" });
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const req = fn(db.transaction(STORE, mode).objectStore(STORE));
+    const req = fn(db.transaction(store, mode).objectStore(store));
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -37,14 +42,25 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 export const gallery = {
   async list(): Promise<GalleryItem[]> {
     try {
-      const items = await tx<GalleryItem[]>("readonly", s => s.getAll());
-      return items.sort((a, b) => b.created - a.created);
+      const [items, edits] = await Promise.all([
+        tx<GalleryItem[]>("readonly", s => s.getAll()),
+        tx<{ id: string; params: LabParams; custom?: CustomLut | null }[]>("readonly", s => s.getAll(), EDITS),
+      ]);
+      const byId = new Map(edits.map(e => [e.id, e]));
+      return items.map(i => ({ ...i, ...(byId.get(i.id) ?? {}) })).sort((a, b) => b.created - a.created);
     } catch {
       return []; // private browsing or storage blocked: the Lab still works for this visit
     }
   },
+  /** Store a new photo or video (with its starting settings). */
   put: (item: GalleryItem) => tx("readwrite", s => s.put(item)).catch(() => undefined),
-  remove: (id: string) => tx("readwrite", s => s.delete(id)).catch(() => undefined),
+  /** Save edits only; the media blob is left untouched. */
+  saveEdits: (id: string, params: LabParams, custom: CustomLut | null) =>
+    tx("readwrite", s => s.put({ id, params, custom }), EDITS).catch(() => undefined),
+  remove: (id: string) => Promise.all([
+    tx("readwrite", s => s.delete(id)).catch(() => undefined),
+    tx("readwrite", s => s.delete(id), EDITS).catch(() => undefined),
+  ]),
 };
 
 export function groupByDate(items: GalleryItem[]): { label: string; items: GalleryItem[] }[] {
