@@ -15,15 +15,16 @@ export interface GalleryItem {
   custom?: CustomLut | null; // imported or reference-matched look, so it survives reopening
 }
 
-const DB = "chroma-lab", STORE = "photos", EDITS = "edits";
+const DB = "chroma-lab", STORE = "photos", EDITS = "edits", LOOKS = "looks";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
       // Media and edits live in separate stores, so saving a slider change never rewrites the photo or video
       if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: "id" });
       if (!req.result.objectStoreNames.contains(EDITS)) req.result.createObjectStore(EDITS, { keyPath: "id" });
+      if (!req.result.objectStoreNames.contains(LOOKS)) req.result.createObjectStore(LOOKS, { keyPath: "id" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -73,3 +74,26 @@ export function groupByDate(items: GalleryItem[]): { label: string; items: Galle
   ];
   return buckets.map(([label, test]) => ({ label, items: items.filter(i => test(i.created)) })).filter(g => g.items.length);
 }
+
+// ---------------------------------------------------------------- look library
+
+/** A saved look: everything about the grade except the photo it was made on. */
+export interface SavedLook {
+  id: string;
+  name: string;
+  category: string;
+  created: number;
+  params: LabParams;          // color + texture settings (crop is per-photo and ignored)
+  custom?: CustomLut | null;  // imported or reference-matched LUT the look builds on
+}
+
+export const DEFAULT_CATEGORIES = ["Cinematic", "Film", "Portrait", "Moody", "Black & white", "Client work"];
+
+export const library = {
+  async list(): Promise<SavedLook[]> {
+    try { return (await tx<SavedLook[]>("readonly", s => s.getAll(), LOOKS)).sort((a, b) => b.created - a.created); }
+    catch { return []; }
+  },
+  put: (look: SavedLook) => tx("readwrite", s => s.put(look), LOOKS).catch(() => undefined),
+  remove: (id: string) => tx("readwrite", s => s.delete(id), LOOKS).catch(() => undefined),
+};

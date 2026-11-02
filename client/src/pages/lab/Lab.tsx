@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
-  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon,
+  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
@@ -10,7 +10,9 @@ import {
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
-import { gallery, groupByDate, type GalleryItem } from "@/lib/lab/gallery";
+import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
+import JSZip from "jszip";
+import { CameraView } from "./Camera";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
@@ -48,6 +50,21 @@ function download(data: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** Five reference colors run through a look, so a chip shows what the look does at a glance. */
+const SWATCH_REFS: [number, number, number][] = [[0.12, 0.13, 0.16], [0.82, 0.6, 0.48], [0.34, 0.5, 0.36], [0.4, 0.55, 0.75], [0.93, 0.9, 0.84]];
+const swatchFor = (p: LabParams, custom: CustomLut | null) =>
+  SWATCH_REFS.map(r => `rgb(${transform(r, p, custom).map(v => Math.round(v * 255)).join(",")})`);
+
+/** Build a ZIP of .cube files, one per look. */
+async function lutPack(looks: { name: string; params: LabParams; custom?: CustomLut | null }[], packName: string): Promise<Blob> {
+  const zip = new JSZip(), used = new Set<string>();
+  for (const l of looks) {
+    let file = slug(l.name); while (used.has(file)) file += "_"; used.add(file);
+    zip.file(`${slug(packName)}/${file}.cube`, writeCube(bakeLut(l.params, l.custom ?? null, 33), 33, l.name));
+  }
+  return zip.generateAsync({ type: "blob" });
+}
+
 const fmtTime = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const slug = (s: string) => s.trim().replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "") || "chroma_look";
 
@@ -57,15 +74,17 @@ export default function Lab() {
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [active, setActive] = useState<GalleryItem | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [view, setView] = useState<"gallery" | "library">("gallery");
+  const [camera, setCamera] = useState(false);
 
   useEffect(() => { gallery.list().then(list => { setItems(list); setLoaded(true); }); }, []);
 
-  const addFiles = useCallback(async (files: File[] | Blob[], names?: string[]) => {
+  const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = DEFAULT_PARAMS) => {
     const now = Date.now();
     const added: GalleryItem[] = files.map((f, i) => ({
       id: `${now}-${i}-${Math.random().toString(36).slice(2, 7)}`,
       name: names?.[i] ?? ((f as File).name || "Photo"),
-      created: now - i, blob: f, params: { ...DEFAULT_PARAMS },
+      created: now - i, blob: f, params: { ...params },
     }));
     for (const it of added) await gallery.put(it);
     setItems(prev => [...added, ...prev]);
@@ -89,18 +108,26 @@ export default function Lab() {
 
   return (
     <div style={theme} className="fixed inset-0 z-50 flex flex-col bg-[var(--lab-bg)] text-[var(--lab-fg)] font-sans select-none">
+      {camera && (
+        <CameraView
+          onClose={() => setCamera(false)}
+          onCapture={(blob, params) => { setCamera(false); addFiles([blob], [`Shot ${new Date().toLocaleTimeString()}`], params); }}
+        />
+      )}
       {active
         ? <Editor key={active.id} item={active} onSave={save} onClose={() => setActive(null)} />
-        : <Gallery items={items} loaded={loaded} onOpen={setActive} onAdd={addFiles} onSample={loadSample} onRemove={remove} />}
+        : view === "library"
+          ? <LibraryView onBack={() => setView("gallery")} />
+          : <Gallery items={items} loaded={loaded} onOpen={setActive} onAdd={addFiles} onSample={loadSample} onRemove={remove} onLibrary={() => setView("library")} onCamera={() => setCamera(true)} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- gallery
 
-function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
+function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera }: {
   items: GalleryItem[]; loaded: boolean;
-  onOpen: (i: GalleryItem) => void; onAdd: (f: File[]) => void; onSample: () => void; onRemove: (id: string) => void;
+  onOpen: (i: GalleryItem) => void; onAdd: (f: File[]) => void; onSample: () => void; onRemove: (id: string) => void; onLibrary: () => void; onCamera: () => void;
 }) {
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -123,6 +150,9 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
           <h1 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">Lab · Photo &amp; video</h1>
         </div>
         <div className="ml-auto flex items-center gap-2">
+          <button type="button" onClick={onLibrary} className="flex items-center gap-1.5 rounded-sm border border-[var(--lab-line)] px-3 py-1.5 text-sm" data-testid="lab-library">
+            <Library className="h-4 w-4" /><span className="hidden sm:inline">My looks</span>
+          </button>
           {items.length > 0 && (
             <PillButton onClick={() => { setSelecting(s => !s); setPicked(new Set()); }}>{selecting ? "Cancel" : "Select"}</PillButton>
           )}
@@ -135,10 +165,10 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
             <Plus className="h-4 w-4" /> Import
             <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={onFiles} data-testid="lab-import" />
           </label>
-          <label className="flex cursor-pointer items-center justify-center rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] p-2 sm:hidden" aria-label="Take a photo">
-            <Camera className="h-4 w-4" />
-            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={onFiles} />
-          </label>
+          <button type="button" onClick={onCamera} aria-label="Open camera" data-testid="lab-camera"
+            className="flex items-center gap-1.5 rounded-sm border border-[var(--lab-line)] px-3 py-1.5 text-sm">
+            <Camera className="h-4 w-4" /><span className="hidden sm:inline">Camera</span>
+          </button>
         </div>
       </header>
 
@@ -511,12 +541,17 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
   getSource: () => Uint8ClampedArray | null;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
-  const swatches = useMemo(() => {
-    // Each look applied to a fixed set of reference colors, so chips show what the look does
-    const refs: [number, number, number][] = [[0.12, 0.13, 0.16], [0.82, 0.6, 0.48], [0.34, 0.5, 0.36], [0.4, 0.55, 0.75], [0.93, 0.9, 0.84]];
-    const toCss = (c: number[]) => `rgb(${c.map(v => Math.round(v * 255)).join(",")})`;
-    return Object.fromEntries(LOOKS.map(l => [l.id, refs.map(r => toCss(transform(r, { ...DEFAULT_PARAMS, look: l.id }, null)))]));
-  }, []);
+  const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
+  const [saved, setSaved] = useState<SavedLook[]>([]);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { library.list().then(setSaved); }, []);
+
+  const applySaved = (l: SavedLook) => {
+    const { aspect: _keepCrop, ...grade } = l.params; // crop belongs to the photo, not the look
+    setCustom(l.custom ?? null);
+    setParams(grade);
+    setMsg(`Applied ${l.name}.`);
+  };
 
   const onReference = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = "";
@@ -549,6 +584,22 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
 
   return (
     <div className="grid gap-3">
+      {saved.length > 0 && (
+        <div className="grid gap-1.5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">My looks</p>
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+            {saved.map(l => (
+              <button key={l.id} type="button" onClick={() => applySaved(l)} title={`${l.name} · ${l.category}`}
+                className="w-24 shrink-0 rounded-sm border border-[var(--lab-line)] p-1.5 text-left hover:border-[var(--lab-accent)]">
+                <div className="flex h-10 overflow-hidden rounded-md">{swatchFor(l.params, l.custom ?? null).map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
+                <div className="mt-1 truncate text-xs font-medium">{l.name}</div>
+                <div className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--lab-muted)]">{l.category}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Chroma stocks</p>
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {LOOKS.map(l => (
           <button key={l.id} type="button" onClick={() => setParams({ look: l.id })} aria-pressed={params.look === l.id}
@@ -569,6 +620,19 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
         {params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.note}
       </p>
       <Slider label="Look strength" min={0} max={1} value={params.lookStrength} defaultValue={1} onChange={v => setParams({ lookStrength: v })} percent />
+      {saving
+        ? <SaveLookForm
+            existing={[...new Set([...DEFAULT_CATEGORIES, ...saved.map(l => l.category)])]}
+            defaultName={params.look === "custom" ? custom?.title ?? "My look" : `${LOOKS.find(l => l.id === params.look)?.name ?? "My"} variant`}
+            onCancel={() => setSaving(false)}
+            onSave={async (name, category) => {
+              const look: SavedLook = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name, category, created: Date.now(), params: { ...params }, custom };
+              await library.put(look);
+              setSaved(s => [look, ...s]); setSaving(false); setMsg(`Saved ${name} to ${category}.`);
+            }} />
+        : <button type="button" onClick={() => setSaving(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-save-look">
+            <Bookmark className="h-4 w-4" /> Save this look to My looks
+          </button>}
       <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-match">
         <ImageIcon className="h-4 w-4" /> Match a reference image
         <input type="file" accept="image/*" className="sr-only" onChange={onReference} />
@@ -580,6 +644,108 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
       </label>
       {msg && <p className="text-xs text-[var(--lab-muted)]" role="status">{msg}</p>}
     </div>
+  );
+}
+
+function SaveLookForm({ existing, defaultName, onSave, onCancel }: {
+  existing: string[]; defaultName: string; onSave: (name: string, category: string) => void; onCancel: () => void;
+}) {
+  const [name, setName] = useState(defaultName);
+  const [category, setCategory] = useState(existing[0]);
+  const [newCat, setNewCat] = useState("");
+  const finalCat = category === "__new" ? newCat.trim() : category;
+  return (
+    <form className="grid gap-2 rounded-sm border border-[var(--lab-line)] p-3" onSubmit={e => { e.preventDefault(); if (name.trim() && finalCat) onSave(name.trim(), finalCat); }}>
+      <label className="grid gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-save-name">Name
+        <input id="lab-save-name" value={name} onChange={e => setName(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
+      </label>
+      <label className="grid gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-save-cat">Category
+        <select id="lab-save-cat" value={category} onChange={e => setCategory(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2 py-1.5 text-sm text-[var(--lab-fg)]">
+          {existing.map(c => <option key={c} value={c}>{c}</option>)}
+          <option value="__new">New category…</option>
+        </select>
+      </label>
+      {category === "__new" && (
+        <input aria-label="New category name" placeholder="e.g. Wedding, Night city" value={newCat} onChange={e => setNewCat(e.target.value)}
+          className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
+      )}
+      <div className="flex gap-2">
+        <button type="submit" disabled={!name.trim() || !finalCat} className="rounded-sm bg-[var(--lab-accent)] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] disabled:opacity-50">Save look</button>
+        <button type="button" onClick={onCancel} className="rounded-sm border border-[var(--lab-line)] px-3 py-1.5 text-sm">Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+/** Every saved look, grouped by category, plus Chroma's own stocks as a pack. */
+function LibraryView({ onBack }: { onBack: () => void }) {
+  const [looks, setLooks] = useState<SavedLook[]>([]);
+  const [status, setStatus] = useState<string | null>(null);
+  useEffect(() => { library.list().then(setLooks); }, []);
+  const categories = useMemo(() => {
+    const map = new Map<string, SavedLook[]>();
+    for (const l of looks) map.set(l.category, [...(map.get(l.category) ?? []), l]);
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [looks]);
+  const originals = useMemo(() => LOOKS.map(l => ({ name: l.name, params: { ...DEFAULT_PARAMS, look: l.id } })), []);
+
+  const exportPack = async (name: string, list: { name: string; params: LabParams; custom?: CustomLut | null }[]) => {
+    try { setStatus(`Building ${name}…`); await download(await lutPack(list, name), `${slug(name)}_luts.zip`); setStatus(`${name}: ${list.length} LUTs exported.`); }
+    catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
+  };
+
+  const Card = ({ name, sub, sw, onDelete }: { name: string; sub?: string; sw: string[]; onDelete?: () => void }) => (
+    <div className="relative rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] p-2">
+      <div className="flex h-12 overflow-hidden rounded-sm">{sw.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
+      <div className="mt-1.5 truncate text-sm font-medium">{name}</div>
+      {sub && <div className="truncate text-xs text-[var(--lab-muted)]">{sub}</div>}
+      {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} className="absolute right-1 top-1 rounded-sm bg-black/50 p-1 text-white"><Trash2 className="h-3 w-3" /></button>}
+    </div>
+  );
+
+  return (
+    <>
+      <header className="flex items-center gap-2 border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-3 pt-[max(12px,env(safe-area-inset-top))]">
+        <button type="button" onClick={onBack} aria-label="Back to gallery" className="text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><ArrowLeft className="h-5 w-5" /></button>
+        <div className="flex items-baseline gap-3">
+          <span className="studio-mark">Chroma</span>
+          <h1 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">My looks</h1>
+        </div>
+      </header>
+      <main className="flex-1 overflow-y-auto px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]">
+        {status && <p className="mt-3 text-xs text-[var(--lab-muted)]" role="status">{status}</p>}
+        {categories.length === 0 && (
+          <p className="mt-6 max-w-md text-sm text-[var(--lab-muted)]">
+            No saved looks yet. Open a photo, shape a look, then tap <b>Save this look to My looks</b> in the Looks tab and pick a category.
+          </p>
+        )}
+        {categories.map(([cat, list]) => (
+          <section key={cat} className="mt-6">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">{cat} · {list.length}</h2>
+              <button type="button" onClick={() => exportPack(cat, list)} className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)]">
+                <Download className="h-3.5 w-3.5" /> Export pack (.zip)
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              {list.map(l => <Card key={l.id} name={l.name} sub={new Date(l.created).toLocaleDateString()} sw={swatchFor(l.params, l.custom ?? null)}
+                onDelete={() => { library.remove(l.id); setLooks(x => x.filter(y => y.id !== l.id)); }} />)}
+            </div>
+          </section>
+        ))}
+        <section className="mt-8">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">Chroma Originals · {originals.length}</h2>
+            <button type="button" onClick={() => exportPack("Chroma Originals", originals)} className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)]">
+              <Download className="h-3.5 w-3.5" /> Export pack (.zip)
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+            {LOOKS.map(l => <Card key={l.id} name={l.name} sub={l.note} sw={swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)} />)}
+          </div>
+        </section>
+      </main>
+    </>
   );
 }
 
