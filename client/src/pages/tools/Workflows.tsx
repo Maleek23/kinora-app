@@ -12,7 +12,7 @@ function CopyLine({ text }: { text: string }) {
   return (
     <button
       type="button"
-      className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
@@ -105,7 +105,7 @@ export default function Workflows() {
                 <h3 className="font-semibold">{e.name}</h3>
                 <div className="flex gap-1">
                   {e.acceptsFormats.map((f) => (
-                    <Badge key={f} variant="secondary" className="text-[9px] px-1.5 py-0">
+                    <Badge key={f} variant="secondary" className="text-xs px-1.5 py-0">
                       .{f}
                     </Badge>
                   ))}
@@ -116,14 +116,14 @@ export default function Workflows() {
                   <span className="text-xs font-medium">LUT folder</span>
                   <CopyLine text={e.lutFolder} />
                 </div>
-                <code className="text-[11px] text-muted-foreground break-all">{e.lutFolder}</code>
+                <code className="text-xs text-muted-foreground break-all">{e.lutFolder}</code>
               </div>
               <ol className="space-y-1.5 text-xs text-muted-foreground list-decimal list-inside">
                 {e.applySteps.map((s) => (
                   <li key={s}>{s}</li>
                 ))}
               </ol>
-              <ul className="space-y-1 text-[11px] text-muted-foreground/80 list-disc list-inside">
+              <ul className="space-y-1 text-xs text-muted-foreground/80 list-disc list-inside">
                 {e.notes.map((n) => (
                   <li key={n}>{n}</li>
                 ))}

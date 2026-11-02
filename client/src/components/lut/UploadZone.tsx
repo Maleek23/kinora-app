@@ -67,7 +67,7 @@ export function UploadZone({
 
   return (
     <div
-      className="relative flex min-h-[360px] cursor-pointer flex-col items-center justify-center overflow-hidden border transition-colors"
+      className="relative flex min-h-[360px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[12px] border transition-colors"
       style={{
         background: "#0d0d0c",
         borderColor: isDragging ? "#2a6b57" : "#2a2925",
@@ -104,7 +104,7 @@ export function UploadZone({
       />
 
       <div className="relative z-10 flex max-w-2xl flex-col items-center gap-5 px-6 text-center">
-        <div className="flex h-11 w-11 items-center justify-center border border-[#3a3833]">
+        <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#3a3833]">
           {isAnalyzing ? (
             <Loader2 className="h-5 w-5 animate-spin text-[#8fd3b8]" />
           ) : (
@@ -126,7 +126,7 @@ export function UploadZone({
                     ? "Drop a clip"
                     : "Drop a reference frame"}
           </h2>
-          <p className="font-mono text-[10px] uppercase leading-relaxed tracking-[0.14em] text-[#8b877e]">
+          <p className=" text-xs font-medium leading-relaxed text-[#8b877e]">
             {isAnalyzing
               ? mode === "video"
                 ? "Reading frames across the clip"
@@ -139,14 +139,14 @@ export function UploadZone({
 
         {!isAnalyzing && (
           <div className="flex flex-col items-center gap-4">
-            <div className="font-mono text-[9px] tracking-[0.16em] text-[#87837a]">
+            <div className="font-mono text-xs tracking-[0.16em] text-[#87837a]">
               {mode === "video"
                 ? "MP4 · MOV · WEBM · MKV"
                 : "JPG · PNG · HEIC · WEBP · TIFF"}
             </div>
             <button
               type="button"
-              className="pointer-events-auto border-0 bg-[#1b4d3e] px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#f2f0eb] transition-colors hover:bg-[#143b30]"
+              className="pointer-events-auto border-0 bg-[#1b4d3e] px-5 py-2.5 text-xs font-medium text-[#f2f0eb] transition-colors hover:bg-[#143b30]"
               onClick={(e) => {
                 e.stopPropagation();
                 inputRef.current?.click();

@@ -55,7 +55,7 @@ export function HeroSection() {
         <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
           {/* ---------------- left: the argument ---------------- */}
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/[0.06] px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-primary">
+            <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/[0.06] px-3 py-1.5 text-xs font-medium text-primary">
               <span className="h-1.5 w-1.5 rounded-full bg-primary" />
               CIE 1976 &middot; &Delta;E2000 verified
             </span>
@@ -97,15 +97,15 @@ export function HeroSection() {
                 whose pitch is "reports, not claims". */}
             <dl className="mt-9 flex flex-wrap gap-x-8 gap-y-4 border-t border-border pt-6">
               <div>
-                <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Basis</dt>
+                <dt className="text-xs font-medium text-muted-foreground">Basis</dt>
                 <dd className="mt-1 font-mono text-sm text-foreground">CIE &Delta;E2000</dd>
               </div>
               <div>
-                <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Max grid</dt>
+                <dt className="text-xs font-medium text-muted-foreground">Max grid</dt>
                 <dd className="mt-1 font-mono text-sm text-foreground">65&sup3;</dd>
               </div>
               <div>
-                <dt className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Export</dt>
+                <dt className="text-xs font-medium text-muted-foreground">Export</dt>
                 <dd className="mt-1 font-mono text-sm text-foreground">
                   .cube &middot; .3dl &middot; .lut &middot; .look &middot; .xmp &middot; .dctl
                 </dd>
@@ -167,7 +167,7 @@ export function HeroSection() {
               />
             </div>
 
-            <p className="mt-3 text-center font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+            <p className="mt-3 text-center text-xs font-medium text-muted-foreground">
               Drag the handle, or use arrow keys
             </p>
           </div>
@@ -180,7 +180,7 @@ export function HeroSection() {
               key={m.u}
               className="rounded-xl border border-border bg-card/60 px-4 py-3"
             >
-              <div className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground">
+              <div className=" text-xs font-medium text-muted-foreground">
                 {m.u}
               </div>
               <div

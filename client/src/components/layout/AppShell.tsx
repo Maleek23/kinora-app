@@ -96,19 +96,19 @@ export function AppShell({ title, description, flush = false, children }: AppShe
                       <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}>
                         <span
                           data-testid={item.testid}
-                          className={`group flex cursor-pointer items-start gap-2.5 border-l-2 py-2 pl-2.5 pr-2 transition-colors ${
+                          className={`group flex cursor-pointer items-start gap-2.5 rounded-[10px] px-2.5 py-2 transition-colors duration-150 ${
                             active
-                              ? "border-primary text-foreground"
-                              : "border-transparent text-muted-foreground hover:text-foreground"
+                              ? "bg-foreground/[0.07] text-foreground"
+                              : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
                           }`}
                         >
-                          <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <Icon className="mt-0.5 h-4 w-4 shrink-0" />
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-1.5 text-[13px] leading-none">
                               {item.label}
                               {item.locked && <Lock className="h-3 w-3" aria-label="Paid plan" />}
                             </span>
-                            <span className="mt-1 block font-mono text-[11px] leading-snug tracking-[0.02em] text-muted-foreground">
+                            <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
                               {item.hint}
                             </span>
                           </span>
@@ -124,7 +124,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
           <div className="mt-6 border-t border-border pt-3">
             {user ? (
               <>
-                <div className="flex items-baseline justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+                <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
                   <span className="truncate" title={user.email}>{user.email}</span>
                   <span className="uppercase tracking-[0.12em]">{tier}</span>
                 </div>
@@ -172,7 +172,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
                 {title}
               </h1>
               {description && (
-                <p className="hidden truncate font-mono text-[11px] text-muted-foreground sm:block">
+                <p className="hidden truncate text-xs text-muted-foreground sm:block">
                   {description}
                 </p>
               )}

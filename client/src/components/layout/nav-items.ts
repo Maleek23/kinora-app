@@ -24,7 +24,7 @@ export interface NavEntry {
 }
 
 export const NAV = {
-  home: { key: "home", href: "/", label: "Home", hint: "Your LUTs & usage", icon: HomeIcon },
+  home: { key: "home", href: "/", label: "Home", hint: "Photos, looks & LUTs", icon: HomeIcon },
   create: { key: "create", href: "/studio", label: "Create LUT", hint: "From a photo, clip or before/after", icon: Wand2 },
   edit: { key: "edit", href: "/lab", label: "Edit", hint: "Apply looks to photos & video", icon: Aperture },
   convert: { key: "convert", href: "/convert", label: "Convert", hint: "Change a LUT's format", icon: RefreshCw },

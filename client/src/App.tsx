@@ -57,7 +57,7 @@ function Router() {
     <>
       <NavBar />
       <Switch>
-        <ShellRoute path="/" component={Home} title="Home" description="Your LUTs, usage and the ways in" />
+        <ShellRoute path="/" component={Home} title="Home" description="Your photos, looks and LUTs" />
         <Route path="/lab" component={LabRoute} />
         <Route path="/visuals">
           {() => {

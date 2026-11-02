@@ -228,15 +228,15 @@ const stages: Stage[] = [
         <div className="flex gap-3 justify-center items-end">
           <div className="text-center">
             <div className="w-16 h-16 rounded-lg bg-primary/20 shadow-lg" />
-            <p className="text-[10px] mt-2 text-foreground/70 font-medium">Rec.709</p>
+            <p className="text-xs mt-2 text-foreground/70 font-medium">Rec.709</p>
           </div>
           <div className="text-center">
             <div className="w-20 h-20 rounded-lg bg-primary/25 shadow-lg" />
-            <p className="text-[10px] mt-2 text-foreground/70 font-medium">P3</p>
+            <p className="text-xs mt-2 text-foreground/70 font-medium">P3</p>
           </div>
           <div className="text-center">
             <div className="w-24 h-24 rounded-lg bg-primary/30 shadow-lg" />
-            <p className="text-[10px] mt-2 text-foreground/70 font-medium">Rec.2020</p>
+            <p className="text-xs mt-2 text-foreground/70 font-medium">Rec.2020</p>
           </div>
         </div>
       </div>
@@ -263,7 +263,7 @@ const stages: Stage[] = [
           ].map(({ temp, color, label }) => (
             <div key={temp} className="text-center">
               <div className={`w-full aspect-square rounded-lg bg-gradient-to-br ${color} shadow-lg`} />
-              <p className="text-[9px] mt-2 text-foreground/70 font-mono">{temp}</p>
+              <p className="text-xs mt-2 text-foreground/70 font-mono">{temp}</p>
               <p className="text-[8px] text-foreground/60">{label}</p>
             </div>
           ))}
@@ -419,7 +419,7 @@ export function SixStageArchitecture() {
               }`}>
                 {s.number}
               </div>
-              <div className={`text-[10px] font-semibold line-clamp-2 ${
+              <div className={`text-xs font-semibold line-clamp-2 ${
                 index === currentStage ? 'text-foreground' : 'text-foreground/60'
               }`}>{s.name}</div>
             </button>

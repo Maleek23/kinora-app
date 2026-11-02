@@ -159,7 +159,7 @@ export default function LearnMore() {
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <Badge className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0 border-0 h-4">
+                      <Badge className="bg-primary text-primary-foreground text-xs px-1.5 py-0 border-0 h-4">
                         {stage.id}
                       </Badge>
                       <h3 className="font-semibold text-sm">{stage.title}</h3>
@@ -198,7 +198,7 @@ export default function LearnMore() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">Image to LUT Generator</h3>
-                      <Badge className="bg-primary text-white text-[10px] px-2 py-0 border-0">
+                      <Badge className="bg-primary text-white text-xs px-2 py-0 border-0">
                         FLAGSHIP
                       </Badge>
                     </div>
@@ -286,7 +286,7 @@ export default function LearnMore() {
                   <div className="grid md:grid-cols-3 gap-3">
                     <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
                       <div className="flex items-center gap-2 mb-2">
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">ALL</Badge>
+                        <Badge variant="outline" className="text-xs px-1.5 py-0">ALL</Badge>
                         <h4 className="text-xs font-semibold">.cube</h4>
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -295,7 +295,7 @@ export default function LearnMore() {
                     </div>
                     <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
                       <div className="flex items-center gap-2 mb-2">
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">CREATOR+</Badge>
+                        <Badge variant="outline" className="text-xs px-1.5 py-0">CREATOR+</Badge>
                         <h4 className="text-xs font-semibold">.3dl & .look</h4>
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -304,7 +304,7 @@ export default function LearnMore() {
                     </div>
                     <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
                       <div className="flex items-center gap-2 mb-2">
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">PRO+</Badge>
+                        <Badge variant="outline" className="text-xs px-1.5 py-0">PRO+</Badge>
                         <h4 className="text-xs font-semibold">.lut & .xmp</h4>
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -328,7 +328,7 @@ export default function LearnMore() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">LUT Quality Analyzer</h3>
-                      <Badge className="bg-primary text-white text-[10px] px-2 py-0 border-0">
+                      <Badge className="bg-primary text-white text-xs px-2 py-0 border-0">
                         Pro
                       </Badge>
                     </div>
@@ -398,7 +398,7 @@ export default function LearnMore() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">LUT Optimizer</h3>
-                      <Badge className="bg-primary text-white text-[10px] px-2 py-0 border-0">
+                      <Badge className="bg-primary text-white text-xs px-2 py-0 border-0">
                         Pro
                       </Badge>
                     </div>

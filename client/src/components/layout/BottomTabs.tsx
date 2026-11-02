@@ -117,7 +117,7 @@ function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boo
       >
         <SheetHeader className="border-b border-border px-4 py-4 text-left">
           <SheetTitle className="text-[15px] font-medium">You</SheetTitle>
-          <SheetDescription className="truncate font-mono text-[11px]">
+          <SheetDescription className="truncate text-xs">
             {user ? `${user.email} · ${user.tier}` : "Not signed in — Edit works without an account"}
           </SheetDescription>
         </SheetHeader>

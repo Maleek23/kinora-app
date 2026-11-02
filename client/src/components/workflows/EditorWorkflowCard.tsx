@@ -97,7 +97,7 @@ export function EditorWorkflowCard({ lutFilename, intensity = 100 }: Props) {
             </span>
             Editor Workflow
             {lutFilename && (
-              <Badge variant="outline" className="text-[10px] px-2 py-0.5">
+              <Badge variant="outline" className="text-xs px-2 py-0.5">
                 uses your LUT
               </Badge>
             )}
@@ -140,14 +140,14 @@ export function EditorWorkflowCard({ lutFilename, intensity = 100 }: Props) {
                   <span>
                     <span className="font-medium">{step.label}</span>
                     <span className="text-muted-foreground"> — {step.detail}</span>
-                    <Badge variant="outline" className="ml-2 text-[9px] px-1.5 py-0 align-middle">
+                    <Badge variant="outline" className="ml-2 text-xs px-1.5 py-0 align-middle">
                       {KIND_LABEL[step.kind] ?? step.kind}
                     </Badge>
                   </span>
                 </li>
               ))}
             </ol>
-            <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1">
                 <Layers className="w-3 h-3" /> Pages: {workflow.pages.join(" → ")}
               </span>
@@ -184,10 +184,10 @@ export function EditorWorkflowCard({ lutFilename, intensity = 100 }: Props) {
                   <span className="font-medium text-foreground">Save LUT to</span>
                   <CopyButton text={editor.lutFolder} label="Copy path" />
                 </div>
-                <code className="text-[11px] text-muted-foreground break-all">{editor.lutFolder}</code>
+                <code className="text-xs text-muted-foreground break-all">{editor.lutFolder}</code>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {editor.acceptsFormats.map((f) => (
-                    <Badge key={f} variant="secondary" className="text-[9px] px-1.5 py-0">
+                    <Badge key={f} variant="secondary" className="text-xs px-1.5 py-0">
                       .{f}
                     </Badge>
                   ))}
@@ -212,7 +212,7 @@ export function EditorWorkflowCard({ lutFilename, intensity = 100 }: Props) {
                     {["Balance", "CST / Color Management", `LUT: ${lutFilename}`, "Grain / Halation (Studio)", "Trim / Output"].map(
                       (n, i) => (
                         <div key={n} className="flex items-center gap-2 text-muted-foreground">
-                          <span className="w-4 text-[10px] text-primary font-semibold">{i + 1}</span>
+                          <span className="w-4 text-xs text-primary font-semibold">{i + 1}</span>
                           <span>{n}</span>
                         </div>
                       ),
