@@ -75,26 +75,38 @@ export function fitPairs(pairs: PairImages[], input: (c: Vec3) => Vec3, title: s
         if (w < 1e-4) continue;
         const cell = ((i0[2] + dz) * n + (i0[1] + dy)) * n + (i0[0] + dx);
         wsum[cell] += w;
-        for (let ch = 0; ch < 3; ch++) tsum[cell * 3 + ch] += w * t[ch];
+        // Vote with the colour shift (target minus input) carried to the cell's
+        // own position, so a cell isn't biased by where its neighbours sit
+        const pos = [(i0[0] + dx) / m, (i0[1] + dy) / m, (i0[2] + dz) / m];
+        for (let ch = 0; ch < 3; ch++) tsum[cell * 3 + ch] += w * (t[ch] - c[ch] + pos[ch]);
       }
     }
     ins.push(inp);
   }
 
-  // Offsets from identity: observed cells hold their average, leaning toward
-  // identity when evidence is thin (lambda), unobserved ones are filled by
-  // relaxing toward the mean of their neighbours (a smooth, harmonic fill).
+  // Global prior: one smooth colour model (an affine RGB transform, ridge-
+  // regularised toward identity) fitted to every pair. It is what unseen colours
+  // fall back to, so a look learned from night shots still behaves sensibly on a
+  // daylight sky. The grid then only stores local corrections on top of it.
+  const prior = fitPrior(wsum, tsum, n);
+  const base = new Float64Array(cells * 3);
+  for (let c = 0; c < cells; c++) {
+    const v = prior([(c % n) / m, (Math.floor(c / n) % n) / m, Math.floor(c / (n * n)) / m]);
+    base[c * 3] = v[0]; base[c * 3 + 1] = v[1]; base[c * 3 + 2] = v[2];
+  }
+  // Residuals from the prior: observed cells hold their average, leaning toward
+  // the prior when evidence is thin (lambda); unobserved ones are filled by
+  // relaxing toward the mean of their neighbours, fading back to the prior.
   const lambda = 0.75 * pairs.length;
-  const id = (cell: number, ch: number) => { const r = cell % n, g = Math.floor(cell / n) % n, b = Math.floor(cell / (n * n)); return [r, g, b][ch] / m; };
   const obs = new Float64Array(cells * 3), conf = new Float64Array(cells);
   let covered = 0;
   for (let c = 0; c < cells; c++) {
     conf[c] = wsum[c] / (wsum[c] + lambda);
     if (wsum[c] > 1) covered++;
-    for (let ch = 0; ch < 3; ch++) obs[c * 3 + ch] = wsum[c] > 0 ? tsum[c * 3 + ch] / wsum[c] - id(c, ch) : 0;
+    for (let ch = 0; ch < 3; ch++) obs[c * 3 + ch] = wsum[c] > 0 ? tsum[c * 3 + ch] / wsum[c] - base[c * 3 + ch] : 0;
   }
   let d = Float64Array.from(obs);
-  for (let it = 0; it < 300; it++) {
+  for (let it = 0; it < 200; it++) {
     const nd = new Float64Array(cells * 3);
     for (let b = 0; b < n; b++) for (let g = 0; g < n; g++) for (let r = 0; r < n; r++) {
       const c = (b * n + g) * n + r;
@@ -104,14 +116,13 @@ export function fitPairs(pairs: PairImages[], input: (c: Vec3) => Vec3, title: s
         const q = ((bb * n + gg) * n + rr) * 3; acc[0] += d[q]; acc[1] += d[q + 1]; acc[2] += d[q + 2]; k++;
       };
       add(r - 1, g, b); add(r + 1, g, b); add(r, g - 1, b); add(r, g + 1, b); add(r, g, b - 1); add(r, g, b + 1);
-      // Far from any data the fill fades gently back toward identity
-      const decay = 0.995;
+      const decay = 0.9; // local corrections fade quickly back to the global model
       for (let ch = 0; ch < 3; ch++) nd[c * 3 + ch] = conf[c] * obs[c * 3 + ch] + (1 - conf[c]) * decay * acc[ch] / k;
     }
     d = nd;
   }
   const data = new Float32Array(cells * 3);
-  for (let c = 0; c < cells; c++) for (let ch = 0; ch < 3; ch++) data[c * 3 + ch] = Math.min(1, Math.max(0, id(c, ch) + d[c * 3 + ch]));
+  for (let c = 0; c < cells; c++) for (let ch = 0; ch < 3; ch++) data[c * 3 + ch] = Math.min(1, Math.max(0, base[c * 3 + ch] + d[c * 3 + ch]));
   const lut: CustomLut = { size: n, data, title };
 
   // How well the one LUT reproduces each pair
@@ -128,4 +139,69 @@ export function fitPairs(pairs: PairImages[], input: (c: Vec3) => Vec3, title: s
   });
   const total = reports.reduce((a, r) => a + r.deltaE, 0) / Math.max(1, reports.length);
   return { lut, pairs: reports, deltaE: total, coverage: covered / cells };
+}
+
+/**
+ * Terms of the global model: an affine colour transform. Higher orders fit the
+ * training pairs a little better but extrapolate badly to colours the pairs
+ * never showed (tested on held-out photos), and the local grid already
+ * captures the curvature wherever there is data.
+ */
+function terms(r: number, g: number, b: number): number[] {
+  return [1, r, g, b];
+}
+
+/**
+ * Fit the global colour model from the accumulated grid votes (each observed
+ * cell is one weighted sample, so large flat areas don't dominate). Ridge
+ * regularisation pulls the model toward identity where data is thin.
+ */
+function fitPrior(wsum: Float64Array, tsum: Float64Array, n: number): (c: Vec3) => Vec3 {
+  const m = n - 1, T = terms(0, 0, 0).length, A = new Float64Array(T * T), B = new Float64Array(T * 3);
+  let samples = 0;
+  for (let c = 0; c < wsum.length; c++) {
+    if (wsum[c] <= 0.5) continue;
+    const r = (c % n) / m, g = (Math.floor(c / n) % n) / m, b = Math.floor(c / (n * n)) / m;
+    const x = terms(r, g, b), w = Math.sqrt(wsum[c]);
+    for (let i = 0; i < T; i++) {
+      for (let j = 0; j < T; j++) A[i * T + j] += w * x[i] * x[j];
+      for (let ch = 0; ch < 3; ch++) B[i * 3 + ch] += w * x[i] * (tsum[c * 3 + ch] / wsum[c]);
+    }
+    samples++;
+  }
+  if (samples < 8) return c => c;
+  // Ridge toward identity: solve (A + λI) β = B + λ β_identity
+  const lam = 1e-3 * (A.reduce((s, v, i) => (i % (T + 1) === 0 ? s + v : s), 0) / T) + 1e-6;
+  for (let i = 0; i < T; i++) A[i * T + i] += lam;
+  B[1 * 3 + 0] += lam; B[2 * 3 + 1] += lam; B[3 * 3 + 2] += lam;
+  const beta = solve(A, B, T, 3);
+  return ([r, g, b]) => {
+    const x = terms(r, g, b), o: Vec3 = [0, 0, 0];
+    for (let i = 0; i < T; i++) for (let ch = 0; ch < 3; ch++) o[ch] += x[i] * beta[i * 3 + ch];
+    return [Math.min(1, Math.max(0, o[0])), Math.min(1, Math.max(0, o[1])), Math.min(1, Math.max(0, o[2]))];
+  };
+}
+
+/** Gaussian elimination with partial pivoting for A X = B (A is T×T, B is T×k). */
+function solve(A0: Float64Array, B0: Float64Array, T: number, k: number): Float64Array {
+  const A = Float64Array.from(A0), B = Float64Array.from(B0);
+  for (let col = 0; col < T; col++) {
+    let piv = col;
+    for (let r = col + 1; r < T; r++) if (Math.abs(A[r * T + col]) > Math.abs(A[piv * T + col])) piv = r;
+    if (piv !== col) {
+      for (let j = 0; j < T; j++) [A[col * T + j], A[piv * T + j]] = [A[piv * T + j], A[col * T + j]];
+      for (let j = 0; j < k; j++) [B[col * k + j], B[piv * k + j]] = [B[piv * k + j], B[col * k + j]];
+    }
+    const p = A[col * T + col] || 1e-12;
+    for (let r = 0; r < T; r++) {
+      if (r === col) continue;
+      const f = A[r * T + col] / p;
+      if (!f) continue;
+      for (let j = col; j < T; j++) A[r * T + j] -= f * A[col * T + j];
+      for (let j = 0; j < k; j++) B[r * k + j] -= f * B[col * k + j];
+    }
+  }
+  const X = new Float64Array(T * k);
+  for (let i = 0; i < T; i++) for (let j = 0; j < k; j++) X[i * k + j] = B[i * k + j] / A[i * T + i];
+  return X;
 }
