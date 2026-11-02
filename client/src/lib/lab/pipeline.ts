@@ -7,7 +7,7 @@
  * crop are spatial, so they live in the shader and photo export only.
  */
 
-import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId } from "./filmsim/sim";
+import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId, type FilmOptions } from "./filmsim/sim";
 
 export type Vec3 = [number, number, number];
 
@@ -33,10 +33,25 @@ export interface LabParams {
 export const DEFAULT_PARAMS: LabParams = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0,
   temperature: 0, tint: 0, saturation: 0,
-  look: "film-250d", lookStrength: 1, boldness: 1.4, unbake: 0,
-  grain: 0, grainSize: 1, halation: 0, halationRadius: 0.5,
+  look: "kinora-k1", lookStrength: 1, boldness: 1.4, unbake: 0,
+  grain: 0.2, grainSize: 1, halation: 0.25, halationRadius: 0.5,
   aspect: "original",
 };
+
+/**
+ * Params change for picking a look. Looks designed with texture (grain,
+ * halation) bring it along, but only where the user hasn't set their own:
+ * a value is replaced when it's zero or still the previous look's default.
+ */
+export function pickLook(p: LabParams, id: string): Partial<LabParams> {
+  const prev = LOOKS.find(l => l.id === p.look)?.texture;
+  const next = LOOKS.find(l => l.id === id)?.texture;
+  const out: Partial<LabParams> = { look: id };
+  const untouched = (v: number, d?: number) => v === 0 || (d !== undefined && Math.abs(v - d) < 1e-6);
+  if (untouched(p.grain, prev?.grain)) out.grain = next?.grain ?? 0;
+  if (untouched(p.halation, prev?.halation)) out.halation = next?.halation ?? 0;
+  return out;
+}
 
 // ---------- transfer helpers ----------
 export const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -68,6 +83,12 @@ export interface Stock {
   group: "Film" | "Classic";
   /** Simulator chain (negative + print/scan) for Film stocks. */
   sim?: FilmStockId;
+  /** Simulator options (printer lights, crossover, saturation, exposure) for this look. */
+  simOpts?: FilmOptions;
+  /** Display-space finishing for Film looks: hue bends and a soft shoulder/toe. */
+  finish?: Finish;
+  /** Texture the look is designed with; applied when the look is picked. */
+  texture?: { grain: number; halation: number; grainSize?: number; halationRadius?: number };
   contrast: number;      // overall slope of the characteristic curve
   channel: Vec3;         // per-channel slope multipliers (color crossover)
   offset: Vec3;          // per-channel balance in stops
@@ -81,6 +102,14 @@ export interface Stock {
 
 type ClassicStock = Omit<Stock, "group" | "sim">;
 
+/**
+ * Display-space finishing applied after the film simulation. Hue bends nudge
+ * green and blue hues toward cyan (degrees, signed toward 180); chroma scales
+ * saturation; toe lifts the deepest blacks just enough to keep detail; shoulder
+ * eases the brightest values into white.
+ */
+export interface Finish { greenBend: number; blueBend: number; chroma: number; toe: number; shoulder: number; warmMid?: number; midContrast?: number }
+
 /** The neutral base every look mixes against (look strength / boldness). */
 const NEUTRAL: Stock = { id: "neutral", group: "Classic", name: "Kinora Neutral", note: "Filmic roll-off with true color. A clean base for everything else.",
   contrast: 1.2, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: 0.04, lift: 0.004, peak: 0.995, hiDesat: 0.35, shadowTone: [0, 0, 0], highlightTone: [0, 0, 0] };
@@ -93,7 +122,21 @@ const NEUTRAL: Stock = { id: "neutral", group: "Classic", name: "Kinora Neutral"
 const film = (id: string, name: string, sim: FilmStockId, note: string): Stock =>
   ({ ...NEUTRAL, id, name, note, group: "Film", sim });
 
+/**
+ * K-1 Kinora Print: the house look. A daylight cinema negative printed on
+ * projection stock, timed slightly warm, with restrained colour, cyan-leaning
+ * greens and blues, dense blacks that keep detail and a long soft shoulder.
+ */
+export const SIGNATURE: Stock = {
+  ...NEUTRAL, id: "kinora-k1", group: "Film", name: "K-1 Kinora Print", sim: "kodak5207-2383",
+  note: "The Kinora house look: dense print blacks with detail, soft highlights, even warm skin, quiet cyan-leaning greens and blues.",
+  simOpts: { crossover: 0.15, saturation: 0.92 },
+  finish: { greenBend: 14, blueBend: 10, chroma: 0.92, toe: 0.02, shoulder: 0.35, warmMid: 0.25, midContrast: 0.12 },
+  texture: { grain: 0.2, halation: 0.25, grainSize: 1, halationRadius: 0.5 },
+};
+
 export const FILM_LOOKS: Stock[] = [
+  SIGNATURE,
   film("film-250d", "N-250D Day Cine", "kodak5207-2383", "Daylight cinema negative on a projection print: clean skin, dense blacks, warm-neutral highlights."),
   film("film-500t", "N-500T Night Cine", "kodak5219-2383", "Fast tungsten negative printed for the screen: rich night shadows, glowing practicals."),
   film("film-200t", "N-200T Tungsten", "kodak5213-2383", "Mid-speed tungsten negative on print: crisp contrast and controlled highlights."),
@@ -302,18 +345,64 @@ const DEFAULT_BOLDNESS = DEFAULT_PARAMS.boldness ?? 1.4;
  * exporters bake it up front); a handful of one-off calls such as swatches run
  * the simulator directly instead of paying for a bake.
  */
-function filmDevelop(lin: Vec3, sim: FilmStockId, contrastAdj: number): Vec3 {
+function filmDevelop(lin: Vec3, s: Stock, contrastAdj: number): Vec3 {
   // Contrast acts like push/pull: scale scene log exposure around middle grey
   const k = 1 + contrastAdj * 0.5;
   const pushed = k === 1 ? lin : lin.map(v => MID * Math.pow(Math.max(v, 0) / MID, k)) as Vec3;
-  const lut = peekFilmLut(sim);
-  return lut ? sampleFilmLut(lut, pushed) : simulateFilm(pushed, sim);
+  const lut = peekFilmLut(s.sim!, 33, s.simOpts);
+  const out = lut ? sampleFilmLut(lut, pushed) : simulateFilm(pushed, s.sim!, s.simOpts);
+  return s.finish ? applyFinish(out, s.finish) : out;
+}
+
+const deg = Math.PI / 180;
+/** Bend hue h (radians) toward `to` by up to `amt` degrees inside a soft window around `centre`. */
+function bendHue(h: number, centre: number, width: number, to: number, amt: number): number {
+  let d = (h / deg - centre + 540) % 360 - 180;
+  const w = Math.max(0, 1 - Math.abs(d) / width);
+  if (!w) return h;
+  const dir = Math.sign(((to - centre + 540) % 360) - 180);
+  return h + dir * amt * w * w * (3 - 2 * w) * deg;
+}
+
+/** Display-space finishing for Film looks (see Finish). Grey stays grey. */
+export function applyFinish(c: Vec3, f: Finish): Vec3 {
+  // OkLab-ish opponent space via simple linear-light Lab approximation
+  const lin = c.map(toLinear) as Vec3;
+  const l = 0.4122214708 * lin[0] + 0.5363325363 * lin[1] + 0.0514459929 * lin[2];
+  const m = 0.2119034982 * lin[0] + 0.6806995451 * lin[1] + 0.1073969566 * lin[2];
+  const s = 0.0883024619 * lin[0] + 0.2817188376 * lin[1] + 0.6299787005 * lin[2];
+  const l_ = Math.cbrt(l), m_ = Math.cbrt(m), s_ = Math.cbrt(s);
+  let L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+  const A = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+  const B = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+  let C = Math.hypot(A, B) * f.chroma, h = Math.atan2(B, A);
+  // OkLab hues: green ~142°, cyan ~195°, blue ~264°
+  h = bendHue(h, 142, 55, 195, f.greenBend);
+  h = bendHue(h, 255, 45, 195, f.blueBend);
+  // Tone: midtone contrast around L 0.55 that fades out toward black and white
+  if (f.midContrast) { const w = 4 * L * (1 - L); L = L + f.midContrast * w * w * (L - 0.55); }
+  // Soft toe keeps shadow detail, shoulder eases highlights
+  L = L + f.toe * (1 - smooth(0, 0.35, L));
+  // Shoulder: same value at the join and at white, flatter slope into white
+  if (f.shoulder) { const k = 0.7; if (L > k) { const x = Math.min(1, (L - k) / (1 - k)); L = k + (1 - k) * (x + f.shoulder * 0.5 * x * x * (1 - x)); } }
+  let a = C * Math.cos(h), b = C * Math.sin(h);
+  // Even out skin: pull orange-ish hues (OkLab ~30..80°) toward a warm-neutral 55°
+  // and calm their chroma a touch. Greys have no hue, so they stay neutral.
+  if (f.warmMid) { const d = (h / deg - 55 + 540) % 360 - 180, w = Math.max(0, 1 - Math.abs(d) / 35); h -= d * f.warmMid * w * deg; }
+  const L2 = L + 0.3963377774 * a + 0.2158037573 * b, M2 = L - 0.1055613458 * a - 0.0638541728 * b, S2 = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l3 = L2 ** 3, m3 = M2 ** 3, s3 = S2 ** 3;
+  const out: Vec3 = [
+    4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+    -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+    -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3,
+  ];
+  return out.map(v => clamp01(toSrgb(Math.max(0, v)))) as Vec3;
 }
 
 /** Bake the simulator LUT for the selected look before a long run of transform() calls. */
 function prepareLook(p: LabParams) {
   const s = LOOKS.find(x => x.id === p.look);
-  if (s?.sim) bakeFilmLut(s.sim);
+  if (s?.sim) bakeFilmLut(s.sim, 33, s.simOpts);
 }
 
 // ---------- the color transform ----------
@@ -336,7 +425,7 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
     // pulled toward (boldness < default) the neutral base in display space; at the
     // default boldness the film renders exactly as simulated. Look strength then
     // mixes the result against the neutral base.
-    const sim = filmDevelop(lin, picked.sim, p.contrast);
+    const sim = filmDevelop(lin, picked, p.contrast);
     const kb = (p.boldness ?? DEFAULT_BOLDNESS) / DEFAULT_BOLDNESS;
     const bold = sim.map((v, i) => clamp01(encBase[i] + (v - encBase[i]) * kb)) as Vec3;
     o = bold.map((v, i) => mix(encBase[i], v, p.lookStrength)) as Vec3;
@@ -363,6 +452,14 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
 
   if (p.saturation !== 0) o = sat(o, 1 + p.saturation);
   return o.map(clamp01) as Vec3;
+}
+
+/** A LUT that leaves colour untouched (used to show the original). */
+export function identityLut(size = 17): Float32Array {
+  const out = new Float32Array(size ** 3 * 3), s = 1 / (size - 1);
+  let i = 0;
+  for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) { out[i++] = r * s; out[i++] = g * s; out[i++] = b * s; }
+  return out;
 }
 
 /** Bake the full color transform into an RGB float LUT (red index fastest, .cube order). */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Layers, Eye, EyeOff } from "lucide-react";
-import { DEFAULT_PARAMS, LOOKS, bakeLut, type LabParams } from "@/lib/lab/pipeline";
+import { DEFAULT_PARAMS, LOOKS, bakeLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
 import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame } from "@/lib/lab/video";
 
@@ -23,6 +23,10 @@ export function CameraView({ onCapture, onClose }: {
   const [liveLook, setLiveLook] = useState(true);
   const [merge, setMerge] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  // Texture the chosen look is designed with, shown live in the viewfinder
+  const texRef = useRef({ grain: 0, halation: 0 });
+  const tex = LOOKS.find(l => l.id === look)?.texture;
+  texRef.current = liveLook && tex ? { grain: tex.grain, halation: tex.halation } : { grain: 0, halation: 0 };
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [flash, setFlash] = useState(false);
@@ -47,7 +51,7 @@ export function CameraView({ onCapture, onClose }: {
           const r = rendererRef.current; if (!r || v.readyState < 2) return;
           r.setImage(v, v.videoWidth, v.videoHeight);
           const el = canvasRef.current!; const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          r.render({ grain: 0, grainSize: 1, halation: 0, halationRadius: 0.5, crop: [0, 0, 1, 1], device: null, seed: 0 },
+          r.render({ grain: texRef.current.grain, grainSize: 1, halation: texRef.current.halation, halationRadius: 0.5, crop: [0, 0, 1, 1], device: null, seed: Math.random() },
             Math.round(el.clientWidth * dpr), Math.round(el.clientHeight * dpr));
         });
         setError(null);
@@ -91,7 +95,7 @@ export function CameraView({ onCapture, onClose }: {
       }
       const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.95));
       if (!blob) throw new Error("The photo couldn't be saved.");
-      onCapture(blob, { ...DEFAULT_PARAMS, look });
+      onCapture(blob, { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, look) });
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(null); }
   };

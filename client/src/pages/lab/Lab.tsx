@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, imageStats, matchLut, parseCube,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
@@ -357,8 +357,8 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   }, []);
 
   // Re-bake the LUT whenever color settings change
-  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, custom?.title]);
-  const neutralLut = useMemo(() => bakeLut(DEFAULT_PARAMS, null, 17), []);
+  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, custom?.title]);
+  const neutralLut = useMemo(() => identityLut(17), []); // the untouched source
   useEffect(() => {
     const r = rendererRef.current; if (!r) return;
     if (showOriginal) r.setLut(neutralLut, 17);
@@ -637,7 +637,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
       <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Kinora stocks</p>
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {LOOKS.map(l => (
-          <button key={l.id} type="button" onClick={() => setParams({ look: l.id })} aria-pressed={params.look === l.id}
+          <button key={l.id} type="button" onClick={() => setParams(pickLook(params, l.id))} aria-pressed={params.look === l.id}
             className={`w-24 shrink-0 rounded-sm border p-1.5 text-left ${params.look === l.id ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
             <div className="flex h-10 overflow-hidden rounded-md">{swatches[l.id].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
             <div className="mt-1 truncate text-xs font-medium">{l.name}</div>
@@ -674,7 +674,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
         <ImageIcon className="h-4 w-4" /> Match a reference image
         <input type="file" accept="image/*" className="sr-only" onChange={onReference} />
       </label>
-      <p className="-mt-2 text-xs text-[var(--lab-muted)]">Pick a still whose color you love (a film frame, a VSCO edit, a Chromagraph shot) and Lab moves your photo's color toward it.</p>
+      <p className="-mt-2 text-xs text-[var(--lab-muted)]">Pick a still whose color you love (a film frame, a movie still, an edit from another app) and Lab moves your photo's color toward it.</p>
       <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">
         <Upload className="h-4 w-4" /> Import a .cube LUT
         <input type="file" accept=".cube" className="sr-only" onChange={onCube} />

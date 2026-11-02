@@ -823,8 +823,11 @@ function buildChain(stock: FilmStockId, opts: FilmOptions): Chain {
   return { run: rgb => toDisplay(balance(runXyz(rgb)), sat, true) };
 }
 
+const optsKey = (stock: FilmStockId, opts: FilmOptions = {}) =>
+  `${stock}|${opts.exposure ?? 0}|${(opts.printerLights ?? [0, 0, 0]).join(",")}|${opts.crossover ?? DEFAULT_CROSSOVER}|${opts.saturation ?? ""}`;
+
 function chainFor(stock: FilmStockId, opts: FilmOptions = {}): Chain {
-  const key = `${stock}|${opts.exposure ?? 0}|${(opts.printerLights ?? [0, 0, 0]).join(",")}|${opts.crossover ?? DEFAULT_CROSSOVER}|${opts.saturation ?? ""}`;
+  const key = optsKey(stock, opts);
   let ch = chains.get(key);
   if (!ch) { ch = buildChain(stock, opts); chains.set(key, ch); }
   return ch;
@@ -854,11 +857,11 @@ export interface FilmLut { size: number; data: Float32Array }
 const luts = new Map<string, FilmLut>();
 
 /** Bake (once, cached) the stock's chain into a size^3 LUT over the log shaper domain (red fastest). */
-export function bakeFilmLut(stock: FilmStockId, size = 33): FilmLut {
-  const key = `${stock}|${size}`;
+export function bakeFilmLut(stock: FilmStockId, size = 33, opts?: FilmOptions): FilmLut {
+  const key = `${optsKey(stock, opts)}|${size}`;
   const hit = luts.get(key);
   if (hit) return hit;
-  const chain = chainFor(stock);
+  const chain = chainFor(stock, opts);
   const axis = Array.from({ length: size }, (_, i) => filmUnshaper(i / (size - 1)));
   const data = new Float32Array(size ** 3 * 3);
   let i = 0;
@@ -872,8 +875,8 @@ export function bakeFilmLut(stock: FilmStockId, size = 33): FilmLut {
 }
 
 /** The stock's baked LUT if it's already cached (never bakes). */
-export function peekFilmLut(stock: FilmStockId, size = 33): FilmLut | null {
-  return luts.get(`${stock}|${size}`) ?? null;
+export function peekFilmLut(stock: FilmStockId, size = 33, opts?: FilmOptions): FilmLut | null {
+  return luts.get(`${optsKey(stock, opts)}|${size}`) ?? null;
 }
 
 /** Trilinear sample of a baked film LUT with scene-linear input. Returns display sRGB. */
