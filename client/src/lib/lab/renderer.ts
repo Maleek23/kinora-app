@@ -57,13 +57,16 @@ void main() {
         float w = 1.0 / float(k);
         vec2 off = vec2(cos(a), sin(a)) * r * float(k) / 3.0 * uTexel;
         vec3 s = lut(texture(uImage, vUv + off).rgb);
-        glow += s * smoothstep(0.55, 0.95, luma(s)) * w;
+        glow += s * smoothstep(0.68, 0.97, luma(s)) * w;
         wsum += w;
       }
     }
     glow /= wsum;
     // Red-dominant, like light bouncing back through the film's red-sensitive layer
-    c += glow * vec3(1.0, 0.3, 0.1) * uHalation * 3.2;
+    // Real halation shows as a fringe where light spills onto darker surroundings;
+    // areas that are already bright (an overcast sky) stay as they are
+    float spill = 1.0 - 0.85 * smoothstep(0.45, 0.9, luma(c));
+    c += glow * vec3(1.0, 0.3, 0.1) * uHalation * 3.2 * spill;
   }
 
   // Grain: luminance-weighted, strongest in midtones, sized in source pixels
