@@ -633,7 +633,6 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
   const panel = (
     <>
       <div className="studio-rail">
-        <p className="studio-rail-label">Pipeline</p>
         <ol data-testid="studio-steps">
           {STEPS.map((s, i) => {
             const activeIdx = STEP_ORDER.indexOf(activeStep);
@@ -658,11 +657,6 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
             );
           })}
         </ol>
-        <div className="studio-rail-foot hidden md:block">
-          {gridSize}³ lattice<br />
-          {(Number(gridSize) ** 3).toLocaleString()} cells<br />
-          tetrahedral
-        </div>
       </div>
         {!hasSource ? (
           <div className="max-w-4xl mx-auto">
@@ -697,7 +691,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
               </div>
               
               <p className="studio-note text-center">
-                Exports .cube .3dl .lut .dctl
+                Exports <span className="font-mono">.cube</span>, <span className="font-mono">.3dl</span>, <span className="font-mono">.lut</span> and <span className="font-mono">.dctl</span> for any editor
               </p>
             </div>
 
@@ -727,7 +721,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                   >
                     <Icon className="mx-auto mb-1 h-4 w-4" />
                     <span className="block text-xs font-semibold">{opt.label}</span>
-                    <span className="block text-[11px] text-muted-foreground">{opt.hint}</span>
+                    <span className="block text-xs text-muted-foreground">{opt.hint}</span>
                   </button>
                 );
               })}
@@ -795,7 +789,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                       <h3 className="text-sm font-semibold">
                         {mediaType === "video" ? "Video clip" : "Reference image"}
                       </h3>
-                      <Badge variant="outline" className="px-2 py-0.5 text-[10px]">
+                      <Badge variant="outline" className="px-2 py-0.5 text-xs">
                         {analysisReady ? "Analyzed" : "Uploaded"}
                       </Badge>
                     </div>
@@ -936,7 +930,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                     <CardContent className="space-y-4 p-5">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-semibold">Live preview</h3>
-                        <Badge variant="outline" className="px-2 py-0.5 text-[10px]">
+                        <Badge variant="outline" className="px-2 py-0.5 text-xs">
                           Pre-generation
                         </Badge>
                       </div>
@@ -1009,7 +1003,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                             <h3 className="text-sm font-semibold">Measured accuracy</h3>
                             <Badge
                               variant="outline"
-                              className="border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold"
+                              className="border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-semibold"
                             >
                               {fidelityRating(lutResult.fidelity.meanDeltaE).label}
                             </Badge>
@@ -1022,26 +1016,26 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                               <p className="text-lg font-bold tabular-nums" data-testid="fidelity-mean">
                                 {lutResult.fidelity.meanDeltaE.toFixed(2)}
                               </p>
-                              <p className="text-[11px] text-muted-foreground">Mean ΔE00</p>
+                              <p className="text-xs text-muted-foreground">Mean ΔE00</p>
                             </div>
                             <div className="rounded-lg border border-border/60 bg-background p-2.5">
                               <p className="text-lg font-bold tabular-nums" data-testid="fidelity-max">
                                 {lutResult.fidelity.maxDeltaE.toFixed(1)}
                               </p>
-                              <p className="text-[11px] text-muted-foreground">Max ΔE00</p>
+                              <p className="text-xs text-muted-foreground">Max ΔE00</p>
                             </div>
                             <div className="rounded-lg border border-border/60 bg-background p-2.5">
                               <p className="text-lg font-bold tabular-nums" data-testid="fidelity-coverage">
                                 {(lutResult.fidelity.coverage * 100).toFixed(1)}%
                               </p>
-                              <p className="text-[11px] text-muted-foreground">Cell coverage</p>
+                              <p className="text-xs text-muted-foreground">Cell coverage</p>
                             </div>
                           </div>
                           <div className="space-y-1">
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                               Measured on the frames you supplied, not on unseen footage.
                             </p>
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                               {coverageNote(lutResult.fidelity.coverage, parseInt(gridSize))}
                             </p>
                           </div>
@@ -1118,6 +1112,8 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
           </div>
         )}
 
+      <details className="studio-details" data-testid="studio-details">
+        <summary>Details <span>plan, lattice{lutResult?.fidelity ? ", accuracy" : ""}</span></summary>
       <aside className="studio-aside" aria-label="Readouts">
         <div>
           <h2>Session</h2>
@@ -1194,6 +1190,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
           </p>
         </div>
       </aside>
+      </details>
     </>
   );
 
