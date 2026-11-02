@@ -19,6 +19,8 @@ export interface LabParams {
   saturation: number;  // -1..1
   look: string;        // id from LOOKS, or "custom"
   lookStrength: number; // 0..1
+  boldness?: number;   // 0..2: how far each stock departs from neutral (1 = as designed)
+  unbake?: number;     // 0..1: undo the contrast/saturation a phone bakes into JPEG/HEIC
   grain: number;       // 0..1
   grainSize: number;   // 0.5..3
   halation: number;    // 0..1
@@ -29,7 +31,7 @@ export interface LabParams {
 export const DEFAULT_PARAMS: LabParams = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0,
   temperature: 0, tint: 0, saturation: 0,
-  look: "cine-day", lookStrength: 1,
+  look: "cine-day", lookStrength: 1, boldness: 1.4, unbake: 0,
   grain: 0, grainSize: 1, halation: 0, halationRadius: 0.5,
   aspect: "original",
 };
@@ -222,22 +224,51 @@ function sampleCustom(lut: CustomLut, c: Vec3): Vec3 {
   return out;
 }
 
+/** Push a stock further from (or back toward) the neutral base. */
+function scaleStock(s: Stock, k: number): Stock {
+  if (k === 1 || s.id === LOOKS[0].id) return s;
+  const n = LOOKS[0];
+  return {
+    ...s,
+    contrast: Math.max(0.5, n.contrast + (s.contrast - n.contrast) * k),
+    channel: s.channel.map(v => 1 + (v - 1) * k) as Vec3,
+    offset: s.offset.map(v => v * k) as Vec3,
+    crosstalk: Math.max(-1, Math.min(1, n.crosstalk + (s.crosstalk - n.crosstalk) * k)),
+    lift: Math.min(0.2, s.lift * k),
+    hiDesat: Math.min(1, s.hiDesat * k),
+    shadowTone: s.shadowTone.map(v => v * k) as Vec3,
+    highlightTone: s.highlightTone.map(v => v * k) as Vec3,
+  };
+}
+
+/**
+ * Phones bake a steep S-curve and extra saturation into JPEG/HEIC. Easing both
+ * back gives the stock flatter, more negative-like material to develop.
+ */
+function unbakePhone(c: Vec3, u: number): Vec3 {
+  if (!u) return c;
+  const flat = c.map(v => clamp01(v - 0.45 * u * (v - 0.5) * (1 - Math.abs(2 * v - 1)))) as Vec3;
+  return sat(flat, 1 - 0.18 * u);
+}
+
 // ---------- the color transform ----------
 export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Scene stage (linear light): exposure and white balance
   const ev = Math.pow(2, p.exposure);
   const wb: Vec3 = [1 + 0.18 * p.temperature + 0.04 * p.tint, 1 - 0.08 * p.tint, 1 - 0.18 * p.temperature + 0.04 * p.tint];
+  c = unbakePhone(c, p.unbake ?? 0);
   const lin = [toLinear(c[0]), toLinear(c[1]), toLinear(c[2])].map((v, i) => v * ev * wb[i]) as Vec3;
 
   // Development: the stock forms the image (custom LUTs develop on the neutral base first)
-  const stock = LOOKS.find(x => x.id === p.look) ?? LOOKS[0];
+  const stock = scaleStock(LOOKS.find(x => x.id === p.look) ?? LOOKS[0], p.boldness ?? 1);
   const base = LOOKS[0];
   const devBase = develop(lin, base, p.contrast);
-  const devStock = stock === base ? devBase : develop(lin, stock, p.contrast);
+  const isBase = stock.id === base.id;
+  const devStock = isBase ? devBase : develop(lin, stock, p.contrast);
   const encBase = printBlack(devBase.map(toSrgb) as Vec3, base);
-  const encStock = stock === base ? encBase : printBlack(devStock.map(toSrgb) as Vec3, stock);
+  const encStock = isBase ? encBase : printBlack(devStock.map(toSrgb) as Vec3, stock);
   let o = encStock.map((v, i) => mix(encBase[i], v, p.lookStrength)) as Vec3;
-  if (stock !== base) { const toned = toneSplit(o, stock); o = o.map((v, i) => mix(v, toned[i], p.lookStrength)) as Vec3; }
+  if (!isBase) { const toned = toneSplit(o, stock); o = o.map((v, i) => mix(v, toned[i], p.lookStrength)) as Vec3; }
 
   // Shadows / highlights shaping (display-referred)
   if (p.highlights || p.shadows) {

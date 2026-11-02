@@ -65,6 +65,14 @@ async function lutPack(looks: { name: string; params: LabParams; custom?: Custom
   return zip.generateAsync({ type: "blob" });
 }
 
+/** What kind of file this is, and what that means for the look. */
+function sourceNote(b: Blob): string {
+  if (/image\/(jpe?g|heic|heif)/.test(b.type)) return "Phone JPEG/HEIC: the phone has already added contrast, sharpening and saturation. Undo phone processing flattens that so the stock develops cleaner material. For the cleanest shadows, shoot with the Lab camera in Merge mode.";
+  if (/video\//.test(b.type)) return "Video: phone clips are processed too; Undo phone processing flattens the baked-in contrast.";
+  if (/image\/png/.test(b.type)) return "PNG: usually a screenshot or an export that's already been processed.";
+  return "Unknown source format.";
+}
+
 const fmtTime = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const slug = (s: string) => s.trim().replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "") || "chroma_look";
 
@@ -102,7 +110,9 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     const added: GalleryItem[] = files.map((f, i) => ({
       id: `${now}-${i}-${Math.random().toString(36).slice(2, 7)}`,
       name: names?.[i] ?? ((f as File).name || "Photo"),
-      created: now - i, blob: f, params: { ...params },
+      // Phone JPEG/HEIC files have the phone's processing baked in; ease it back by default
+      created: now - i, blob: f,
+      params: { ...params, unbake: params.unbake || (/image\/(jpe?g|heic|heif)/.test(f.type) ? 0.5 : 0) },
     }));
     for (const it of added) await gallery.put(it);
     setItems(prev => [...added, ...prev]);
@@ -497,6 +507,8 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
               <Slider label="Contrast" min={-1} max={1} value={params.contrast} onChange={v => setParams({ contrast: v })} />
               <Slider label="Highlights" min={-1} max={1} value={params.highlights} onChange={v => setParams({ highlights: v })} />
               <Slider label="Shadows" min={-1} max={1} value={params.shadows} onChange={v => setParams({ shadows: v })} />
+              <Slider label="Undo phone processing" min={0} max={1} value={params.unbake ?? 0} onChange={v => setParams({ unbake: v })} percent />
+              <p className="text-xs text-[var(--lab-muted)]">{sourceNote(item.blob)}</p>
             </div>
           )}
           {tab === "color" && (
@@ -643,6 +655,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
         {params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.note}
       </p>
       <Slider label="Look strength" min={0} max={1} value={params.lookStrength} defaultValue={1} onChange={v => setParams({ lookStrength: v })} percent />
+      <Slider label="Boldness" min={0} max={2} value={params.boldness ?? 1} defaultValue={1.4} onChange={v => setParams({ boldness: v })} percent />
       {saving
         ? <SaveLookForm
             existing={[...new Set([...DEFAULT_CATEGORIES, ...saved.map(l => l.category)])]}

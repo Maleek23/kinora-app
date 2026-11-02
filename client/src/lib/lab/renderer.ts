@@ -46,18 +46,24 @@ void main() {
 
   // Halation: bright areas bleed a red-orange glow, like light scattering back through film base
   if (uHalation > 0.0) {
+    // Spread is a fraction of the frame, so the glow looks the same at any resolution
     vec3 glow = vec3(0.0);
-    float r = uHalRadius * 40.0 * uOutScale;
+    float longEdge = max(1.0 / uTexel.x, 1.0 / uTexel.y);
+    float r = uHalRadius * 0.03 * longEdge;
+    float wsum = 0.0;
     for (int i = 0; i < 16; i++) {
-      float a = float(i) * 0.3927;
-      for (int k = 1; k <= 2; k++) {
-        vec2 off = vec2(cos(a), sin(a)) * r * float(k) * 0.5 * uTexel;
+      float a = float(i) * 0.3927 + 0.2;
+      for (int k = 1; k <= 3; k++) {
+        float w = 1.0 / float(k);
+        vec2 off = vec2(cos(a), sin(a)) * r * float(k) / 3.0 * uTexel;
         vec3 s = lut(texture(uImage, vUv + off).rgb);
-        glow += s * smoothstep(0.72, 0.98, luma(s));
+        glow += s * smoothstep(0.55, 0.95, luma(s)) * w;
+        wsum += w;
       }
     }
-    glow /= 32.0;
-    c += glow * vec3(1.0, 0.32, 0.12) * uHalation * 1.6;
+    glow /= wsum;
+    // Red-dominant, like light bouncing back through the film's red-sensitive layer
+    c += glow * vec3(1.0, 0.3, 0.1) * uHalation * 3.2;
   }
 
   // Grain: luminance-weighted, strongest in midtones, sized in source pixels
