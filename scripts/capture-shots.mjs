@@ -225,7 +225,7 @@ async function main() {
     await sleep(8000);
     await shot("studio-image-refine.png");
 
-    await clickText("Generate LUT");
+    await clickText("Create LUT");
     await sleep(12000);
     await clickText("Continue to preview").catch(() => null);
     await sleep(4000);
@@ -240,14 +240,15 @@ async function main() {
     await sleep(8000);
     await shot("studio-pair-refine.png");
 
-    await clickText("Generate LUT");
+    await clickText("Create LUT");
     await sleep(12000);
     await clickText("Continue to preview").catch(() => null);
     await sleep(4000);
     await shot("studio-pair-preview.png");
 
-    await goto("/dashboard", "Actions");
-    await shot("dashboard.png");
+    // Dashboard was merged into the signed-in Home
+    await goto("/", "Saved LUTs");
+    await shot("home-desk.png");
 
     await goto("/analyze", "Analyze");
     const inputs = await setFiles('input[type="file"]', [ref("lut_03_cliff_33.cube")]);

@@ -272,7 +272,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             quantity: 1,
           },
         ],
-        success_url: `${req.headers.origin || 'http://localhost:5000'}/dashboard?upgrade=success`,
+        success_url: `${req.headers.origin || 'http://localhost:5000'}/?upgrade=success`,
         cancel_url: `${req.headers.origin || 'http://localhost:5000'}/upgrade?canceled=true`,
         metadata: {
           userId: user.id.toString(),
