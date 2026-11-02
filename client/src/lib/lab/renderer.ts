@@ -122,7 +122,8 @@ export class LabRenderer {
     gl.uniform1i(this.loc.uImage, 0); gl.uniform1i(this.loc.uLut, 1);
   }
 
-  setImage(src: TexImageSource & { width: number; height: number }) {
+  /** Upload a still, or the current frame of a playing video (call once per frame). */
+  setImage(src: TexImageSource, w = (src as { width: number }).width, h = (src as { height: number }).height) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -131,7 +132,7 @@ export class LabRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.imgW = src.width; this.imgH = src.height;
+    this.imgW = w; this.imgH = h;
   }
 
   setLut(data: Float32Array, size: number) {

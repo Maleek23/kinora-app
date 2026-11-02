@@ -227,7 +227,7 @@ export function haldClut(p: LabParams, custom: CustomLut | null): ImageData {
 }
 
 export interface ExportTarget {
-  id: "cube" | "cube65" | "3dl" | "hald" | "photo";
+  id: "cube" | "cube65" | "3dl" | "hald" | "photo" | "video";
   label: string; ext: string; apps: string;
 }
 
@@ -237,4 +237,5 @@ export const EXPORT_TARGETS: ExportTarget[] = [
   { id: "3dl", label: "3DL LUT", ext: "3dl", apps: "Nuke, Flame, Lustre, Baselight" },
   { id: "hald", label: "HALD CLUT image", ext: "png", apps: "darktable, RawTherapee, GIMP / G'MIC, ImageMagick, Affinity" },
   { id: "photo", label: "Finished photo (JPEG)", ext: "jpg", apps: "Instagram, TikTok, messages: includes grain, halation and crop" },
+  { id: "video", label: "Finished video", ext: "mp4", apps: "Instagram Reels, TikTok, YouTube Shorts: graded, with grain, halation, crop and audio" },
 ];

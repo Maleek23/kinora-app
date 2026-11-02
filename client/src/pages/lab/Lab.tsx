@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
-  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X,
+  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX,
 } from "lucide-react";
+import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
   ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, parseCube,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
@@ -11,7 +12,7 @@ import {
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { gallery, groupByDate, type GalleryItem } from "@/lib/lab/gallery";
 
-const SAMPLE = "/media/reference/before.png";
+const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
 type Tab = "looks" | "tone" | "color" | "texture" | "crop";
 
@@ -36,12 +37,18 @@ async function decode(blob: Blob, max: number): Promise<ImageBitmap> {
   return bmp;
 }
 
+type HostSave = (data: Blob, filename: string) => Promise<void>;
+
+/** Embedded hosts (e.g. a sandboxed preview) can supply their own save; otherwise use a normal browser download. */
 function download(data: Blob, filename: string) {
+  const host = (window as unknown as { chromaLabSave?: HostSave }).chromaLabSave;
+  if (host) return host(data, filename);
   const url = URL.createObjectURL(data), a = document.createElement("a");
   a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+const fmtTime = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const slug = (s: string) => s.trim().replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "") || "chroma_look";
 
 // ---------------------------------------------------------------- page
@@ -102,7 +109,7 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
   useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls]);
 
   const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = [...(e.target.files ?? [])].filter(f => f.type.startsWith("image/"));
+    const files = [...(e.target.files ?? [])].filter(f => f.type.startsWith("image/") || f.type.startsWith("video/"));
     if (files.length) onAdd(files);
     e.target.value = "";
   };
@@ -123,7 +130,7 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
           )}
           <label className="flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--lab-accent)] px-3.5 py-1.5 text-sm font-medium text-[var(--lab-accent-fg)] focus-within:ring-2 focus-within:ring-[var(--lab-fg)]">
             <Plus className="h-4 w-4" /> Import
-            <input type="file" accept="image/*" multiple className="sr-only" onChange={onFiles} data-testid="lab-import" />
+            <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={onFiles} data-testid="lab-import" />
           </label>
           <label className="flex cursor-pointer items-center justify-center rounded-full bg-[var(--lab-raised)] p-2 sm:hidden" aria-label="Take a photo">
             <Camera className="h-4 w-4" />
@@ -138,7 +145,7 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
             <Sparkles className="h-8 w-8 text-[var(--lab-accent)]" />
             <h2 className="text-xl font-semibold">Make a look once. Use it everywhere.</h2>
             <p className="text-sm text-[var(--lab-muted)]">
-              Import a photo, shape its tone, color and texture, then check how it reads on phones, laptops, TVs and print.
+              Import a photo or video, shape its tone, color and texture, then check how it reads on phones, laptops, TVs and print.
               Export the look as a LUT for Resolve, Premiere, Final Cut, CapCut, Photoshop and more.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
@@ -163,7 +170,10 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
                     className="relative aspect-square overflow-hidden bg-[var(--lab-raised)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--lab-accent)]"
                     aria-label={`${selecting ? "Select" : "Edit"} ${it.name}`}
                   >
-                    <img src={urls.get(it.id)} alt="" className="h-full w-full object-cover" draggable={false} />
+                    {isVideo(it.blob)
+                      ? <video src={`${urls.get(it.id)}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                      : <img src={urls.get(it.id)} alt="" className="h-full w-full object-cover" draggable={false} />}
+                    {isVideo(it.blob) && <Play className="absolute right-1 bottom-1 h-3.5 w-3.5 fill-white text-white drop-shadow" />}
                     {it.params.look !== "neutral" && (
                       <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 text-[10px] text-white">
                         {LOOKS.find(l => l.id === it.params.look)?.name ?? "Custom"}
@@ -198,6 +208,12 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   const [showOriginal, setShowOriginal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [srcSize, setSrcSize] = useState({ w: 0, h: 0 });
+  const video = isVideo(item.blob);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [time, setTime] = useState({ t: 0, d: 0 });
+  const drawRef = useRef<() => void>(() => {});
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -225,11 +241,32 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     return () => clearTimeout(t);
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Load the photo into the GPU
+  // Load the photo (or the video's frames) into the GPU
   useEffect(() => {
     let alive = true;
     try { rendererRef.current = new LabRenderer(canvasRef.current!); }
     catch (e) { setError((e as Error).message); return; }
+    if (video) {
+      const v = document.createElement("video");
+      const url = URL.createObjectURL(item.blob);
+      v.src = url; v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
+      videoRef.current = v;
+      v.onloadeddata = () => {
+        if (!alive) return;
+        rendererRef.current!.setImage(v, v.videoWidth, v.videoHeight);
+        setSrcSize({ w: v.videoWidth, h: v.videoHeight });
+        setTime({ t: 0, d: v.duration || 0 });
+      };
+      v.onerror = () => setError("This video couldn't be opened. Try an MP4 (H.264) or MOV exported from your camera roll.");
+      v.onplay = () => setPlaying(true); v.onpause = () => setPlaying(false);
+      const stop = onEachFrame(v, () => {
+        if (v.readyState < 2) return;
+        rendererRef.current?.setImage(v, v.videoWidth, v.videoHeight);
+        drawRef.current();
+        setTime({ t: v.currentTime, d: v.duration || 0 });
+      });
+      return () => { alive = false; stop(); v.pause(); v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); };
+    }
     decode(item.blob, PREVIEW_MAX).then(bmp => {
       if (!alive) return;
       bitmapRef.current = bmp;
@@ -237,7 +274,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
       setSrcSize({ w: bmp.width, h: bmp.height });
     }).catch(() => setError("This photo couldn't be opened. Try a JPG, PNG or HEIC exported from your camera roll."));
     return () => { alive = false; bitmapRef.current?.close(); };
-  }, [item.blob]);
+  }, [item.blob]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Track the stage size so the canvas fits any screen and rotation
   useEffect(() => {
@@ -265,20 +302,40 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   const availW = Math.max(1, stage.w - pad * 2), availH = Math.max(1, stage.h - pad * 2);
   const dispW = Math.min(availW, availH * outAspect), dispH = dispW / outAspect;
 
-  useEffect(() => {
+  // One draw function, used by React updates and by every new video frame
+  drawRef.current = () => {
     const r = rendererRef.current; if (!r || !srcSize.w || !dispW) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(dispW * dpr), h = Math.round(dispH * dpr);
-    const id = requestAnimationFrame(() => r.render({
+    r.render({
       grain: showOriginal ? 0 : params.grain, grainSize: params.grainSize,
       halation: showOriginal ? 0 : params.halation, halationRadius: params.halationRadius,
-      crop, device: device.id === "screen" ? null : device, seed, outScale: 1,
-    }, w, h));
+      crop, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, outScale: 1,
+    }, Math.round(dispW * dpr), Math.round(dispH * dpr));
+  };
+  useEffect(() => {
+    const id = requestAnimationFrame(() => drawRef.current());
     return () => cancelAnimationFrame(id);
   });
 
-  const exportFile = async (t: ExportTarget, name: string) => {
+  const togglePlay = () => { const v = videoRef.current; if (!v) return; v.paused ? v.play() : v.pause(); };
+  const toggleMute = () => { const v = videoRef.current; if (!v) return; v.muted = !v.muted; setMuted(v.muted); };
+  const seek = (t: number) => { const v = videoRef.current; if (v) { v.currentTime = t; setTime(x => ({ ...x, t })); } };
+
+  const exportFile = async (t: ExportTarget, name: string, onProgress?: (f: number) => void) => {
     const base = slug(name);
+    if (t.id === "video") {
+      videoRef.current?.pause();
+      const { blob, ext } = await exportVideo({
+        src: item.blob, lut: bakeLut(params, custom, 33), lutSize: 33,
+        state: { grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, crop: [0, 0, 1, 1], seed },
+        cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
+      });
+      const file = new File([blob], `${base}.${ext}`, { type: blob.type });
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: name }); return; } catch { /* fall back to download */ }
+      }
+      return download(blob, file.name);
+    }
     if (t.id === "cube") return download(new Blob([writeCube(bakeLut(params, custom, 33), 33, name)]), `${base}.cube`);
     if (t.id === "cube65") return download(new Blob([writeCube(bakeLut(params, custom, 65), 65, name)]), `${base}_65.cube`);
     if (t.id === "3dl") return download(new Blob([write3dl(params, custom)]), `${base}.3dl`);
@@ -334,7 +391,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
                 onPointerUp={() => setShowOriginal(false)}
                 onPointerLeave={() => setShowOriginal(false)}
                 onPointerCancel={() => setShowOriginal(false)}
-                aria-label="Photo preview. Press and hold to see the original."
+                aria-label={`${video ? "Video" : "Photo"} preview. Press and hold to see the original.`}
               />
             </DeviceFrame>
           )}
@@ -343,6 +400,15 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
             <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-[11px] text-white/90">Simulating {device.name}</span>
           )}
         </div>
+        {video && !error && (
+          <div className="flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] py-2">
+            <IconButton label={playing ? "Pause" : "Play"} onClick={togglePlay} testId="lab-play">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</IconButton>
+            <span className="w-10 text-right text-xs tabular-nums text-[var(--lab-muted)]">{fmtTime(time.t)}</span>
+            <input type="range" aria-label="Seek" min={0} max={time.d || 0} step={0.01} value={time.t} onChange={e => seek(Number(e.target.value))} className="lab-range h-6 min-w-0 flex-1" />
+            <span className="w-10 text-xs tabular-nums text-[var(--lab-muted)]">{fmtTime(time.d)}</span>
+            <IconButton label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</IconButton>
+          </div>
+        )}
       </div>
 
       {/* controls: bottom sheet on phones, side column on desktop */}
@@ -410,7 +476,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
           </div>
         </Sheet>
       )}
-      {sheet === "export" && <ExportSheet defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Chroma"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
+      {sheet === "export" && <ExportSheet video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Chroma"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
     </div>
   );
 }
@@ -468,10 +534,13 @@ function LooksPanel({ params, setParams, custom, setCustom }: {
   );
 }
 
-function ExportSheet({ defaultName, onExport, onClose }: { defaultName: string; onExport: (t: ExportTarget, name: string) => Promise<void> | void; onClose: () => void }) {
+function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean; defaultName: string; onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<void> | void; onClose: () => void }) {
   const [name, setName] = useState(defaultName);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const fmt = recorderFormat();
+  const targets = EXPORT_TARGETS.filter(t => (video ? t.id !== "photo" : t.id !== "video"));
   return (
     <Sheet title="Export" onClose={onClose}>
       <label className="mb-3 grid gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-look-name">
@@ -479,17 +548,17 @@ function ExportSheet({ defaultName, onExport, onClose }: { defaultName: string; 
         <input id="lab-look-name" value={name} onChange={e => setName(e.target.value)} className="rounded-lg border border-[var(--lab-line)] bg-[var(--lab-raised)] px-3 py-2 text-sm text-[var(--lab-fg)]" />
       </label>
       <div className="grid gap-1.5">
-        {EXPORT_TARGETS.map(t => (
-          <button key={t.id} type="button" disabled={!!busy}
+        {targets.map(t => (
+          <button key={t.id} type="button" disabled={!!busy || (t.id === "video" && !fmt)}
             onClick={async () => {
-              setBusy(t.id); setStatus(null);
-              try { await onExport(t, name); setStatus(`${t.label} ready.`); }
+              setBusy(t.id); setStatus(null); setProgress(0);
+              try { await onExport(t, name, setProgress); setStatus(`${t.label} ready.`); }
               catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
               finally { setBusy(null); }
             }}
             className="rounded-xl border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
             <div className="flex items-center justify-between text-sm font-medium">
-              {t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? "Working…" : `.${t.ext}`}</span>
+              {t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? (t.id === "video" ? `Recording ${Math.round(progress * 100)}%` : "Working…") : `.${t.id === "video" ? fmt?.ext ?? "mp4" : t.ext}`}</span>
             </div>
             <div className="text-xs text-[var(--lab-muted)]">{t.apps}</div>
           </button>
@@ -498,6 +567,7 @@ function ExportSheet({ defaultName, onExport, onClose }: { defaultName: string; 
       <p className="mt-3 text-xs text-[var(--lab-muted)]">
         LUTs expect Rec.709 / sRGB footage. For log footage, convert to Rec.709 first. Lightroom can't load LUT files directly; use the photo export or Photoshop's Color Lookup.
       </p>
+      {video && <p className="mt-2 text-xs text-[var(--lab-muted)]">Video export plays the clip through the look in real time, so a 30-second clip takes about 30 seconds. Keep this tab open.{!fmt && " This browser can't record video; try Chrome, Edge or Safari 17+."}</p>}
       {status && <p className="mt-2 text-xs" role="status">{status}</p>}
     </Sheet>
   );
