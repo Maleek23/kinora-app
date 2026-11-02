@@ -1,0 +1,5 @@
+Home card photos: iPhone RAW (DNG) samples from raw.pixls.us, released into
+the public domain (CC0), developed in Kinora:
+  lake-k1.jpg      iPhone 12 Pro (ProRAW) — K-1 Kinora Print
+  aerial-v50.jpg   iPhone 7 Plus (RAW)    — V-50 Saturated Slide
+  facade-500t.jpg  iPhone XS (RAW)        — N-500T Night Cine

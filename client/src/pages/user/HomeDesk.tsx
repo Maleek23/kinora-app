@@ -63,9 +63,9 @@ export default function HomeDesk() {
   const analyzeHref = latest ? `/lab?photo=${encodeURIComponent(latest.id)}&analyze=1` : "/lab";
 
   const actions = [
-    { href: "/lab", img: "/media/reference/before.png", title: "Edit or shoot", body: "Develop photos and video through Kinora's film looks, or open the camera.", testId: "home-open-lab" },
-    { href: analyzeHref, img: "/media/reference/cliff.png", title: "Analyze a look", body: "Give Kinora 1–10 photos in a look you love and it rebuilds it for your shots.", testId: "home-open-analyze" },
-    { href: "/studio?source=image", img: "/media/reference/gems.png", title: CREATE_CTA, body: "From a reference image, a clip, or a before/after pair. For Resolve, Premiere, CapCut and more.", testId: "home-open-studio" },
+    { href: "/lab", img: "/media/home/lake-k1.jpg", title: "Edit or shoot", body: "Develop photos and video through Kinora's film looks, or open the camera.", testId: "home-open-lab" },
+    { href: analyzeHref, img: "/media/home/aerial-v50.jpg", title: "Analyze a look", body: "Give Kinora 1–10 photos in a look you love and it rebuilds it for your shots.", testId: "home-open-analyze" },
+    { href: "/studio?source=image", img: "/media/home/facade-500t.jpg", title: CREATE_CTA, body: "From a reference image, a clip, or a before/after pair. For Resolve, Premiere, CapCut and more.", testId: "home-open-studio" },
   ];
 
   return (
