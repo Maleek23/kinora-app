@@ -39,20 +39,25 @@ const upload = multer({
       'image/gif',            // .gif
       'video/mp4',            // .mp4
       'video/quicktime',      // .mov
-      'video/x-msvideo'       // .avi
+      'video/x-msvideo',      // .avi
+      'video/webm',           // .webm (Android and browser recordings)
+      'video/x-matroska'      // .mkv
     ];
     
     const allowedExtensions = [
       '.cube', '.3dl', '.lut', '.look',  // LUT formats
       '.png', '.jpg', '.jpeg', '.webp', '.heic', '.heif', '.tiff', '.tif', '.bmp', '.gif',  // Image formats
-      '.mp4', '.mov', '.avi'  // Video formats
+      '.mp4', '.mov', '.avi', '.webm', '.mkv'  // Video formats (the client's upload zone offers all of these)
     ];
     const ext = file.originalname.toLowerCase().substring(file.originalname.lastIndexOf('.'));
     
     if (allowedMimeTypes.includes(file.mimetype) || allowedExtensions.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error(`Unsupported file type: ${file.mimetype}. Supported formats: LUT (.cube, .3dl, .lut), Images (.png, .jpg, .webp, .heic, .tiff, .bmp, .gif), Video (.mp4, .mov, .avi)`));
+      // A rejected upload is the client's mistake, not a server failure: answer 400, not 500
+      const err = new Error(`Unsupported file type: ${file.mimetype}. Supported formats: LUT (.cube, .3dl, .lut), Images (.png, .jpg, .webp, .heic, .tiff, .bmp, .gif), Video (.mp4, .mov, .avi, .webm, .mkv)`);
+      (err as Error & { status: number }).status = 400;
+      cb(err);
     }
   },
   limits: {
