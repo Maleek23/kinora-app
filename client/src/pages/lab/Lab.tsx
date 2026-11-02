@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { goBack } from "@/lib/nav-history";
-import { SectionChips } from "./SectionChips";
+import { SectionChips, looksFor, type LookFilter } from "./SectionChips";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
-  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch,
+  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOKS_BY_SECTION, sectionOf, type LookSection, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
@@ -34,6 +34,19 @@ const theme = {
   "--lab-muted": "hsl(var(--muted-foreground))",
   "--lab-accent": "hsl(var(--primary))",
   "--lab-accent-fg": "hsl(var(--primary-foreground))",
+} as React.CSSProperties;
+
+/* Darkroom: neutral dark surfaces for the editor and camera, so colour is judged against a neutral surround */
+const darkroom = {
+  "--lab-bg": "var(--dr-bg)",
+  "--lab-panel": "var(--dr-panel)",
+  "--lab-raised": "var(--dr-raised)",
+  "--lab-line": "var(--dr-line)",
+  "--lab-fg": "var(--dr-fg)",
+  "--lab-muted": "var(--dr-muted)",
+  "--lab-accent": "var(--dr-accent)",
+  "--lab-accent-fg": "var(--dr-accent-fg)",
+  colorScheme: "dark",
 } as React.CSSProperties;
 
 async function decode(blob: Blob, max: number): Promise<ImageBitmap> {
@@ -165,8 +178,8 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
 
   return (
     <div
-      style={theme}
-      className={`${active
+      style={focused ? darkroom : theme}
+      className={`${focused ? "darkroom " : ""}${active
         ? "fixed inset-0 z-50"
         : inShell ? "min-h-[calc(100vh-56px)]" : "min-h-screen"} flex flex-col bg-[var(--lab-bg)] text-[var(--lab-fg)] font-sans select-none`}
     >
@@ -209,10 +222,10 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
         <Link href="/" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" aria-label="Back to Home" data-testid="lab-back"><ArrowLeft className="h-5 w-5" /></Link>
         <div className="flex min-w-0 items-baseline gap-3">
           {!inShell && <span className="studio-mark hidden sm:inline">Kinora</span>}
-          <h1 className="truncate whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Edit<span className="hidden sm:inline"> · Photos &amp; video</span></h1>
+          <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Edit<span className="hidden sm:inline"> · Photos &amp; video</span></h1>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <button type="button" onClick={onLibrary} className="flex items-center gap-1.5 rounded-sm border border-[var(--lab-line)] px-3 py-1.5 text-sm" data-testid="lab-library">
+          <button type="button" onClick={onLibrary} className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]" data-testid="lab-library">
             <Library className="h-4 w-4" /><span className="hidden sm:inline">My looks</span>
           </button>
           {items.length > 0 && (
@@ -223,12 +236,12 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
               <Trash2 className="h-4 w-4" />
             </IconButton>
           )}
-          <label className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-[var(--lab-accent)] px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] focus-within:ring-2 focus-within:ring-[var(--lab-fg)]">
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full bg-[var(--lab-accent)] px-4 text-sm font-medium text-[var(--lab-accent-fg)] focus-within:ring-2 focus-within:ring-[var(--lab-fg)]">
             <Plus className="h-4 w-4" /> Import
             <input type="file" accept="image/*,video/*,.dng,image/x-adobe-dng" multiple className="sr-only" onChange={onFiles} data-testid="lab-import" />
           </label>
           <button type="button" onClick={onCamera} aria-label="Open camera" data-testid="lab-camera"
-            className="flex items-center gap-1.5 rounded-sm border border-[var(--lab-line)] px-3 py-1.5 text-sm">
+            className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]">
             <Camera className="h-4 w-4" /><span className="hidden sm:inline">Camera</span>
           </button>
         </div>
@@ -248,12 +261,12 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
             <div className="flex flex-wrap justify-center gap-2">
               <PillButton onClick={onSample}>Try the sample photo</PillButton>
             </div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Files stay on this device</p>
+            <p className=" text-xs font-medium text-[var(--lab-muted)]">Files stay on this device</p>
           </div>
         )}
         {groups.map(g => (
           <section key={g.label} className="mt-5">
-            <h2 className="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">{g.label}</h2>
+            <h2 className="mb-2 text-xs font-medium text-[var(--lab-muted)]">{g.label}</h2>
             <div className="grid grid-cols-3 gap-0.5 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
               {g.items.map(it => {
                 const on = picked.has(it.id);
@@ -271,9 +284,9 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
                       ? <video src={`${urls.get(it.id)}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                       : <img src={urls.get(it.id)} alt="" className="h-full w-full object-cover" draggable={false} />}
                     {isVideo(it.blob) && <Play className="absolute right-1 bottom-1 h-3.5 w-3.5 fill-white text-white drop-shadow" />}
-                    {it.params.sourceGain && <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 font-mono text-[9px] tracking-[0.1em] text-white">RAW</span>}
+                    {it.params.sourceGain && <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 font-mono text-xs tracking-[0.1em] text-white">RAW</span>}
                     {it.params.look !== DEFAULT_PARAMS.look && (
-                      <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 text-[10px] text-white">
+                      <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 text-xs text-white">
                         {LOOKS.find(l => l.id === it.params.look)?.name ?? "Custom"}
                       </span>
                     )}
@@ -304,6 +317,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   const [sheet, setSheet] = useState<"device" | "export" | null>(null);
   const [custom, setCustom] = useState<CustomLut | null>(item.custom ?? null);
   const [showOriginal, setShowOriginal] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [srcSize, setSrcSize] = useState({ w: 0, h: 0 });
   const video = isVideo(item.blob);
@@ -402,7 +416,9 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
 
   // Fit the displayed image into the stage (inside the device frame, when one is on)
   const pad = device.frame === "none" ? 0 : 28;
-  const availW = Math.max(1, stage.w - pad * 2), availH = Math.max(1, stage.h - pad * 2);
+  // Floating bars sit over the stage; the photo is fitted between them
+  const insetTop = 68, insetBottom = video && !error ? 132 : 80;
+  const availW = Math.max(1, stage.w - 24 - pad * 2), availH = Math.max(1, stage.h - insetTop - insetBottom - pad * 2);
   const dispW = Math.min(availW, availH * outAspect), dispH = dispW / outAspect;
 
   // One draw function, used by React updates and by every new video frame
@@ -431,6 +447,9 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     ctx.drawImage(src, 0, 0, c.width, c.height);
     return { data: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height };
   };
+
+  // A tiny copy of the photo, so every look in the strip can show this photo in that look
+  const thumbSrc = useMemo(() => (srcSize.w ? getSource(Math.min(400, Math.round(128 * Math.max(srcSize.w, srcSize.h) / Math.min(srcSize.w, srcSize.h)))) : null), [srcSize.w, srcSize.h]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const togglePlay = () => { const v = videoRef.current; if (!v) return; v.paused ? v.play() : v.pause(); };
   const toggleMute = () => { const v = videoRef.current; if (!v) return; v.muted = !v.muted; setMuted(v.muted); };
@@ -481,84 +500,124 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     download(blob, file.name);
   };
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <div className="flex min-h-0 flex-1 flex-col">
-        {/* toolbar */}
-        <div className="flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] py-2 pt-[max(8px,env(safe-area-inset-top))]">
-          <button type="button" onClick={onClose} className="rounded-sm bg-[var(--lab-accent)] px-4 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)]">Done</button>
-          <IconButton label="Undo" onClick={undo} disabled={!hist.past.length}><Undo2 className="h-4 w-4" /></IconButton>
-          <IconButton label="Redo" onClick={redo} disabled={!hist.future.length}><Redo2 className="h-4 w-4" /></IconButton>
-          <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={() => setSheet("device")} className="flex items-center gap-1.5 rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] px-3 py-1.5 text-sm" data-testid="lab-device">
-              <MonitorSmartphone className="h-4 w-4" /><span className="max-w-[9rem] truncate">{device.name}</span>
-            </button>
-            <IconButton label="Export" onClick={() => setSheet("export")} testId="lab-export"><Share className="h-4 w-4" /></IconButton>
-          </div>
-        </div>
+  const holdOriginal = {
+    onPointerDown: () => setShowOriginal(true),
+    onPointerUp: () => setShowOriginal(false),
+    onPointerLeave: () => setShowOriginal(false),
+    onPointerCancel: () => setShowOriginal(false),
+  };
+  const tabs = [["looks", "Looks", Sparkles], ["tone", "Tone", SlidersHorizontal], ["color", "Color", Palette], ["texture", "Texture", Film], ["crop", "Crop", Crop]] as const;
+  const tabLabel = tabs.find(t => t[0] === tab)?.[1];
+  const sheetDrag = useRef<number | null>(null);
 
-        {/* stage */}
-        <div ref={stageRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#1c1c1c]">
-          {error ? <p className="max-w-sm px-6 text-center text-sm text-[var(--lab-muted)]">{error}</p> : (
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col bg-[var(--lab-bg)] lg:flex-row">
+      {/* stage: the photo, full-bleed on dark neutral, with frosted bars floating over it */}
+      <div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden bg-[var(--lab-bg)]">
+        {error ? <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-[var(--lab-muted)]">{error}</p> : (
+          <div className="absolute inset-x-0 flex items-center justify-center" style={{ top: insetTop, bottom: insetBottom }}>
             <DeviceFrame frame={device.frame} w={dispW} h={dispH}>
               <canvas
                 ref={canvasRef}
                 style={{ width: dispW, height: dispH }}
                 className="block touch-none"
-                onPointerDown={() => setShowOriginal(true)}
-                onPointerUp={() => setShowOriginal(false)}
-                onPointerLeave={() => setShowOriginal(false)}
-                onPointerCancel={() => setShowOriginal(false)}
+                {...holdOriginal}
                 aria-label={`${video ? "Video" : "Photo"} preview. Press and hold to see the original.`}
               />
             </DeviceFrame>
-          )}
-          {showOriginal && <span className="pointer-events-none absolute left-3 top-3 rounded bg-black/60 px-2 py-0.5 text-xs text-white">Original</span>}
-          {device.id !== "screen" && !showOriginal && (
-            <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-[11px] text-white/90">Simulating {device.name}</span>
-          )}
-        </div>
-        {video && !error && (
-          <div className="flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] py-2">
-            <IconButton label={playing ? "Pause" : "Play"} onClick={togglePlay} testId="lab-play">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</IconButton>
-            <span className="w-10 text-right text-xs tabular-nums text-[var(--lab-muted)]">{fmtTime(time.t)}</span>
-            <input type="range" aria-label="Seek" min={0} max={time.d || 0} step={0.01} value={time.t} onChange={e => seek(Number(e.target.value))} className="lab-range h-6 min-w-0 flex-1" />
-            <span className="w-10 text-xs tabular-nums text-[var(--lab-muted)]">{fmtTime(time.d)}</span>
-            <IconButton label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</IconButton>
           </div>
         )}
+        {showOriginal && <span className="glass pointer-events-none absolute left-1/2 top-[76px] -translate-x-1/2 rounded-full px-3 py-1 text-xs">Original</span>}
+        {device.id !== "screen" && !showOriginal && (
+          <span className="glass pointer-events-none absolute left-1/2 top-[76px] -translate-x-1/2 rounded-full px-3 py-1 text-xs">Simulating {device.name}</span>
+        )}
+
+        {/* top bar */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
+          <div className="glass pointer-events-auto flex items-center gap-1 rounded-full p-1">
+            <button type="button" onClick={onClose} className="min-h-[44px] rounded-full bg-[var(--lab-accent)] px-5 text-sm font-medium text-[var(--lab-accent-fg)] transition-opacity duration-150 hover:opacity-90">Done</button>
+            <IconButton glass label="Undo" onClick={undo} disabled={!hist.past.length}><Undo2 className="h-4 w-4" /></IconButton>
+            <IconButton glass label="Redo" onClick={redo} disabled={!hist.future.length}><Redo2 className="h-4 w-4" /></IconButton>
+          </div>
+          <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1">
+            <button type="button" {...holdOriginal} aria-label="Hold to compare with the original" title="Hold to compare with the original" data-testid="lab-compare"
+              className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150 ${showOriginal ? "bg-white/15" : "hover:bg-white/10"}`}>
+              <SplitSquareHorizontal className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => setSheet("device")} className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm hover:bg-white/10" data-testid="lab-device">
+              <MonitorSmartphone className="h-4 w-4" /><span className="hidden max-w-[9rem] truncate sm:inline">{device.name}</span>
+            </button>
+            <IconButton glass label="Export" onClick={() => setSheet("export")} testId="lab-export"><Share className="h-4 w-4" /></IconButton>
+          </div>
+        </div>
+
+        {/* video transport */}
+        {video && !error && (
+          <div className="glass absolute inset-x-3 bottom-[76px] mx-auto flex max-w-xl items-center gap-2 rounded-full px-2 py-1">
+            <IconButton glass label={playing ? "Pause" : "Play"} onClick={togglePlay} testId="lab-play">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</IconButton>
+            <span className="w-10 text-right font-mono text-xs tabular-nums text-[#d4d4d8]">{fmtTime(time.t)}</span>
+            <input type="range" aria-label="Seek" min={0} max={time.d || 0} step={0.01} value={time.t} onChange={e => seek(Number(e.target.value))}
+              className="lab-range min-w-0 flex-1" style={{ "--to": `${time.d ? (time.t / time.d) * 100 : 0}%` } as React.CSSProperties} />
+            <span className="w-10 font-mono text-xs tabular-nums text-[#d4d4d8]">{fmtTime(time.d)}</span>
+            <IconButton glass label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</IconButton>
+          </div>
+        )}
+
+        {/* tool tabs */}
+        <nav className="glass absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full p-1" aria-label="Edit tools">
+          {tabs.map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => { setTab(id); setPanelOpen(true); }}
+              aria-pressed={tab === id}
+              className={`flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-full px-2.5 text-xs font-medium transition-colors duration-150 ${tab === id ? "bg-white/15 text-[var(--lab-fg)]" : "text-[#d4d4d8] hover:text-[var(--lab-fg)]"}`}
+            >
+              <Icon className="h-[18px] w-[18px]" /><span className="leading-none">{label}</span>
+            </button>
+          ))}
+        </nav>
       </div>
 
-      {/* controls: bottom sheet on phones, side column on desktop */}
-      <div className="flex flex-col border-t border-[var(--lab-line)] bg-[var(--lab-panel)] lg:w-[380px] lg:border-l lg:border-t-0">
-        <div className="max-h-[38dvh] overflow-y-auto px-[max(16px,env(safe-area-inset-left))] py-3 lg:max-h-none lg:flex-1">
-          {tab === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} />}
+      {/* controls: a bottom sheet on phones, a dark side panel on desktop */}
+      <section aria-label={`${tabLabel} controls`}
+        className="relative z-10 flex flex-col rounded-t-[16px] border-t border-[var(--lab-line)] bg-[var(--lab-panel)] lg:w-[340px] lg:rounded-none lg:border-l lg:border-t-0">
+        <button type="button" aria-expanded={panelOpen} aria-label={panelOpen ? "Show less of the controls" : "Show more of the controls"}
+          onClick={() => setPanelOpen(o => !o)}
+          onPointerDown={e => { sheetDrag.current = e.clientY; }}
+          onPointerUp={e => { const y0 = sheetDrag.current; sheetDrag.current = null; if (y0 === null) return; const dy = e.clientY - y0; if (dy < -24) { e.preventDefault(); setPanelOpen(true); } else if (dy > 24) { e.preventDefault(); setPanelOpen(false); } }}
+          className="flex h-6 w-full shrink-0 items-center justify-center lg:hidden">
+          <span className="h-1 w-10 rounded-full bg-[var(--lab-line)]" />
+        </button>
+        <h2 className="hidden px-5 pb-1 pt-5 text-sm font-medium lg:block">{tabLabel}</h2>
+        <div className={`overflow-y-auto overscroll-contain px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-1 transition-[max-height] duration-200 ease-out lg:max-h-none lg:flex-1 lg:px-5 ${panelOpen ? "max-h-[60dvh]" : "max-h-[32dvh]"}`}>
+          {tab === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} thumbSrc={thumbSrc} />}
           {tab === "tone" && (
-            <div className="grid gap-3">
+            <div className="grid gap-4">
               <Slider label="Exposure" unit=" EV" min={-2} max={2} step={0.05} value={params.exposure} onChange={v => setParams({ exposure: v })} />
               <Slider label="Contrast" min={-1} max={1} value={params.contrast} onChange={v => setParams({ contrast: v })} />
               <Slider label="Highlights" min={-1} max={1} value={params.highlights} onChange={v => setParams({ highlights: v })} />
               <Slider label="Shadows" min={-1} max={1} value={params.shadows} onChange={v => setParams({ shadows: v })} />
               <Slider label="Undo phone processing" min={0} max={1} value={params.unbake ?? 0} onChange={v => setParams({ unbake: v })} percent />
-              <p className="text-xs text-[var(--lab-muted)]">{sourceNote(item.blob)}</p>
+              <p className="text-xs leading-relaxed text-[var(--lab-muted)]">{sourceNote(item.blob)}</p>
             </div>
           )}
           {tab === "color" && (
-            <div className="grid gap-3">
+            <div className="grid gap-4">
               <Slider label="Temperature" min={-1} max={1} value={params.temperature} onChange={v => setParams({ temperature: v })} track="linear-gradient(90deg,#5b8fd6,#9a9a9a,#e0a04a)" />
               <Slider label="Tint" min={-1} max={1} value={params.tint} onChange={v => setParams({ tint: v })} track="linear-gradient(90deg,#4fa86a,#9a9a9a,#c460b4)" />
               <Slider label="Saturation" min={-1} max={1} value={params.saturation} onChange={v => setParams({ saturation: v })} />
             </div>
           )}
           {tab === "texture" && (
-            <div className="grid gap-3">
+            <div className="grid gap-4">
               <Slider label="Grain" min={0} max={1} value={params.grain} onChange={v => setParams({ grain: v })} />
               <Slider label="Grain size" min={0.5} max={3} value={params.grainSize} defaultValue={1} onChange={v => setParams({ grainSize: v })} />
               <Slider label="Halation" min={0} max={1} value={params.halation} onChange={v => setParams({ halation: v })} />
               <Slider label="Halation spread" min={0.2} max={1} value={params.halationRadius} defaultValue={0.5} onChange={v => setParams({ halationRadius: v })} />
               <Slider label="Vignette" min={0} max={1} value={params.vignette ?? 0} onChange={v => setParams({ vignette: v })} />
               <Slider label="Softness" min={0} max={1} value={params.softness ?? 0} onChange={v => setParams({ softness: v })} />
-              <p className="text-xs text-[var(--lab-muted)]">Texture is applied to exported photos. LUT files carry color only.</p>
+              <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Texture is applied to exported photos and videos. LUT files carry color only.</p>
             </div>
           )}
           {tab === "crop" && (
@@ -569,20 +628,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
             </div>
           )}
         </div>
-        <nav className="grid grid-cols-5 border-t border-[var(--lab-line)] pb-[env(safe-area-inset-bottom)]" aria-label="Edit tools">
-          {([["looks", "Looks", Sparkles], ["tone", "Tone", SlidersHorizontal], ["color", "Color", Palette], ["texture", "Texture", Film], ["crop", "Crop", Crop]] as const).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              aria-pressed={tab === id}
-              className={`flex flex-col items-center gap-1 py-2.5 font-mono text-[9px] uppercase tracking-[0.14em] ${tab === id ? "text-[var(--lab-accent)]" : "text-[var(--lab-muted)]"}`}
-            >
-              <Icon className="h-5 w-5" />{label}
-            </button>
-          ))}
-        </nav>
-      </div>
+      </section>
 
       {sheet === "device" && (
         <Sheet title="Preview on a device" onClose={() => setSheet(null)}>
@@ -590,7 +636,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
           <div className="grid gap-1.5">
             {DEVICES.map(d => (
               <button key={d.id} type="button" onClick={() => { setDevice(d); setSheet(null); }}
-                className={`rounded-sm border px-3 py-2.5 text-left ${device.id === d.id ? "border-[var(--lab-accent)] bg-[var(--lab-raised)]" : "border-[var(--lab-line)]"}`}>
+                className={`rounded-[10px] border px-3 py-2.5 text-left ${device.id === d.id ? "border-[var(--lab-accent)] bg-[var(--lab-raised)]" : "border-[var(--lab-line)]"}`}>
                 <div className="text-sm font-medium">{d.name}</div>
                 <div className="text-xs text-[var(--lab-muted)]">{d.note}</div>
               </button>
@@ -605,20 +651,93 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
 
 // ---------------------------------------------------------------- panels
 
-function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
+/**
+ * Thumbnails of this photo in each look, rendered off the main path one at a
+ * time (a 17³ LUT per look over a ~112px copy) and cached for the session.
+ * Until a thumbnail is ready the look shows its colour swatch.
+ */
+type ThumbJob = { key: string; params: LabParams; custom: CustomLut | null };
+const thumbCache = new WeakMap<SourcePixels, Map<string, string>>();
+function useLookThumbs(src: SourcePixels | null, jobs: ThumbJob[]): Record<string, string> {
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const sig = jobs.map(j => j.key).join("|");
+  useEffect(() => {
+    if (!src) return;
+    let cache = thumbCache.get(src);
+    if (!cache) { cache = new Map(); thumbCache.set(src, cache); }
+    const done = cache;
+    setThumbs(Object.fromEntries(jobs.filter(j => done.has(j.key)).map(j => [j.key, done.get(j.key)!])));
+    const queue = jobs.filter(j => !done.has(j.key));
+    let alive = true, handle = 0;
+    const canvas = document.createElement("canvas"); canvas.width = src.width; canvas.height = src.height;
+    const ctx = canvas.getContext("2d")!;
+    type IdleWin = Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
+    const w = window as IdleWin;
+    const later = (cb: () => void) => (w.requestIdleCallback ? w.requestIdleCallback(cb, { timeout: 120 }) : window.setTimeout(cb, 16));
+    const step = () => {
+      if (!alive) return;
+      const job = queue.shift(); if (!job) return;
+      try {
+        const lut: CustomLut = { size: 17, data: bakeLut(job.params, job.custom, 17), title: job.key };
+        const out = ctx.createImageData(src.width, src.height), d = src.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const v = sampleCustom(lut, [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255]);
+          out.data[i] = v[0] * 255 + 0.5; out.data[i + 1] = v[1] * 255 + 0.5; out.data[i + 2] = v[2] * 255 + 0.5; out.data[i + 3] = 255;
+        }
+        ctx.putImageData(out, 0, 0);
+        const url = canvas.toDataURL("image/jpeg", 0.82);
+        done.set(job.key, url);
+        setThumbs(t => ({ ...t, [job.key]: url }));
+      } catch { /* leave the swatch */ }
+      handle = later(step);
+    };
+    handle = later(step);
+    return () => { alive = false; (w.cancelIdleCallback ?? clearTimeout)(handle); };
+  }, [src, sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  return thumbs;
+}
+
+function LookTile({ name, sub, thumb, swatch, on, onClick, title }: { name: string; sub?: string; thumb?: string; swatch: string[]; on: boolean; onClick: () => void; title?: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} title={title ?? name}
+      className="group w-[84px] shrink-0 text-left">
+      <div className={`relative h-[84px] w-[84px] overflow-hidden rounded-[12px] ring-offset-2 ring-offset-[var(--lab-panel)] transition-shadow duration-150 ${on ? "ring-2 ring-[var(--lab-accent)]" : "ring-1 ring-[var(--lab-line)] group-hover:ring-[var(--lab-muted)]"}`}>
+        {thumb
+          ? <img src={thumb} alt="" className="h-full w-full object-cover" draggable={false} />
+          : <div className="flex h-full">{swatch.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>}
+      </div>
+      <div className={`mt-1.5 line-clamp-2 text-xs font-medium leading-tight ${on ? "text-[var(--lab-fg)]" : "text-[var(--lab-muted)] group-hover:text-[var(--lab-fg)]"}`}>{name}</div>
+      {sub && <div className="truncate text-xs text-[var(--lab-muted)]">{sub}</div>}
+    </button>
+  );
+}
+
+function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc }: {
   params: LabParams; setParams: (p: Partial<LabParams>) => void; custom: CustomLut | null; setCustom: (c: CustomLut | null) => void;
-  getSource: (edge?: number) => SourcePixels | null;
+  getSource: (edge?: number) => SourcePixels | null; thumbSrc: SourcePixels | null;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
   // Show the section holding the current look; the chips switch sections.
   const currentLook = LOOKS.find(l => l.id === params.look);
-  const [section, setSection] = useState<LookSection>(currentLook ? sectionOf(currentLook) : "Signature");
+  const [section, setSection] = useState<LookFilter>(currentLook && sectionOf(currentLook) !== "Signature" ? sectionOf(currentLook) : "All");
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [saving, setSaving] = useState(false);
   const [learning, setLearning] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
+  // Home's "Analyze a look" card opens straight into the analyzer
+  const [analyzing, setAnalyzing] = useState(() => new URLSearchParams(window.location.search).get("analyze") === "1");
   useEffect(() => { library.list().then(setSaved); }, []);
+  const sectionLooks = looksFor(section);
+  // Thumbnails show this photo through each look's colour only (no texture), on the photo's own base settings
+  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
+  const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
+  const customKey = custom ? `custom:${custom.title}:${custom.size}:${custom.data.length}${bk}` : "";
+  const thumbJobs = useMemo<ThumbJob[]>(() => [
+    ...sectionLooks.map(l => ({ key: l.id + bk, params: { ...DEFAULT_PARAMS, ...base, look: l.id }, custom: null })),
+    ...(custom ? [{ key: customKey, params: { ...DEFAULT_PARAMS, ...base, look: "custom" }, custom }] : []),
+    ...saved.map(l => ({ key: `saved:${l.id}${bk}`, params: { ...DEFAULT_PARAMS, ...l.params, ...base, grain: 0, halation: 0 }, custom: l.custom ?? null })),
+  ], [section, customKey, saved, bk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const thumbs = useLookThumbs(thumbSrc, thumbJobs);
 
   const applySaved = (l: SavedLook) => {
     const { aspect: _keepCrop, sourceGain: _src, ...grade } = l.params; // crop and source gain belong to the photo, not the look
@@ -659,36 +778,24 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
   return (
     <div className="grid gap-3">
       {saved.length > 0 && (
-        <div className="grid gap-1.5">
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">My looks</p>
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <div className="grid gap-2">
+          <p className="text-[13px] font-medium">My looks</p>
+          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
             {saved.map(l => (
-              <button key={l.id} type="button" onClick={() => applySaved(l)} title={`${l.name} · ${l.category}`}
-                className="w-24 shrink-0 rounded-sm border border-[var(--lab-line)] p-1.5 text-left hover:border-[var(--lab-accent)]">
-                <div className="flex h-10 overflow-hidden rounded-md">{swatchFor(l.params, l.custom ?? null).map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
-                <div className="mt-1 truncate text-xs font-medium">{l.name}</div>
-                <div className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--lab-muted)]">{l.category}</div>
-              </button>
+              <LookTile key={l.id} name={l.name} sub={l.category} title={`${l.name} · ${l.category}`} thumb={thumbs[`saved:${l.id}${bk}`]}
+                swatch={swatchFor(l.params, l.custom ?? null)} on={false} onClick={() => applySaved(l)} />
             ))}
           </div>
         </div>
       )}
-      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Kinora stocks</p>
+      {saved.length > 0 && <p className="text-[13px] font-medium">Kinora looks</p>}
       <SectionChips value={section} onChange={setSection} />
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {(LOOKS_BY_SECTION.find(g => g.section === section)?.looks ?? LOOKS).map(l => (
-          <button key={l.id} type="button" onClick={() => setParams(pickLook(params, l.id))} aria-pressed={params.look === l.id}
-            className={`w-24 shrink-0 rounded-sm border p-1.5 text-left ${params.look === l.id ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
-            <div className="flex h-10 overflow-hidden rounded-md">{swatches[l.id].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
-            <div className="mt-1 line-clamp-2 text-xs font-medium leading-tight">{l.name}</div>
-          </button>
+      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 pt-1">
+        {sectionLooks.map(l => (
+          <LookTile key={l.id} name={l.name} thumb={thumbs[l.id + bk]} swatch={swatches[l.id]} on={params.look === l.id} onClick={() => setParams(pickLook(params, l.id))} />
         ))}
         {custom && (
-          <button type="button" onClick={() => setParams({ look: "custom" })} aria-pressed={params.look === "custom"}
-            className={`w-24 shrink-0 rounded-sm border p-1.5 text-left ${params.look === "custom" ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
-            <div className="flex h-10 items-center justify-center rounded-md bg-[var(--lab-raised)] text-[10px] text-[var(--lab-muted)]">.cube</div>
-            <div className="mt-1 truncate text-xs font-medium">{custom.title}</div>
-          </button>
+          <LookTile name={custom.title} thumb={thumbs[customKey]} swatch={swatchFor({ ...params, look: "custom" }, custom)} on={params.look === "custom"} onClick={() => setParams({ look: "custom" })} />
         )}
       </div>
       <p className="text-xs text-[var(--lab-muted)]">
@@ -788,39 +895,39 @@ function AnalyzeForm({ params, getSource, onApply, onCancel }: {
   }, [profiles, st]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="grid gap-2 rounded-sm border border-[var(--lab-line)] p-3" data-testid="lab-analyzer">
+    <div className="grid gap-2 rounded-[10px] border border-[var(--lab-line)] p-3" data-testid="lab-analyzer">
       <p className="text-xs text-[var(--lab-muted)]">
         Add 1 to 10 photos that share the look you want: your own edits, stills from a film, shots from another app.
         Kinora reads every pixel (tone, colour, split toning, grain, softness, vignette) and rebuilds the look for this photo.
       </p>
       <div className="flex flex-wrap gap-1.5">
         {files.map((f, i) => (
-          <span key={i} className="flex max-w-[11rem] items-center gap-1 rounded-sm border border-[var(--lab-line)] px-2 py-1 text-xs">
+          <span key={i} className="flex max-w-[11rem] items-center gap-1 rounded-[10px] border border-[var(--lab-line)] px-2 py-1 text-xs">
             <span className="truncate">{f.name}</span>
             <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(fs => fs.filter((_, j) => j !== i))} className="text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><X className="h-3 w-3" /></button>
           </span>
         ))}
         {files.length < 10 && (
-          <label className="flex cursor-pointer items-center gap-1 rounded-sm border border-dashed border-[var(--lab-line)] px-2 py-1 text-xs text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">
+          <label className="flex cursor-pointer items-center gap-1 rounded-[10px] border border-dashed border-[var(--lab-line)] px-2 py-1 text-xs text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">
             <Plus className="h-3.5 w-3.5" /> Add photos
             <input type="file" accept="image/*" multiple className="sr-only" data-testid="analyze-files" onChange={e => { add(e.target.files); e.target.value = ""; }} />
           </label>
         )}
       </div>
       <label className="grid gap-1 text-xs text-[var(--lab-muted)]">Name
-        <input value={name} onChange={e => setName(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
+        <input value={name} onChange={e => setName(e.target.value)} className="rounded-[10px] border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
       </label>
       {result && (
-        <div className="grid gap-2 rounded-sm bg-[var(--lab-raised)] p-2" data-testid="analyze-report">
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">What Kinora found</p>
+        <div className="grid gap-2 rounded-[10px] bg-[var(--lab-raised)] p-2" data-testid="analyze-report">
+          <p className=" text-xs font-medium text-[var(--lab-muted)]">What Kinora found</p>
           <div className="flex flex-wrap gap-1">
-            {result.traits.map(t => <span key={t} className="rounded-sm border border-[var(--lab-line)] px-1.5 py-0.5 text-[11px]">{t}</span>)}
+            {result.traits.map(t => <span key={t} className="rounded-[10px] border border-[var(--lab-line)] px-1.5 py-0.5 text-xs">{t}</span>)}
           </div>
           <Slider label="Tone" min={0} max={1.5} value={st.tone} defaultValue={1} onChange={v => setSt(s => ({ ...s, tone: v }))} percent />
           <Slider label="Colour" min={0} max={1.5} value={st.color} defaultValue={1} onChange={v => setSt(s => ({ ...s, color: v }))} percent />
           <Slider label="Split tone" min={0} max={1.5} value={st.split} defaultValue={1} onChange={v => setSt(s => ({ ...s, split: v }))} percent />
           <Slider label="Texture" min={0} max={1.5} value={st.texture} defaultValue={1} onChange={v => setSt(s => ({ ...s, texture: v }))} percent />
-          <p className="text-[11px] text-[var(--lab-muted)]">
+          <p className="text-xs text-[var(--lab-muted)]">
             Texture sets grain {result.texture.grain.toFixed(2)}, softness {result.texture.softness.toFixed(2)} and vignette {result.texture.vignette.toFixed(2)} (fine-tune them in Texture).
           </p>
         </div>
@@ -828,7 +935,7 @@ function AnalyzeForm({ params, getSource, onApply, onCancel }: {
       {err && <p className="text-xs text-red-600" role="alert">{err}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={analyze} disabled={busy || files.length < 1} data-testid="analyze-run"
-          className="rounded-sm bg-[var(--lab-accent)] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] disabled:opacity-40">{busy ? "Analyzing…" : result ? "Analyze again" : "Analyze"}</button>
+          className="min-h-[40px] rounded-full bg-[var(--lab-accent)] px-4 py-1.5 text-xs font-medium text-[var(--lab-accent-fg)] disabled:opacity-40">{busy ? "Analyzing…" : result ? "Analyze again" : "Analyze"}</button>
         <button type="button" onClick={onCancel} className="px-2 text-xs text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">{result ? "Done" : "Cancel"}</button>
       </div>
     </div>
@@ -878,7 +985,7 @@ function PairsForm({ unbake, onLearned, onCancel }: { unbake: number; onLearned:
   };
 
   return (
-    <div className="grid gap-2 rounded-sm border border-[var(--lab-line)] p-3" data-testid="lab-pairs">
+    <div className="grid gap-2 rounded-[10px] border border-[var(--lab-line)] p-3" data-testid="lab-pairs">
       <p className="text-xs text-[var(--lab-muted)]">
         Shoot the same scene twice: once plain (Before) and once with the look you want (After). Add 2 to 12 pairs across
         daylight, night and skin. Kinora learns one LUT that turns every Before into its After.
@@ -887,29 +994,29 @@ function PairsForm({ unbake, onLearned, onCancel }: { unbake: number; onLearned:
         <div key={r.id} className="grid grid-cols-[auto_1fr_1fr_auto] items-center gap-1.5 text-xs">
           <span className="w-5 font-mono text-[var(--lab-muted)]">{i + 1}</span>
           {(["before", "after"] as const).map(k => (
-            <label key={k} className={`cursor-pointer truncate rounded-sm border px-2 py-1.5 ${r[k] ? "border-[var(--lab-accent)]" : "border-dashed border-[var(--lab-line)] text-[var(--lab-muted)]"}`}>
+            <label key={k} className={`cursor-pointer truncate rounded-[10px] border px-2 py-1.5 ${r[k] ? "border-[var(--lab-accent)]" : "border-dashed border-[var(--lab-line)] text-[var(--lab-muted)]"}`}>
               {r[k]?.name ?? (k === "before" ? "Before" : "After")}
               <input type="file" accept="image/*" className="sr-only" data-testid={`pair-${i}-${k}`} onChange={e => { set(r.id, k, e.target.files?.[0]); e.target.value = ""; }} />
             </label>
           ))}
           <button type="button" aria-label={`Remove pair ${i + 1}`} disabled={rows.length <= 2} onClick={() => setRows(rs => rs.filter(x => x.id !== r.id))}
-            className="rounded-sm p-1 text-[var(--lab-muted)] hover:text-[var(--lab-fg)] disabled:opacity-30"><X className="h-3.5 w-3.5" /></button>
+            className="rounded-[10px] p-1 text-[var(--lab-muted)] hover:text-[var(--lab-fg)] disabled:opacity-30"><X className="h-3.5 w-3.5" /></button>
         </div>
       ))}
       <div className="flex items-center gap-3">
         <button type="button" disabled={rows.length >= 12} onClick={() => setRows(rs => [...rs, { id: Math.max(...rs.map(x => x.id)) + 1 }])}
           className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)] disabled:opacity-40"><Plus className="h-3.5 w-3.5" /> Add pair</button>
-        <span className="ml-auto font-mono text-[10px] text-[var(--lab-muted)]">{ready.length} of {rows.length} ready</span>
+        <span className="ml-auto font-mono text-xs text-[var(--lab-muted)]">{ready.length} of {rows.length} ready</span>
       </div>
       <label className="flex items-start gap-2 text-xs text-[var(--lab-fg)]">
         <input type="checkbox" checked={align} onChange={e => setAlign(e.target.checked)} className="mt-0.5" data-testid="pairs-align" />
         <span>Line up shots automatically<span className="block text-[var(--lab-muted)]">For pairs taken a moment apart or framed a little differently. Things that changed between the shots are left out.</span></span>
       </label>
       <label className="grid gap-1 text-xs text-[var(--lab-muted)]">Name
-        <input value={name} onChange={e => setName(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
+        <input value={name} onChange={e => setName(e.target.value)} className="rounded-[10px] border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
       </label>
       {fit && (
-        <div className="grid gap-1 rounded-sm bg-[var(--lab-raised)] p-2 text-xs" data-testid="pairs-report">
+        <div className="grid gap-1 rounded-[10px] bg-[var(--lab-raised)] p-2 text-xs" data-testid="pairs-report">
           <div className="flex justify-between font-medium"><span>Fit, all pairs</span><span>ΔE00 {fit.deltaE.toFixed(1)}</span></div>
           {fit.pairs.map(p => (
             <div key={p.name} className="flex justify-between gap-2 text-[var(--lab-muted)]">
@@ -923,7 +1030,7 @@ function PairsForm({ unbake, onLearned, onCancel }: { unbake: number; onLearned:
       {err && <p className="text-xs text-red-600" role="alert">{err}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={learn} disabled={busy || ready.length < 2} data-testid="pairs-learn"
-          className="rounded-sm bg-[var(--lab-accent)] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] disabled:opacity-40">{busy ? "Learning…" : "Learn the look"}</button>
+          className="min-h-[40px] rounded-full bg-[var(--lab-accent)] px-4 py-1.5 text-xs font-medium text-[var(--lab-accent-fg)] disabled:opacity-40">{busy ? "Learning…" : "Learn the look"}</button>
         <button type="button" onClick={onCancel} className="px-2 text-xs text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">{fit ? "Done" : "Cancel"}</button>
       </div>
     </div>
@@ -938,23 +1045,23 @@ function SaveLookForm({ existing, defaultName, onSave, onCancel }: {
   const [newCat, setNewCat] = useState("");
   const finalCat = category === "__new" ? newCat.trim() : category;
   return (
-    <form className="grid gap-2 rounded-sm border border-[var(--lab-line)] p-3" onSubmit={e => { e.preventDefault(); if (name.trim() && finalCat) onSave(name.trim(), finalCat); }}>
+    <form className="grid gap-2 rounded-[10px] border border-[var(--lab-line)] p-3" onSubmit={e => { e.preventDefault(); if (name.trim() && finalCat) onSave(name.trim(), finalCat); }}>
       <label className="grid gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-save-name">Name
-        <input id="lab-save-name" value={name} onChange={e => setName(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
+        <input id="lab-save-name" value={name} onChange={e => setName(e.target.value)} className="rounded-[10px] border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
       </label>
       <label className="grid gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-save-cat">Category
-        <select id="lab-save-cat" value={category} onChange={e => setCategory(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2 py-1.5 text-sm text-[var(--lab-fg)]">
+        <select id="lab-save-cat" value={category} onChange={e => setCategory(e.target.value)} className="rounded-[10px] border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2 py-1.5 text-sm text-[var(--lab-fg)]">
           {existing.map(c => <option key={c} value={c}>{c}</option>)}
           <option value="__new">New category…</option>
         </select>
       </label>
       {category === "__new" && (
         <input aria-label="New category name" placeholder="e.g. Wedding, Night city" value={newCat} onChange={e => setNewCat(e.target.value)}
-          className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
+          className="rounded-[10px] border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
       )}
       <div className="flex gap-2">
-        <button type="submit" disabled={!name.trim() || !finalCat} className="rounded-sm bg-[var(--lab-accent)] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] disabled:opacity-50">Save look</button>
-        <button type="button" onClick={onCancel} className="rounded-sm border border-[var(--lab-line)] px-3 py-1.5 text-sm">Cancel</button>
+        <button type="submit" disabled={!name.trim() || !finalCat} className="min-h-[40px] rounded-full bg-[var(--lab-accent)] px-4 py-1.5 text-xs font-medium text-[var(--lab-accent-fg)] disabled:opacity-50">Save look</button>
+        <button type="button" onClick={onCancel} className="rounded-[10px] border border-[var(--lab-line)] px-3 py-1.5 text-sm">Cancel</button>
       </div>
     </form>
   );
@@ -978,11 +1085,11 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
   };
 
   const Card = ({ name, sub, sw, onDelete }: { name: string; sub?: string; sw: string[]; onDelete?: () => void }) => (
-    <div className="relative rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] p-2">
-      <div className="flex h-12 overflow-hidden rounded-sm">{sw.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
+    <div className="relative rounded-[10px] border border-[var(--lab-line)] bg-[var(--lab-panel)] p-2">
+      <div className="flex h-12 overflow-hidden rounded-[10px]">{sw.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
       <div className="mt-1.5 truncate text-sm font-medium">{name}</div>
       {sub && <div className="truncate text-xs text-[var(--lab-muted)]">{sub}</div>}
-      {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} className="absolute right-1 top-1 rounded-sm bg-black/50 p-1 text-white"><Trash2 className="h-3 w-3" /></button>}
+      {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} className="absolute right-1 top-1 rounded-[10px] bg-black/50 p-1 text-white"><Trash2 className="h-3 w-3" /></button>}
     </div>
   );
 
@@ -992,7 +1099,7 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
         <button type="button" onClick={onBack} aria-label="Back to your photos" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><ArrowLeft className="h-5 w-5" /></button>
         <div className="flex min-w-0 items-baseline gap-3">
           {!inShell && <span className="studio-mark hidden sm:inline">Kinora</span>}
-          <h1 className="truncate whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Edit · My looks</h1>
+          <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Edit · My looks</h1>
         </div>
       </header>
       <main className={`${inShell ? "" : "with-bottom-tabs "}flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]`}>
@@ -1005,7 +1112,7 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
         {categories.map(([cat, list]) => (
           <section key={cat} className="mt-6">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">{cat} · {list.length}</h2>
+              <h2 className=" text-xs font-medium text-[var(--lab-muted)]">{cat} · {list.length}</h2>
               <button type="button" onClick={() => exportPack(cat, list)} className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)]">
                 <Download className="h-3.5 w-3.5" /> Export pack (.zip)
               </button>
@@ -1018,7 +1125,7 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
         ))}
         <section className="mt-8">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">Kinora Originals · {originals.length}</h2>
+            <h2 className=" text-xs font-medium text-[var(--lab-muted)]">Kinora Originals · {originals.length}</h2>
             <button type="button" onClick={() => exportPack("Kinora Originals", originals)} className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)]">
               <Download className="h-3.5 w-3.5" /> Export pack (.zip)
             </button>
@@ -1054,7 +1161,7 @@ function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean
               catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
               finally { setBusy(null); }
             }}
-            className="rounded-sm border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
+            className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
             <div className="flex items-center justify-between text-sm font-medium">
               {t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? (t.id === "video" ? `Recording ${Math.round(progress * 100)}%` : "Working…") : `.${t.id === "video" ? fmt?.ext ?? "mp4" : t.ext}`}</span>
             </div>
@@ -1079,7 +1186,7 @@ function DeviceFrame({ frame, w, h, children }: { frame: DeviceProfile["frame"];
     none: "",
     phone: "rounded-[28px] border-[10px] border-[#050505] shadow-[0_0_0_2px_#3a3a3a]",
     laptop: "rounded-t-xl border-[10px] border-b-[18px] border-[#0b0b0b] shadow-[0_0_0_1px_#444]",
-    tv: "rounded-sm border-[8px] border-[#080808] shadow-[0_10px_30px_rgba(0,0,0,.6)]",
+    tv: "rounded-[10px] border-[8px] border-[#080808] shadow-[0_10px_30px_rgba(0,0,0,.6)]",
     paper: "border-[14px] border-[#f2efe8] shadow-[0_6px_24px_rgba(0,0,0,.5)]",
   };
   return <div className={`overflow-hidden ${styles[frame]}`} style={{ width: w, height: h, boxSizing: "content-box" }}>{children}</div>;
@@ -1091,16 +1198,39 @@ function Slider({ label, value, onChange, min, max, step = 0.01, unit = "", defa
 }) {
   const id = `lab-${label.toLowerCase().replace(/\W+/g, "-")}`;
   const shown = percent ? `${Math.round(value * 100)}%` : `${value > 0 && min < 0 ? "+" : ""}${value.toFixed(2)}${unit}`;
+  const [dragging, setDragging] = useState(false);
+  const tap = useRef({ x: 0, last: 0 });
+  // Filled track: from the slider's rest point to the value (centre-out for two-sided sliders)
+  const pct = ((value - min) / (max - min)) * 100;
+  const rest = ((Math.min(max, Math.max(min, defaultValue)) - min) / (max - min)) * 100;
+  const fill = { "--from": `${Math.min(pct, rest)}%`, "--to": `${Math.max(pct, rest)}%` } as React.CSSProperties;
   return (
     <div className="grid gap-1">
-      <div className="flex items-baseline justify-between text-xs">
-        <label htmlFor={id} className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-fg)]" onDoubleClick={() => onChange(defaultValue)} title="Double-click to reset">{label}</label>
-        <button type="button" className="font-mono text-[12px] tabular-nums text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" onClick={() => onChange(defaultValue)} aria-label={`Reset ${label}`}>{shown}</button>
+      <div className="flex items-center justify-between">
+        <label htmlFor={id} className="text-[13px] font-medium text-[var(--lab-fg)]">{label}</label>
+        <button type="button" onClick={() => onChange(defaultValue)} aria-label={`Reset ${label}`} title="Reset"
+          className="-mr-2 min-h-[32px] rounded-full px-2 font-mono text-xs tabular-nums text-[var(--lab-muted)] transition-colors duration-150 hover:bg-[var(--lab-raised)] hover:text-[var(--lab-fg)]">{shown}</button>
       </div>
-      <input id={id} type="range" min={min} max={max} step={step} value={value}
-        onChange={e => onChange(Number(e.target.value))}
-        className="lab-range h-6 w-full"
-        style={track ? ({ "--lab-track": track } as React.CSSProperties) : undefined} />
+      <div className="relative">
+        {dragging && (
+          <span aria-hidden className="pointer-events-none absolute -top-7 z-10 -translate-x-1/2 rounded-full bg-[var(--lab-fg)] px-2 py-0.5 font-mono text-xs tabular-nums text-[var(--lab-bg)] shadow"
+            style={{ left: `calc(${pct}% + ${(0.5 - pct / 100) * 26}px)` }}>{shown}</span>
+        )}
+        <input id={id} type="range" min={min} max={max} step={step} value={value}
+          onChange={e => onChange(Number(e.target.value))}
+          onPointerDown={e => { setDragging(true); tap.current.x = e.clientX; }}
+          onPointerUp={e => {
+            setDragging(false);
+            // Double-tap (or double-click) resets; a drag doesn't count as a tap
+            if (Math.abs(e.clientX - tap.current.x) > 6) { tap.current.last = 0; return; }
+            const now = Date.now();
+            if (now - tap.current.last < 320) { onChange(defaultValue); tap.current.last = 0; } else tap.current.last = now;
+          }}
+          onPointerCancel={() => setDragging(false)}
+          onBlur={() => setDragging(false)}
+          className="lab-range w-full"
+          style={track ? ({ ...fill, "--lab-track": track } as React.CSSProperties) : fill} />
+      </div>
     </div>
   );
 }
@@ -1108,20 +1238,20 @@ function Slider({ label, value, onChange, min, max, step = 0.01, unit = "", defa
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
-      className={`rounded-sm border px-3.5 py-1.5 font-mono text-xs ${on ? "border-[var(--lab-accent)] bg-[var(--lab-accent)] text-[var(--lab-accent-fg)]" : "border-[var(--lab-line)] text-[var(--lab-fg)]"}`}>
+      className={`min-h-[44px] rounded-full border px-4 text-sm transition-colors duration-150 ${on ? "border-[var(--lab-accent)] bg-[var(--lab-accent)] text-[var(--lab-accent-fg)]" : "border-[var(--lab-line)] text-[var(--lab-fg)] hover:border-[var(--lab-muted)]"}`}>
       {children}
     </button>
   );
 }
 
 function PillButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] px-3.5 py-1.5 text-sm">{children}</button>;
+  return <button type="button" onClick={onClick} className="min-h-[44px] rounded-full border border-[var(--lab-line)] bg-[var(--lab-panel)] px-5 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]">{children}</button>;
 }
 
-function IconButton({ label, onClick, disabled, children, testId }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; testId?: string }) {
+function IconButton({ label, onClick, disabled, children, testId, glass }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; testId?: string; glass?: boolean }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} data-testid={testId}
-      className="flex h-9 w-9 items-center justify-center rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] disabled:opacity-35">
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:opacity-35 ${glass ? "hover:bg-white/10" : "border border-[var(--lab-line)] bg-[var(--lab-panel)] hover:border-[var(--lab-muted)]"}`}>
       {children}
     </button>
   );
@@ -1135,10 +1265,10 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
       <div role="dialog" aria-label={title} onClick={e => e.stopPropagation()}
-        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-md border-t border-[var(--lab-line)] bg-[var(--lab-panel)] px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-3 sm:max-w-md sm:rounded-md sm:border">
+        className="animate-rise max-h-[85dvh] w-full overflow-y-auto rounded-t-[16px] border-t border-[var(--lab-line)] bg-[var(--lab-panel)] px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-3 sm:max-w-md sm:rounded-[16px] sm:border">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-mono text-[10px] uppercase tracking-[0.18em]">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-1.5 hover:bg-[var(--lab-raised)]"><X className="h-4 w-4" /></button>
+          <h2 className="text-sm font-medium">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-[var(--lab-raised)]"><X className="h-4 w-4" /></button>
         </div>
         {children}
       </div>

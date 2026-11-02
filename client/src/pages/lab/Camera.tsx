@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Layers, Eye, EyeOff } from "lucide-react";
-import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, bakeLut, pickLook, sectionOf, type LabParams, type LookSection } from "@/lib/lab/pipeline";
-import { SectionChips } from "./SectionChips";
+import { DEFAULT_PARAMS, LOOKS, bakeLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
+import { SectionChips, looksFor, type LookFilter } from "./SectionChips";
 import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame } from "@/lib/lab/video";
 
@@ -21,7 +21,7 @@ export function CameraView({ onCapture, onClose }: {
   const rendererRef = useRef<LabRenderer | null>(null);
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [look, setLook] = useState(DEFAULT_PARAMS.look);
-  const [section, setSection] = useState<LookSection>(() => { const l = LOOKS.find(x => x.id === DEFAULT_PARAMS.look); return l ? sectionOf(l) : "Signature"; });
+  const [section, setSection] = useState<LookFilter>("All");
   const [liveLook, setLiveLook] = useState(true);
   const [merge, setMerge] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -103,45 +103,51 @@ export function CameraView({ onCapture, onClose }: {
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-black text-white">
-      <div className="flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] py-2 pt-[max(8px,env(safe-area-inset-top))]">
-        <button type="button" onClick={onClose} aria-label="Close camera" className="rounded-sm p-2 hover:bg-white/10"><X className="h-5 w-5" /></button>
-        <div className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={() => setLiveLook(x => !x)} aria-pressed={liveLook}
-            className="flex items-center gap-1.5 rounded-sm border border-white/25 px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em]">
-            {liveLook ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}{liveLook ? "Look live" : "See it after"}
-          </button>
-          <button type="button" onClick={() => setMerge(x => !x)} aria-pressed={merge}
-            className={`flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] ${merge ? "border-white bg-white text-black" : "border-white/25"}`}>
-            <Layers className="h-3.5 w-3.5" /> Merge
-          </button>
-        </div>
-      </div>
-
-      <div className="relative flex min-h-0 flex-1 items-center justify-center">
+    <div className="darkroom fixed inset-0 z-[70] bg-[#0f0f10] text-[#ededee]" style={{ colorScheme: "dark" }}>
+      {/* viewfinder, full-bleed */}
+      <div className="absolute inset-0 flex items-center justify-center">
         {error
           ? <p className="max-w-sm px-6 text-center text-sm text-white/80" role="alert">{error}</p>
           : <canvas ref={canvasRef} className="max-h-full max-w-full" style={{ aspectRatio: size.w && size.h ? `${size.w} / ${size.h}` : "3 / 4", width: "100%", objectFit: "contain" }} aria-label="Viewfinder" />}
         {flash && <div className="pointer-events-none absolute inset-0 bg-white/70" />}
-        {busy && <span className="absolute bottom-3 rounded-sm bg-black/70 px-3 py-1 text-xs">{busy}</span>}
       </div>
 
-      <div className="px-[max(12px,env(safe-area-inset-left))] pt-2"><SectionChips value={section} onChange={setSection} dark /></div>
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-[max(12px,env(safe-area-inset-left))] py-2">
-        {(LOOKS_BY_SECTION.find(g => g.section === section)?.looks ?? LOOKS).map(l => (
-          <button key={l.id} type="button" onClick={() => setLook(l.id)} aria-pressed={look === l.id}
-            className={`shrink-0 rounded-sm border px-2.5 py-1 text-xs ${look === l.id ? "border-white bg-white text-black" : "border-white/25 text-white/85"}`}>
-            {l.name}
+      {/* top bar */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
+        <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
+        <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1">
+          <button type="button" onClick={() => setLiveLook(x => !x)} aria-pressed={liveLook}
+            className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors duration-150 ${liveLook ? "bg-white/15" : "hover:bg-white/10"}`}>
+            {liveLook ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}{liveLook ? "Look live" : "See it after"}
           </button>
-        ))}
+          <button type="button" onClick={() => setMerge(x => !x)} aria-pressed={merge}
+            className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors duration-150 ${merge ? "bg-white text-black" : "hover:bg-white/10"}`}>
+            <Layers className="h-4 w-4" /> Merge
+          </button>
+        </div>
       </div>
 
-      <div className="flex items-center justify-around px-6 pb-[max(20px,env(safe-area-inset-bottom))] pt-2">
-        <span className="w-11" />
-        <button type="button" onClick={shoot} disabled={!!busy || !!error} aria-label="Take photo" data-testid="lab-shutter"
-          className="h-[72px] w-[72px] rounded-full border-4 border-white bg-white/90 transition-transform active:scale-95 disabled:opacity-40" />
-        <button type="button" onClick={() => setFacing(f => (f === "environment" ? "user" : "environment"))} aria-label="Switch camera"
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25"><RefreshCw className="h-5 w-5" /></button>
+      {/* bottom controls */}
+      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))]">
+        {busy && <span className="glass self-center rounded-full px-3 py-1 text-xs">{busy}</span>}
+        <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
+          <SectionChips value={section} onChange={setSection} dark />
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1">
+            {looksFor(section).map(l => (
+              <button key={l.id} type="button" onClick={() => setLook(l.id)} aria-pressed={look === l.id}
+                className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-sm transition-colors duration-150 ${look === l.id ? "bg-white text-black" : "text-white/85 hover:bg-white/10"}`}>
+                {l.name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center justify-around px-6 pt-1">
+          <span className="w-11" />
+          <button type="button" onClick={shoot} disabled={!!busy || !!error} aria-label="Take photo" data-testid="lab-shutter"
+            className="h-[72px] w-[72px] rounded-full border-4 border-white bg-white/90 shadow-[0_2px_16px_rgba(0,0,0,.4)] transition-transform duration-150 active:scale-95 disabled:opacity-40" />
+          <button type="button" onClick={() => setFacing(f => (f === "environment" ? "user" : "environment"))} aria-label="Switch camera"
+            className="glass flex h-11 w-11 items-center justify-center rounded-full"><RefreshCw className="h-5 w-5" /></button>
+        </div>
       </div>
     </div>
   );
