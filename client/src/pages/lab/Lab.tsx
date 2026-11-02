@@ -641,6 +641,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
             className={`w-24 shrink-0 rounded-sm border p-1.5 text-left ${params.look === l.id ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
             <div className="flex h-10 overflow-hidden rounded-md">{swatches[l.id].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
             <div className="mt-1 truncate text-xs font-medium">{l.name}</div>
+            <div className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--lab-muted)]">{l.group}</div>
           </button>
         ))}
         {custom && (

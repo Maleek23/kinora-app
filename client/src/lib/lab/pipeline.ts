@@ -7,6 +7,8 @@
  * crop are spatial, so they live in the shader and photo export only.
  */
 
+import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId } from "./filmsim/sim";
+
 export type Vec3 = [number, number, number];
 
 export interface LabParams {
@@ -31,7 +33,7 @@ export interface LabParams {
 export const DEFAULT_PARAMS: LabParams = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0,
   temperature: 0, tint: 0, saturation: 0,
-  look: "cine-day", lookStrength: 1, boldness: 1.4, unbake: 0,
+  look: "film-250d", lookStrength: 1, boldness: 1.4, unbake: 0,
   grain: 0, grainSize: 1, halation: 0, halationRadius: 0.5,
   aspect: "original",
 };
@@ -62,6 +64,10 @@ const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.07
  */
 export interface Stock {
   id: string; name: string; note: string;
+  /** "Film" stocks are rendered by the spectral film simulator; "Classic" ones by develop(). */
+  group: "Film" | "Classic";
+  /** Simulator chain (negative + print/scan) for Film stocks. */
+  sim?: FilmStockId;
   contrast: number;      // overall slope of the characteristic curve
   channel: Vec3;         // per-channel slope multipliers (color crossover)
   offset: Vec3;          // per-channel balance in stops
@@ -73,9 +79,36 @@ export interface Stock {
   highlightTone: Vec3;   // added to highlights (display)
 }
 
-export const LOOKS: Stock[] = [
-  { id: "neutral", name: "Chroma Neutral", note: "Filmic roll-off with true color. A clean base for everything else.",
-    contrast: 1.2, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: 0.04, lift: 0.004, peak: 0.995, hiDesat: 0.35, shadowTone: [0, 0, 0], highlightTone: [0, 0, 0] },
+type ClassicStock = Omit<Stock, "group" | "sim">;
+
+/** The neutral base every look mixes against (look strength / boldness). */
+const NEUTRAL: Stock = { id: "neutral", group: "Classic", name: "Chroma Neutral", note: "Filmic roll-off with true color. A clean base for everything else.",
+  contrast: 1.2, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: 0.04, lift: 0.004, peak: 0.995, hiDesat: 0.35, shadowTone: [0, 0, 0], highlightTone: [0, 0, 0] };
+
+/**
+ * Film stocks: physically based negative -> print -> projection (or negative ->
+ * scan) simulation from published datasheet data. Film data and pipeline adapted
+ * from spectral_film_lut by Jan Lohse (MIT); see ./filmsim. Names are our own.
+ */
+const film = (id: string, name: string, sim: FilmStockId, note: string): Stock =>
+  ({ ...NEUTRAL, id, name, note, group: "Film", sim });
+
+export const FILM_LOOKS: Stock[] = [
+  film("film-250d", "N-250D Day Cine", "kodak5207-2383", "Daylight cinema negative on a projection print: clean skin, dense blacks, warm-neutral highlights."),
+  film("film-500t", "N-500T Night Cine", "kodak5219-2383", "Fast tungsten negative printed for the screen: rich night shadows, glowing practicals."),
+  film("film-200t", "N-200T Tungsten", "kodak5213-2383", "Mid-speed tungsten negative on print: crisp contrast and controlled highlights."),
+  film("film-50d", "N-50D Fine Day", "kodak5203-2393", "Slow daylight negative on a premium print: fine detail, deep saturated color."),
+  film("film-e500", "E-500 Soft Cine", "fujiEterna500-3513di", "Soft, low-saturation cinema negative on a gentle print: muted greens, quiet highlights."),
+  film("film-p400", "P-400 Portrait", "kodakPortra400-scan", "Portrait negative, lab scanned: forgiving latitude, warm natural skin, pastel highlights."),
+  film("film-p160", "P-160 Natural", "kodakPortra160-scan", "Fine-grain portrait negative scan: soft contrast and true-to-life color."),
+  film("film-g200", "G-200 Golden", "kodakGold200-scan", "Consumer daylight negative scan: warm golden cast, punchy reds and yellows."),
+  film("film-e100", "E-100 Vivid", "kodakEktar100-scan", "Fine-grain vivid negative scan: saturated color, clean blues, crisp contrast."),
+  film("film-h400", "H-400 Pastel", "fujiPro400h-scan", "Pastel portrait negative scan: airy highlights, cool-leaning greens, gentle skin."),
+  film("film-s400", "S-400 Street", "fujiSuperiaXtra400-scan", "Everyday 400-speed negative scan: snappy contrast, bright greens, street-photo color."),
+  film("film-m400", "M-400 Grit", "kodakTriX400-2302", "Classic 400-speed black and white negative printed on B&W print film: gritty mids, bright whites."),
+];
+
+const CLASSIC: ClassicStock[] = [
   { id: "cine-day", name: "Cine Daylight", note: "Cinema negative printed warm: rich skin, cyan-leaning shadows, creamy highlights.",
     contrast: 1.32, channel: [1.03, 1, 0.94], offset: [0.04, 0, -0.05], crosstalk: 0.14, lift: 0.012, peak: 0.985, hiDesat: 0.55, shadowTone: [-0.012, 0.004, 0.014], highlightTone: [0.018, 0.008, -0.016] },
   { id: "cine-night", name: "Cine Tungsten", note: "Night stock under practicals: deep cool shadows, amber highlights, gentle halo-friendly roll-off.",
@@ -95,6 +128,9 @@ export const LOOKS: Stock[] = [
   { id: "mono", name: "Mono Silver", note: "Black and white with a deep toe and a soft, bright shoulder.",
     contrast: 1.55, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: -1, lift: 0.006, peak: 0.985, hiDesat: 0, shadowTone: [0, 0, 0], highlightTone: [0.004, 0.002, -0.002] },
 ];
+
+/** Every look: film-simulated stocks first (the default group), then the hand-designed Classic set. */
+export const LOOKS: Stock[] = [...FILM_LOOKS, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))];
 
 const MID = 0.18; // scene middle grey
 
@@ -232,8 +268,8 @@ function sampleCustom(lut: CustomLut, c: Vec3): Vec3 {
 
 /** Push a stock further from (or back toward) the neutral base. */
 function scaleStock(s: Stock, k: number): Stock {
-  if (k === 1 || s.id === LOOKS[0].id) return s;
-  const n = LOOKS[0];
+  if (k === 1 || s.id === NEUTRAL.id || s.sim) return s;
+  const n = NEUTRAL;
   return {
     ...s,
     contrast: Math.max(0.5, n.contrast + (s.contrast - n.contrast) * k),
@@ -257,6 +293,29 @@ function unbakePhone(c: Vec3, u: number): Vec3 {
   return sat(flat, 1 - 0.18 * u);
 }
 
+// ---------- film simulation ----------
+const DEFAULT_BOLDNESS = DEFAULT_PARAMS.boldness ?? 1.4;
+
+/**
+ * Scene-linear in, display sRGB out, through the stock's simulated film chain.
+ * Uses the stock's cached log-domain LUT when it's baked (bakeLut and the
+ * exporters bake it up front); a handful of one-off calls such as swatches run
+ * the simulator directly instead of paying for a bake.
+ */
+function filmDevelop(lin: Vec3, sim: FilmStockId, contrastAdj: number): Vec3 {
+  // Contrast acts like push/pull: scale scene log exposure around middle grey
+  const k = 1 + contrastAdj * 0.5;
+  const pushed = k === 1 ? lin : lin.map(v => MID * Math.pow(Math.max(v, 0) / MID, k)) as Vec3;
+  const lut = peekFilmLut(sim);
+  return lut ? sampleFilmLut(lut, pushed) : simulateFilm(pushed, sim);
+}
+
+/** Bake the simulator LUT for the selected look before a long run of transform() calls. */
+function prepareLook(p: LabParams) {
+  const s = LOOKS.find(x => x.id === p.look);
+  if (s?.sim) bakeFilmLut(s.sim);
+}
+
 // ---------- the color transform ----------
 export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Scene stage (linear light): exposure and white balance
@@ -266,15 +325,28 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
   const lin = [toLinear(c[0]), toLinear(c[1]), toLinear(c[2])].map((v, i) => v * ev * wb[i]) as Vec3;
 
   // Development: the stock forms the image (custom LUTs develop on the neutral base first)
-  const stock = scaleStock(LOOKS.find(x => x.id === p.look) ?? LOOKS[0], p.boldness ?? 1);
-  const base = LOOKS[0];
+  const picked = LOOKS.find(x => x.id === p.look) ?? NEUTRAL;
+  const stock = scaleStock(picked, p.boldness ?? 1);
+  const base = NEUTRAL;
   const devBase = develop(lin, base, p.contrast);
-  const isBase = stock.id === base.id;
-  const devStock = isBase ? devBase : develop(lin, stock, p.contrast);
   const encBase = printBlack(devBase.map(toSrgb) as Vec3, base);
-  const encStock = isBase ? encBase : printBlack(devStock.map(toSrgb) as Vec3, stock);
-  let o = encStock.map((v, i) => mix(encBase[i], v, p.lookStrength)) as Vec3;
-  if (!isBase) { const toned = toneSplit(o, stock); o = o.map((v, i) => mix(v, toned[i], p.lookStrength)) as Vec3; }
+  let o: Vec3;
+  if (picked.sim) {
+    // Film stocks: the simulator output, pushed away from (boldness > default) or
+    // pulled toward (boldness < default) the neutral base in display space; at the
+    // default boldness the film renders exactly as simulated. Look strength then
+    // mixes the result against the neutral base.
+    const sim = filmDevelop(lin, picked.sim, p.contrast);
+    const kb = (p.boldness ?? DEFAULT_BOLDNESS) / DEFAULT_BOLDNESS;
+    const bold = sim.map((v, i) => clamp01(encBase[i] + (v - encBase[i]) * kb)) as Vec3;
+    o = bold.map((v, i) => mix(encBase[i], v, p.lookStrength)) as Vec3;
+  } else {
+    const isBase = stock.id === base.id;
+    const devStock = isBase ? devBase : develop(lin, stock, p.contrast);
+    const encStock = isBase ? encBase : printBlack(devStock.map(toSrgb) as Vec3, stock);
+    o = encStock.map((v, i) => mix(encBase[i], v, p.lookStrength)) as Vec3;
+    if (!isBase) { const toned = toneSplit(o, stock); o = o.map((v, i) => mix(v, toned[i], p.lookStrength)) as Vec3; }
+  }
 
   // Shadows / highlights shaping (display-referred)
   if (p.highlights || p.shadows) {
@@ -295,6 +367,7 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
 
 /** Bake the full color transform into an RGB float LUT (red index fastest, .cube order). */
 export function bakeLut(p: LabParams, custom: CustomLut | null, size = 33): Float32Array {
+  prepareLook(p);
   const out = new Float32Array(size ** 3 * 3), s = 1 / (size - 1);
   let i = 0;
   for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
@@ -346,6 +419,7 @@ export function writeCube(lut: Float32Array, size: number, title: string): strin
 
 /** Autodesk .3dl: 10-bit input shaper, 12-bit output, 17 points, blue varies fastest. */
 export function write3dl(p: LabParams, custom: CustomLut | null): string {
+  prepareLook(p);
   const n = 17, s = 1 / (n - 1);
   const lines = ["# Made in Chroma Lab", Array.from({ length: n }, (_, i) => Math.round(i * 1023 / (n - 1))).join(" ")];
   for (let r = 0; r < n; r++) for (let g = 0; g < n; g++) for (let b = 0; b < n; b++) {
@@ -357,6 +431,7 @@ export function write3dl(p: LabParams, custom: CustomLut | null): string {
 
 /** Level-8 HALD CLUT (512×512): the identity image run through the transform. */
 export function haldClut(p: LabParams, custom: CustomLut | null): ImageData {
+  prepareLook(p);
   const level = 8, cube = level * level, size = level * level * level; // 64 steps per channel, 512px
   const img = new ImageData(size, size);
   let i = 0;
