@@ -4,26 +4,34 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
-import { isAppRoute } from "@/lib/app-routes";
+import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
+import { NAV } from "@/components/layout/nav-items";
 
 const NAV_ITEMS = [
-  { href: "/studio", label: "Studio", testid: "nav-studio" },
-  { href: "/lab", label: "Lab", testid: "nav-lab" },
-  { href: "/workflows", label: "Workflows", testid: "nav-workflows" },
-  { href: "/learn", label: "Learn", testid: "nav-learn" },
-  { href: "/upgrade", label: "Pricing", testid: "nav-pricing" },
+  { href: NAV.create.href, label: NAV.create.label, testid: "nav-studio" },
+  { href: NAV.edit.href, label: NAV.edit.label, testid: "nav-lab" },
+  { href: NAV.guides.href, label: NAV.guides.label, testid: "nav-workflows" },
+  { href: NAV.learn.href, label: NAV.learn.label, testid: "nav-learn" },
+  { href: NAV.plans.href, label: NAV.plans.label, testid: "nav-pricing" },
 ];
 
 export function NavBar() {
   const [location] = useLocation();
-  const { user, logoutMutation } = useAuth();
+  const { user, isLoading, logoutMutation } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
 
-  // App sections render their own chrome; the marketing bar stays out of the way.
-  // Auth is a focused page and carries its own wordmark. A signed-in home is an
-  // app section too, and would otherwise show two sets of navigation.
-  if (isAppRoute(location) || location === "/auth" || (location === "/" && user)) return null;
+  // Signed in, every product page lives in the app shell, so the marketing bar
+  // steps aside (also while auth is still loading, to avoid a flash of it).
+  // Edit (/lab) is an app section even signed out, with its own header and
+  // tab bar. Auth is a focused page and carries its own wordmark.
+  if (
+    location === "/auth" ||
+    isPublicAppRoute(location) ||
+    ((user || isLoading) && isAppRoute(location))
+  ) {
+    return null;
+  }
 
   return (
     <nav className="nav-instrument">

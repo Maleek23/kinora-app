@@ -5,9 +5,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
-import { AuthProvider } from "@/hooks/use-auth";
+import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { NavBar } from "@/components/layout/NavBar";
-import { AppRoute } from "@/lib/protected-route";
+import { AppRoute, ShellRoute } from "@/lib/protected-route";
+import { AppShell } from "@/components/layout/AppShell";
+import { BottomTabs } from "@/components/layout/BottomTabs";
+import { NAV } from "@/components/layout/nav-items";
+import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
+import { useEffect } from "react";
 import { CinemaBackground } from "@/components/visual/CinemaBackground";
 import { ColorParticles3D } from "@/components/visual/ColorParticles3D";
 import Home from "@/pages/Home";
@@ -24,7 +29,6 @@ import ResetPassword from "@/pages/auth/ResetPassword";
 import Upgrade from "@/pages/user/Upgrade";
 import LearnMore from "@/pages/info/LearnMore";
 import AccountSettings from "@/pages/user/AccountSettings";
-import Dashboard from "@/pages/user/Dashboard";
 import Resources from "@/pages/info/Resources";
 import InstallLuts from "@/pages/info/InstallLuts";
 import LutFormats from "@/pages/info/LutFormats";
@@ -37,12 +41,21 @@ import NotFound from "@/pages/not-found";
 
 function Router() {
   const [location] = useLocation();
+  const { user } = useAuth();
+  const showTabs = (!!user && isAppRoute(location)) || isPublicAppRoute(location);
+
+  // Lets CSS pad page content above the phone tab bar only while it is shown.
+  useEffect(() => {
+    if (showTabs) document.body.dataset.bottomTabs = "1";
+    else delete document.body.dataset.bottomTabs;
+  }, [showTabs]);
+
   return (
     <>
-      {!location.startsWith("/lab") && <NavBar />}
+      <NavBar />
       <Switch>
-        <Route path="/" component={Home} />
-        <Route path="/lab" component={Lab} />
+        <ShellRoute path="/" component={Home} title="Home" description="Your LUTs, usage and the ways in" />
+        <Route path="/lab" component={LabRoute} />
         <Route path="/visuals">
           {() => {
             window.location.href = '/';
@@ -53,16 +66,14 @@ function Router() {
         <AppRoute
           path="/studio"
           component={Studio}
-          title="Studio"
-          description="Source → analyze → refine → preview → export"
-          bare
+          title={NAV.create.label}
+          description="Source → read colours → refine → preview → export"
+          flush
         />
-        <AppRoute
-          path="/dashboard"
-          component={Dashboard}
-          title="Dashboard"
-          description="Usage, saved LUTs and quick actions"
-        />
+        {/* Dashboard merged into Home; keep the query (e.g. ?upgrade=success). */}
+        <Route path="/dashboard">
+          {() => <Redirect to={"/" + window.location.search} replace />}
+        </Route>
         <AppRoute
           path="/settings"
           component={AccountSettings}
@@ -72,23 +83,23 @@ function Router() {
         <AppRoute
           path="/convert"
           component={Convert}
-          title="Convert"
-          description="Reformat an existing LUT file"
+          title={NAV.convert.label}
+          description="Change a LUT's file format"
         />
         <AppRoute
           path="/analyze"
           component={Analyze}
-          title="Analyze"
-          description="Scan a LUT for banding and quality issues"
+          title={NAV.check.label}
+          description={NAV.check.hint}
         />
         <AppRoute
           path="/optimize"
           component={Optimize}
-          title="Optimize"
-          description="Remove invalid points and smooth gradients"
+          title={NAV.repair.label}
+          description={NAV.repair.hint}
         />
-        <Route path="/workflows" component={Workflows} />
-        <Route path="/learn" component={Learn} />
+        <ShellRoute path="/workflows" component={Workflows} title={NAV.guides.label} description={NAV.guides.hint} />
+        <ShellRoute path="/learn" component={Learn} title={NAV.learn.label} description={NAV.learn.hint} />
         {/* Legacy routes -> Studio (client-side, so auth state is preserved) */}
         <Route path="/generate">
           <Redirect to="/studio" />
@@ -105,13 +116,29 @@ function Router() {
         <Route path="/terms" component={Terms} />
         <Route path="/about" component={About} />
         <Route path="/support" component={Support} />
-        <Route path="/upgrade" component={Upgrade} />
+        <ShellRoute path="/upgrade" component={Upgrade} title={NAV.plans.label} description="Plans & limits" />
         <Route path="/auth" component={AuthPage} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route path="/reset-password" component={ResetPassword} />
         <Route component={NotFound} />
       </Switch>
+      {showTabs && <BottomTabs />}
     </>
+  );
+}
+
+/**
+ * Edit (/lab). Signed in, its gallery and My looks sit inside the app shell;
+ * signed out it stands alone. Either way the editor and camera go full-screen.
+ */
+function LabRoute() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
+  if (!user) return <Lab />;
+  return (
+    <AppShell title={NAV.edit.label} description={NAV.edit.hint} flush>
+      <Lab inShell />
+    </AppShell>
   );
 }
 

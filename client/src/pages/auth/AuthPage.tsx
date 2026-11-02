@@ -1,13 +1,19 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { Redirect, Link } from "wouter";
+import { Redirect, Link, useSearch } from "wouter";
 import { Footer } from "@/components/layout/Footer";
+import { authReason, safeNext } from "@/lib/app-routes";
 
 type Mode = "register" | "login";
 
 export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
-  const [mode, setMode] = useState<Mode>("register");
+  const search = useSearch();
+  const params = new URLSearchParams(search);
+  // Where to go after sign-in/sign-up: a same-origin path only, else Home.
+  const next = safeNext(params.get("next"));
+  const reason = authReason(next);
+  const [mode, setMode] = useState<Mode>(params.get("mode") === "login" ? "login" : "register");
   const [loginData, setLoginData] = useState({ email: "", password: "" });
   const [registerData, setRegisterData] = useState({
     email: "",
@@ -25,7 +31,7 @@ export default function AuthPage() {
   }, []);
 
   if (user) {
-    return <Redirect to="/studio" />;
+    return <Redirect to={next ?? "/"} replace />;
   }
 
   const handleLogin = (e: React.FormEvent) => {
@@ -50,8 +56,13 @@ export default function AuthPage() {
               Account
             </p>
             <h1>{mode === "register" ? "Create an account" : "Sign in"}</h1>
+            {reason && (
+              <p className="auth-reason" role="status" data-testid="auth-reason">
+                {reason}
+              </p>
+            )}
             <p className="auth-lede">
-              Turn a reference frame into a .cube LUT, then measure what it misses.
+              Turn any image's colour into a LUT, then see exactly how close the match is.
             </p>
 
             <div className="auth-tabs" role="tablist" aria-label="Account">
@@ -109,11 +120,11 @@ export default function AuthPage() {
                   <span className="auth-label">Plan</span>
                   <div className="auth-plan-note" data-testid="tier-readout">
                     <span>Free</span>
-                    <span>3 generations a month</span>
+                    <span>3 LUTs a month</span>
                   </div>
                   <span className="auth-hint">
                     Accounts start on Free. Paid plans are activated from{" "}
-                    <Link href="/upgrade">pricing</Link>.
+                    <Link href="/upgrade">Plans</Link>.
                   </span>
                 </div>
 
@@ -249,7 +260,7 @@ export default function AuthPage() {
           <aside className="auth-aside">
             <h2 className="studio-kicker">Included</h2>
             <ul className="auth-lines">
-              <li>3 generations a month</li>
+              <li>3 LUTs a month</li>
               <li>17³ lattice, .cube export</li>
               <li>Single-image solve with measured ΔE00</li>
               <li>Everything runs on this machine</li>

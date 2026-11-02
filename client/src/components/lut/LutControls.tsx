@@ -286,12 +286,12 @@ export function LutControls({
             {isGenerating ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Generating LUT...
+                Creating LUT…
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4 mr-2" />
-                Generate LUT
+                Create LUT
               </>
             )}
           </Button>

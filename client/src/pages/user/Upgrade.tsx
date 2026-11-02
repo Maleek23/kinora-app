@@ -6,21 +6,34 @@ import { Badge } from "@/components/ui/badge";
 import { Check, X, Sparkles, Zap, Crown, Film, Lightbulb, Layers, Shield, Lock, CreditCard } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import { Redirect } from "wouter";
+import { useLocation } from "wouter";
+import { Loader2 } from "lucide-react";
 import { TIER_CONFIG, TierType } from "@/lib/tier-utils";
 
 export default function Upgrade() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
+  const [, navigate] = useLocation();
   const [isLoading, setIsLoading] = useState<TierType | null>(null);
 
-  if (!user) {
-    return <Redirect to="/auth" />;
+  // Plans are public. Wait for auth so a signed-in visitor is never bounced
+  // (this used to redirect to /auth while the session was still loading).
+  if (authLoading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-border" />
+      </div>
+    );
   }
 
-  const currentTier = (user.tier as TierType) || "free";
+  // null = signed out: every plan button leads to sign-in, then back here.
+  const currentTier: TierType | null = user ? ((user.tier as TierType) || "free") : null;
 
   const handleUpgrade = async (tier: TierType) => {
+    if (!user) {
+      navigate(tier === "free" ? "/auth?next=/" : "/auth?next=/upgrade");
+      return;
+    }
     if (tier === "free") return;
 
     try {
@@ -76,7 +89,7 @@ export default function Upgrade() {
         <div className="text-center mb-12">
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">
             <span className="text-foreground">
-              Choose Your Plan
+              Plans
             </span>
           </h1>
           <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto">
@@ -124,10 +137,22 @@ export default function Upgrade() {
               </ul>
             </CardContent>
             <CardFooter className="mt-auto">
-              <Button variant="outline" className="w-full" disabled>
-                <Film className="w-4 h-4 mr-2" />
-                {currentTier === "free" ? "Current Plan" : "Downgrade"}
-              </Button>
+              {currentTier === null ? (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => handleUpgrade("free")}
+                  data-testid="button-subscribe-free"
+                >
+                  <Film className="w-4 h-4 mr-2" />
+                  Start free
+                </Button>
+              ) : (
+                <Button variant="outline" className="w-full" disabled>
+                  <Film className="w-4 h-4 mr-2" />
+                  {currentTier === "free" ? "Current Plan" : "Downgrade"}
+                </Button>
+              )}
             </CardFooter>
           </Card>
 
@@ -193,7 +218,7 @@ export default function Upgrade() {
                 ) : (
                   <>
                     <Layers className="w-4 h-4 mr-2" />
-                    {currentTier === "free" ? "Upgrade" : "Switch Plan"}
+                    {currentTier === null ? "Choose Creator" : currentTier === "free" ? "Upgrade" : "Switch Plan"}
                   </>
                 )}
               </Button>
@@ -272,7 +297,7 @@ export default function Upgrade() {
                 ) : (
                   <>
                     <Crown className="w-4 h-4 mr-2" />
-                    {currentTier === "free" || currentTier === "creator" ? "Upgrade" : "Switch Plan"}
+                    {currentTier === null ? "Choose Pro" : currentTier === "free" || currentTier === "creator" ? "Upgrade" : "Switch Plan"}
                   </>
                 )}
               </Button>

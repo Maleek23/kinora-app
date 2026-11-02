@@ -8,10 +8,11 @@ export function Footer() {
       <div className="footer-instrument-inner">
         <span className="studio-mark">Chroma</span>
         <nav aria-label="Footer">
-          <Link href="/studio">Studio</Link>
-          <Link href="/workflows">Workflows</Link>
+          <Link href="/studio">Create LUT</Link>
+          <Link href="/lab">Edit</Link>
+          <Link href="/workflows">Editor guides</Link>
           <Link href="/learn">Learn</Link>
-          <Link href="/upgrade">Pricing</Link>
+          <Link href="/upgrade">Plans</Link>
           <Link href="/about" data-testid="link-about">
             About
           </Link>

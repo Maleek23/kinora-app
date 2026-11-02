@@ -35,13 +35,13 @@ export default function Workflows() {
   return (
     <PageShell
       icon={<Clapperboard className="w-7 h-7 text-primary" />}
-      title="Editor Workflows"
+      title="Editor guides"
       subtitle="Take a Chroma LUT from your reference image into DaVinci Resolve, Premiere Pro, Final Cut Pro, After Effects, Avid, or CapCut — with a step-by-step recipe for each."
       width="lg"
       actions={
         <Link href="/studio">
           <Button className="bg-primary text-white">
-            Generate a LUT <ArrowRight className="w-4 h-4 ml-2" />
+            Create a LUT <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
         </Link>
       }

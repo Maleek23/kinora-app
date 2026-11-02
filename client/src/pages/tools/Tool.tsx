@@ -30,7 +30,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import type { LutAnalysis, LutResponse } from "@shared/schema";
 import { getUserTier, isGridSizeAllowed, isFormatAllowed } from "@/lib/tier-utils";
 import { queryClient } from "@/lib/queryClient";
@@ -42,7 +42,7 @@ const STEP_ORDER: FlowStep[] = ["source", "analyze", "refine", "preview", "expor
 
 const STEPS: Array<{ id: FlowStep; label: string; hint: string; icon: LucideIcon }> = [
   { id: "source", label: "Source", hint: "Image, video, or pair", icon: Upload },
-  { id: "analyze", label: "Analyze", hint: "Extract color science", icon: BarChart3 },
+  { id: "analyze", label: "Read colours", hint: "Sampling your image", icon: BarChart3 },
   { id: "refine", label: "Refine", hint: "Intensity, grid, format", icon: SlidersHorizontal },
   { id: "preview", label: "Preview", hint: "Before / after", icon: Eye },
   { id: "export", label: "Export", hint: "Download & deliver", icon: Download },
@@ -446,9 +446,9 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
     if (isStepLocked(next)) {
       const missing =
         next === "export"
-          ? "Generate a LUT first."
+          ? "Create a LUT first."
           : next === "preview"
-            ? "Analyze a source first."
+            ? "Add a source first."
             : "Upload a source first.";
       toast({
         title: "Step locked",
@@ -625,7 +625,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
             );
           })}
         </ol>
-        <div className="studio-rail-foot">
+        <div className="studio-rail-foot hidden md:block">
           {gridSize}³ lattice<br />
           {(Number(gridSize) ** 3).toLocaleString()} cells<br />
           tetrahedral
@@ -664,7 +664,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
               </div>
               
               <p className="studio-note text-center">
-                Pair solve · CIEDE2000 · tetrahedral · .cube .3dl .lut .dctl
+                Exports .cube .3dl .lut .dctl
               </p>
             </div>
 
@@ -672,9 +672,9 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
             <div className="mx-auto mt-6 grid max-w-2xl grid-cols-3 gap-2" data-testid="source-type-picker">
               {(
                 [
-                  { id: "image", label: "Single image", hint: "Look-inspired", icon: ImageIcon },
-                  { id: "video", label: "Video clip", hint: "Averaged frames", icon: Film },
-                  { id: "pair", label: "Before / After", hint: "Exact solve", icon: GitCompare },
+                  { id: "image", label: "Single image", hint: "Quick look from one image", icon: ImageIcon },
+                  { id: "video", label: "Video clip", hint: "Average look across a clip", icon: Film },
+                  { id: "pair", label: "Before / After", hint: "Most accurate: same shot before & after", icon: GitCompare },
                 ] as const
               ).map((opt) => {
                 const Icon = opt.icon;
@@ -747,9 +747,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
             {/* Method note, set as instrument copy rather than a how-to card */}
             <div className="mt-8 border-t border-border pt-4">
               <p className="studio-note">
-                {mediaType === "video"
-                  ? "Upload a clip, then the solver samples frames across it and merges them. A clip is still an approximation — a matched before/after pair is a measurement."
-                  : "Upload a reference, then the solver builds the grid. A single frame is an approximation — a matched before/after pair is a measurement."}
+                Pick a source. One image gives an approximate look; a before/after pair of the same shot gives a measured match.
               </p>
             </div>
 
@@ -952,7 +950,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                         disabled={isGenerating}
                         data-testid="button-generate-preview"
                       >
-                        {isGenerating ? "Generating LUT..." : "Generate LUT"}
+                        {isGenerating ? "Creating LUT…" : "Create LUT"}
                       </Button>
                     </CardContent>
                   </Card>
@@ -1064,12 +1062,18 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                       previewData={exportPreview ? lutResult.previewData : undefined}
                       onReset={handleReset}
                     />
+                    <div className="studio-handoff" data-testid="studio-to-lab">
+                      <p>See how the look feels on your own photos and clips.</p>
+                      <Link href="/lab" className="studio-btn-ghost" data-testid="button-try-in-lab">
+                        Try this look on your photos → Edit
+                      </Link>
+                    </div>
                     <EditorWorkflowCard lutFilename={lutResult.filename} intensity={intensity} />
                   </>
                 ) : (
                   <Card className="bg-card">
                     <CardContent className="p-5 text-sm text-muted-foreground">
-                      Generate a LUT first — your download and editor recipes will appear here.
+                      Create a LUT first — your download and editor recipes will appear here.
                     </CardContent>
                   </Card>
                 )}
@@ -1087,7 +1091,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
               <b className="uppercase">{user.tier}</b>
             </div>
             <div className="studio-row">
-              <span>Conversions</span>
+              <span>LUTs this month</span>
               <b>{isFree ? `${conversionsUsed}/3` : "—"}</b>
             </div>
             <div className="studio-row">
@@ -1141,7 +1145,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                 <b>{lutResult.fidelity.maxDeltaE.toFixed(2)}</b>
               </div>
               <div className="studio-row">
-                <span>Coverage</span>
+                <span>Colours sampled</span>
                 <b>{(lutResult.fidelity.coverage * 100).toFixed(1)}<small>%</small></b>
               </div>
             </div>

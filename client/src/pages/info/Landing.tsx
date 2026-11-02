@@ -23,7 +23,7 @@ const WAYS_IN = [
 
 const TOOLS = [
   {
-    name: "Analyze",
+    name: "Check LUT",
     body: "Out-of-range points, banding runs, and a 0\u2013100 score before a LUT reaches a session.",
   },
   {
@@ -31,7 +31,7 @@ const TOOLS = [
     body: "Read .cube, .3dl or .lut and re-export, so a look can move between tools that disagree on formats.",
   },
   {
-    name: "Optimize",
+    name: "Repair LUT",
     body: "Clamp out-of-range values and clear NaN points, so a LUT that trips a validator still gets through.",
   },
   {
@@ -50,7 +50,6 @@ const SPECS = [
 const MEASURED = [
   { k: "Mean \u0394E00", v: "2.66" },
   { k: "p95", v: "6.59" },
-  { k: "Maximum", v: "77.50" },
   { k: "Reproduced", v: "48\u201383", small: true },
 ];
 
@@ -118,7 +117,7 @@ const PLANS: Array<{
     name: "Free",
     price: "$0",
     cadence: "to start",
-    lines: ["3 generations / month", "17\u00b3 grid", ".cube only", "3 saved LUTs"],
+    lines: ["3 LUTs / month", "17\u00b3 grid", ".cube only", "3 saved LUTs"],
     cta: "Create account",
     href: "/auth",
   },
@@ -126,7 +125,7 @@ const PLANS: Array<{
     name: "Creator",
     price: "$7",
     cadence: "per month",
-    lines: ["Unlimited generations", "17\u00b3 \u00b7 33\u00b3", ".cube .3dl .look", "30 saved LUTs"],
+    lines: ["Unlimited LUTs", "17\u00b3 \u00b7 33\u00b3", ".cube .3dl .look", "30 saved LUTs"],
     cta: "Upgrade",
     href: "/upgrade",
   },
@@ -162,27 +161,22 @@ export default function Landing() {
         {/* ---------- hero ---------- */}
         <section className="studio-hero">
           <div className="studio-hero-main">
-            <p className="studio-kicker">LUT solver · CIEDE2000</p>
-            <h1>A reference, reduced to a lattice.</h1>
+            <p className="studio-kicker">Colour looks for photo &amp; video</p>
+            <h1>Turn any image's colour into a LUT.</h1>
             <p className="studio-lede">
-              Chroma fits a 3D LUT to a matched before/after pair and reports the residual in{" "}
-              <b>ΔE00</b> — mean, p95, maximum — on the frames you supplied.
+              Upload a still you love — or a before/after pair — and get a LUT for Resolve,
+              Premiere, Final Cut and CapCut. We show you exactly how close the match is.
             </p>
-            <dl className="studio-specs">
-              {SPECS.map((s) => (
-                <div key={s.k}>
-                  <dt>{s.k}</dt>
-                  <dd>{s.v}</dd>
-                </div>
-              ))}
-            </dl>
             <div className="studio-cta">
-              <Link href="/studio" className="studio-btn">
-                Open Studio
+              <Link href="/studio" className="studio-btn" data-testid="landing-create">
+                Create a LUT
               </Link>
-              <Link href="/learn" className="studio-link">
-                Read the method
+              <Link href="/lab" className="studio-btn-ghost" data-testid="landing-edit">
+                Edit a photo free
               </Link>
+              <a href="#how-it-works" className="studio-link">
+                How it works
+              </a>
             </div>
           </div>
           <aside className="studio-hero-note">
@@ -194,24 +188,6 @@ export default function Landing() {
             </p>
           </aside>
         </section>
-
-        {/* ---------- measured strip ---------- */}
-        <section aria-label="Measured residual" className="studio-stats">
-          {MEASURED.map((m) => (
-            <div key={m.k} className="studio-stat">
-              <span>{m.k}</span>
-              <b>
-                {m.v}
-                {m.small && <small>%</small>}
-              </b>
-            </div>
-          ))}
-        </section>
-        <p className="studio-fine">
-          In-sample on four reference grades, fitted at 65³; reproduction = 1 − residual ΔE00 /
-          grade ΔE00. The maximum is one outlier pixel — p95 is the working figure. Expect more
-          residual on new footage.
-        </p>
 
         {/* ---------- screenshots ---------- */}
         <section className="studio-section" id="studio-shots">
@@ -236,6 +212,47 @@ export default function Landing() {
                 </figcaption>
               </figure>
             ))}
+          </div>
+        </section>
+
+        {/* ---------- for colourists: specs + measured residual ---------- */}
+        <section className="studio-section" id="for-colourists">
+          <div className="studio-section-head">
+            <h2>For colourists.</h2>
+            <span className="studio-kicker">Specs · measured residual</span>
+          </div>
+          <div className="studio-colourists">
+            <div>
+              <p className="studio-lede" style={{ marginTop: 0 }}>
+                Chroma fits a 3D LUT to a matched before/after pair and reports the residual in{" "}
+                <b>ΔE00</b> — mean and p95 — on the frames you supplied.
+              </p>
+              <dl className="studio-specs">
+                {SPECS.map((s) => (
+                  <div key={s.k}>
+                    <dt>{s.k}</dt>
+                    <dd>{s.v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div>
+              <div aria-label="Measured residual" className="studio-stats" style={{ padding: 0 }}>
+                {MEASURED.map((m) => (
+                  <div key={m.k} className="studio-stat">
+                    <span>{m.k}</span>
+                    <b>
+                      {m.v}
+                      {m.small && <small>%</small>}
+                    </b>
+                  </div>
+                ))}
+              </div>
+              <p className="studio-fine" style={{ padding: 0, marginTop: 10 }}>
+                In-sample on four reference grades, fitted at 65³; reproduction = 1 − residual
+                ΔE00 / grade ΔE00. p95 is the working figure. Expect more residual on new footage.
+              </p>
+            </div>
           </div>
         </section>
 
@@ -291,7 +308,7 @@ export default function Landing() {
         </section>
 
         {/* ---------- ways in ---------- */}
-        <section className="studio-section">
+        <section className="studio-section" id="how-it-works">
           <div className="studio-section-head">
             <h2>Bring a reference. Take a LUT.</h2>
             <span className="studio-kicker">Three ways in</span>
@@ -326,7 +343,7 @@ export default function Landing() {
         {/* ---------- pricing ---------- */}
         <section className="studio-section">
           <div className="studio-section-head">
-            <h2>Pricing</h2>
+            <h2>Plans</h2>
             <span className="studio-kicker">No seats, no call</span>
           </div>
           <div className="studio-plans">

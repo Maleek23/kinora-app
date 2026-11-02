@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download,
@@ -70,14 +70,32 @@ const slug = (s: string) => s.trim().replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g
 
 // ---------------------------------------------------------------- page
 
-export default function Lab() {
+export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [active, setActive] = useState<GalleryItem | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<"gallery" | "library">("gallery");
   const [camera, setCamera] = useState(false);
+  const search = useSearch();
+  const [, navigate] = useLocation();
 
   useEffect(() => { gallery.list().then(list => { setItems(list); setLoaded(true); }); }, []);
+
+  // /lab?camera=1 (the Camera tab) opens straight into the camera.
+  const cameraParam = new URLSearchParams(search).get("camera") === "1";
+  useEffect(() => { if (cameraParam) { setActive(null); setCamera(true); } }, [cameraParam]);
+  const closeCamera = useCallback(() => {
+    setCamera(false);
+    if (cameraParam) navigate("/lab", { replace: true });
+  }, [cameraParam, navigate]);
+
+  // The editor and camera are focused tools: full screen, no tab bar.
+  const focused = !!active || camera;
+  useEffect(() => {
+    if (focused) document.body.dataset.focusTool = "1";
+    else delete document.body.dataset.focusTool;
+    return () => { delete document.body.dataset.focusTool; };
+  }, [focused]);
 
   const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = DEFAULT_PARAMS) => {
     const now = Date.now();
@@ -107,26 +125,31 @@ export default function Lab() {
   }, []);
 
   return (
-    <div style={theme} className="fixed inset-0 z-50 flex flex-col bg-[var(--lab-bg)] text-[var(--lab-fg)] font-sans select-none">
+    <div
+      style={theme}
+      className={`${active
+        ? "fixed inset-0 z-50"
+        : inShell ? "min-h-[calc(100vh-56px)]" : "min-h-screen"} flex flex-col bg-[var(--lab-bg)] text-[var(--lab-fg)] font-sans select-none`}
+    >
       {camera && (
         <CameraView
-          onClose={() => setCamera(false)}
-          onCapture={(blob, params) => { setCamera(false); addFiles([blob], [`Shot ${new Date().toLocaleTimeString()}`], params); }}
+          onClose={closeCamera}
+          onCapture={(blob, params) => { closeCamera(); addFiles([blob], [`Shot ${new Date().toLocaleTimeString()}`], params); }}
         />
       )}
       {active
         ? <Editor key={active.id} item={active} onSave={save} onClose={() => setActive(null)} />
         : view === "library"
-          ? <LibraryView onBack={() => setView("gallery")} />
-          : <Gallery items={items} loaded={loaded} onOpen={setActive} onAdd={addFiles} onSample={loadSample} onRemove={remove} onLibrary={() => setView("library")} onCamera={() => setCamera(true)} />}
+          ? <LibraryView inShell={inShell} onBack={() => setView("gallery")} />
+          : <Gallery inShell={inShell} items={items} loaded={loaded} onOpen={setActive} onAdd={addFiles} onSample={loadSample} onRemove={remove} onLibrary={() => setView("library")} onCamera={() => setCamera(true)} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- gallery
 
-function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera }: {
-  items: GalleryItem[]; loaded: boolean;
+function Gallery({ inShell, items, loaded, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera }: {
+  inShell: boolean; items: GalleryItem[]; loaded: boolean;
   onOpen: (i: GalleryItem) => void; onAdd: (f: File[]) => void; onSample: () => void; onRemove: (id: string) => void; onLibrary: () => void; onCamera: () => void;
 }) {
   const [selecting, setSelecting] = useState(false);
@@ -144,12 +167,12 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove, onLibrary, 
   return (
     <>
       <header className="flex items-center gap-2 border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-3 pt-[max(12px,env(safe-area-inset-top))]">
-        <Link href="/" className="text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" aria-label="Back to Chroma"><ArrowLeft className="h-5 w-5" /></Link>
-        <div className="flex items-baseline gap-3">
-          <span className="studio-mark">Chroma</span>
-          <h1 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">Lab · Photo &amp; video</h1>
+        <Link href="/" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" aria-label="Back to Home" data-testid="lab-back"><ArrowLeft className="h-5 w-5" /></Link>
+        <div className="flex min-w-0 items-baseline gap-3">
+          {!inShell && <span className="studio-mark hidden sm:inline">Chroma</span>}
+          <h1 className="truncate whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Edit<span className="hidden sm:inline"> · Photos &amp; video</span></h1>
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <button type="button" onClick={onLibrary} className="flex items-center gap-1.5 rounded-sm border border-[var(--lab-line)] px-3 py-1.5 text-sm" data-testid="lab-library">
             <Library className="h-4 w-4" /><span className="hidden sm:inline">My looks</span>
           </button>
@@ -172,11 +195,11 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove, onLibrary, 
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]">
+      <main className={`${inShell ? "" : "with-bottom-tabs "}flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]`}>
         {loaded && items.length === 0 && (
           <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
             
-            <p className="studio-kicker">Colour lab</p>
+            <p className="studio-kicker">Edit · photos &amp; video</p>
             <h2 className="text-4xl font-normal leading-none tracking-[-0.04em]">Make a look once.<br />Use it everywhere.</h2>
             <p className="text-sm text-[var(--lab-muted)]">
               Import a photo or video, shape its tone, color and texture, then check how it reads on phones, laptops, TVs and print.
@@ -678,7 +701,7 @@ function SaveLookForm({ existing, defaultName, onSave, onCancel }: {
 }
 
 /** Every saved look, grouped by category, plus Chroma's own stocks as a pack. */
-function LibraryView({ onBack }: { onBack: () => void }) {
+function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void }) {
   const [looks, setLooks] = useState<SavedLook[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   useEffect(() => { library.list().then(setLooks); }, []);
@@ -706,13 +729,13 @@ function LibraryView({ onBack }: { onBack: () => void }) {
   return (
     <>
       <header className="flex items-center gap-2 border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-3 pt-[max(12px,env(safe-area-inset-top))]">
-        <button type="button" onClick={onBack} aria-label="Back to gallery" className="text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><ArrowLeft className="h-5 w-5" /></button>
-        <div className="flex items-baseline gap-3">
-          <span className="studio-mark">Chroma</span>
-          <h1 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">My looks</h1>
+        <button type="button" onClick={onBack} aria-label="Back to your photos" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><ArrowLeft className="h-5 w-5" /></button>
+        <div className="flex min-w-0 items-baseline gap-3">
+          {!inShell && <span className="studio-mark hidden sm:inline">Chroma</span>}
+          <h1 className="truncate whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Edit · My looks</h1>
         </div>
       </header>
-      <main className="flex-1 overflow-y-auto px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]">
+      <main className={`${inShell ? "" : "with-bottom-tabs "}flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]`}>
         {status && <p className="mt-3 text-xs text-[var(--lab-muted)]" role="status">{status}</p>}
         {categories.length === 0 && (
           <p className="mt-6 max-w-md text-sm text-[var(--lab-muted)]">
