@@ -1005,3 +1005,9 @@ body[data-focus-tool] .bottom-tabs{display:none}
 /* Focus rings that stay visible on dark editing surfaces and over glass */
 .darkroom :focus-visible{outline-color:var(--dr-accent)}
 .glass :focus-visible{outline-color:#fff}
+
+/* iPhone app camera: the native preview sits behind a transparent web view,
+   so everything except the camera controls steps out of the way. */
+html.native-camera, html.native-camera body, html.native-camera #root { background: transparent !important; }
+html.native-camera body * { visibility: hidden; }
+html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { visibility: visible; }

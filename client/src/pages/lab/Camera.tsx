@@ -4,6 +4,8 @@ import { DEFAULT_PARAMS, LOOKS, bakeLut, pickLook, type LabParams } from "@/lib/
 import { SectionChips, looksFor, type LookFilter } from "./SectionChips";
 import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame } from "@/lib/lab/video";
+import { isNativeCamera } from "@/lib/native/camera";
+import { NativeCameraView } from "./NativeCamera";
 
 /**
  * Lab camera. The viewfinder can show the chosen stock live, or stay clean so
@@ -12,10 +14,14 @@ import { onEachFrame } from "@/lib/lab/video";
  * multi-exposure capture). Shots are saved as untouched originals with the look
  * attached, so they stay fully editable.
  */
-export function CameraView({ onCapture, onClose }: {
-  onCapture: (blob: Blob, params: LabParams) => void;
-  onClose: () => void;
-}) {
+type CameraProps = { onCapture: (blob: Blob, params: LabParams) => void; onClose: () => void };
+
+/** Inside the iPhone app the native RAW camera is used; in a browser, the web camera. */
+export function CameraView(props: CameraProps) {
+  return isNativeCamera() ? <NativeCameraView {...props} /> : <WebCameraView {...props} />;
+}
+
+function WebCameraView({ onCapture, onClose }: CameraProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const rendererRef = useRef<LabRenderer | null>(null);
