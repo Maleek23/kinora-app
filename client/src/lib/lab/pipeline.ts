@@ -29,6 +29,8 @@ export interface LabParams {
   grainSize: number;   // 0.5..3
   halation: number;    // 0..1
   halationRadius: number; // 0.2..1
+  vignette?: number;   // 0..1 corner darkening (photo/video only, not in LUTs)
+  softness?: number;   // 0..1 gentle blur that softens phone sharpening (photo/video only)
   aspect: string;      // id from ASPECTS
 }
 
@@ -260,7 +262,7 @@ export function srgbToLab(c: Vec3): Vec3 {
   const fx = f(x), fy = f(yy), fz = f(z);
   return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
 }
-function labToSrgb(l: Vec3): Vec3 {
+export function labToSrgb(l: Vec3): Vec3 {
   const fy = (l[0] + 16) / 116, fx = fy + l[1] / 500, fz = fy - l[2] / 200;
   const inv = (t: number) => (t * t * t > 216 / 24389 ? t * t * t : (116 * t - 16) / (24389 / 27));
   const x = inv(fx) * 0.95047, yy = inv(fy), z = inv(fz) * 1.08883;

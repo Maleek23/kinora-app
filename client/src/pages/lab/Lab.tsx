@@ -4,7 +4,7 @@ import { goBack } from "@/lib/nav-history";
 import { SectionChips } from "./SectionChips";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
-  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers,
+  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
@@ -15,12 +15,14 @@ import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import JSZip from "jszip";
 import { CameraView } from "./Camera";
-import { decodeTo, fitPairs, type PairFit } from "@/lib/lab/pairs";
+import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
+import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildLook, combine, measure, type Analysis, type LookProfile, type LookStrengths } from "@/lib/lab/analyzer";
 import { dngToImage, isDng } from "@/lib/lab/dng";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
 type Tab = "looks" | "tone" | "color" | "texture" | "crop";
+type SourcePixels = { data: Uint8ClampedArray; width: number; height: number };
 
 /* Kinora's own design tokens, so Lab follows the platform palette and its light/dark mode */
 const theme = {
@@ -410,6 +412,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     r.render({
       grain: showOriginal ? 0 : params.grain, grainSize: params.grainSize,
       halation: showOriginal ? 0 : params.halation, halationRadius: params.halationRadius,
+      softness: showOriginal ? 0 : params.softness ?? 0, vignette: showOriginal ? 0 : params.vignette ?? 0,
       crop, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, outScale: 1,
     }, Math.round(dispW * dpr), Math.round(dispH * dpr));
   };
@@ -419,14 +422,14 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   });
 
   // Small copy of the current photo or video frame, for reference matching
-  const getSource = (): Uint8ClampedArray | null => {
+  const getSource = (edge = 512): SourcePixels | null => {
     const src: CanvasImageSource | null = videoRef.current ?? bitmapRef.current;
     if (!src || !srcSize.w) return null;
-    const s = Math.min(1, 512 / Math.max(srcSize.w, srcSize.h));
+    const s = Math.min(1, edge / Math.max(srcSize.w, srcSize.h));
     const c = document.createElement("canvas"); c.width = Math.round(srcSize.w * s); c.height = Math.round(srcSize.h * s);
     const ctx = c.getContext("2d", { willReadFrequently: true })!;
     ctx.drawImage(src, 0, 0, c.width, c.height);
-    return ctx.getImageData(0, 0, c.width, c.height).data;
+    return { data: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height };
   };
 
   const togglePlay = () => { const v = videoRef.current; if (!v) return; v.paused ? v.play() : v.pause(); };
@@ -439,7 +442,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
       videoRef.current?.pause();
       const { blob, ext } = await exportVideo({
         src: item.blob, lut: bakeLut(params, custom, 33), lutSize: 33,
-        state: { grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, crop: [0, 0, 1, 1], seed },
+        state: { grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, softness: params.softness ?? 0, vignette: params.vignette ?? 0, crop: [0, 0, 1, 1], seed },
         cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
       });
       const file = new File([blob], `${base}.${ext}`, { type: blob.type });
@@ -466,7 +469,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     r.setImage(full); r.setLut(bakeLut(params, custom, 33), 33);
     const fc = cropFor(ratio, full.width, full.height);
     const w = Math.round(full.width * fc[2]), h = Math.round(full.height * fc[3]);
-    r.render({ grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
+    r.render({ grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, softness: params.softness ?? 0, vignette: params.vignette ?? 0, crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
     full.close();
     const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.92));
     r.gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -553,6 +556,8 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
               <Slider label="Grain size" min={0.5} max={3} value={params.grainSize} defaultValue={1} onChange={v => setParams({ grainSize: v })} />
               <Slider label="Halation" min={0} max={1} value={params.halation} onChange={v => setParams({ halation: v })} />
               <Slider label="Halation spread" min={0.2} max={1} value={params.halationRadius} defaultValue={0.5} onChange={v => setParams({ halationRadius: v })} />
+              <Slider label="Vignette" min={0} max={1} value={params.vignette ?? 0} onChange={v => setParams({ vignette: v })} />
+              <Slider label="Softness" min={0} max={1} value={params.softness ?? 0} onChange={v => setParams({ softness: v })} />
               <p className="text-xs text-[var(--lab-muted)]">Texture is applied to exported photos. LUT files carry color only.</p>
             </div>
           )}
@@ -602,7 +607,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
 
 function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
   params: LabParams; setParams: (p: Partial<LabParams>) => void; custom: CustomLut | null; setCustom: (c: CustomLut | null) => void;
-  getSource: () => Uint8ClampedArray | null;
+  getSource: (edge?: number) => SourcePixels | null;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
@@ -612,6 +617,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [saving, setSaving] = useState(false);
   const [learning, setLearning] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   useEffect(() => { library.list().then(setSaved); }, []);
 
   const applySaved = (l: SavedLook) => {
@@ -626,7 +632,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
     if (!f) return;
     try {
       setMsg("Reading the reference…");
-      const src = getSource();
+      const src = getSource()?.data;
       if (!src) throw new Error("Open a photo or video first, then pick a reference.");
       const bmp = await createImageBitmap(f, { resizeWidth: 512, resizeQuality: "medium" });
       const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
@@ -703,6 +709,16 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
         : <button type="button" onClick={() => setSaving(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-save-look">
             <Bookmark className="h-4 w-4" /> Save this look to My looks
           </button>}
+      {analyzing
+        ? <AnalyzeForm params={params} getSource={getSource} onCancel={() => setAnalyzing(false)}
+            onApply={a => {
+              setCustom(a.lut);
+              setParams({ look: "custom", lookStrength: 1, grain: a.texture.grain, grainSize: a.texture.grainSize, vignette: a.texture.vignette, softness: a.texture.softness });
+              setMsg(`${a.lut.title} applied. Save it to My looks to keep it, colour and texture together.`);
+            }} />
+        : <button type="button" onClick={() => setAnalyzing(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-analyze">
+            <ScanSearch className="h-4 w-4" /> Analyze a look from photos
+          </button>}
       {learning
         ? <PairsForm unbake={params.unbake ?? 0} onCancel={() => setLearning(false)}
             onLearned={fit => { setCustom(fit.lut); setParams({ look: "custom", lookStrength: 1 }); setMsg(`${fit.lut.title}: average ΔE00 ${fit.deltaE.toFixed(1)} across ${fit.pairs.length} pairs. Save it to My looks to keep it.`); }} />
@@ -724,6 +740,102 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
 }
 
 /**
+ * Analyze a look from 1–10 finished photos that share it. Kinora measures every
+ * pixel (tone, how each family of colours sits, split toning, grain, softness,
+ * vignette) and rebuilds it as a LUT plus texture settings for this photo.
+ */
+function AnalyzeForm({ params, getSource, onApply, onCancel }: {
+  params: LabParams; getSource: (edge?: number) => SourcePixels | null; onApply: (a: Analysis) => void; onCancel: () => void;
+}) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [name, setName] = useState("Analyzed look");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<{ src: LookProfile; ref: LookProfile } | null>(null);
+  const [st, setSt] = useState<LookStrengths>(DEFAULT_STRENGTHS);
+  const [result, setResult] = useState<Analysis | null>(null);
+
+  const add = (list: FileList | null) => {
+    if (!list) return;
+    setFiles(f => [...f, ...Array.from(list)].slice(0, 10));
+  };
+
+  const analyze = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const source = getSource(ANALYSIS_EDGE);
+      if (!source) throw new Error("Open a photo or video first, then analyze a look for it.");
+      await new Promise(res => setTimeout(res, 30)); // let the busy state paint
+      const refs: LookProfile[] = [];
+      for (const f of files) refs.push(measure(await decodeTo(f, { edge: ANALYSIS_EDGE })));
+      // The look's LUT sits on the Lab's neutral development, so measure the photo as that hands it over;
+      // blending with a typical photo keeps the look sensible on your other shots too
+      const base = { size: 33, title: "base", data: bakeLut({ ...DEFAULT_PARAMS, look: "neutral", unbake: params.unbake, sourceGain: params.sourceGain }, null, 33) };
+      const src = blendProfiles(TYPICAL_SOURCE, measure(source, c => sampleCustom(base, c)), 0.5);
+      setProfiles({ src, ref: combine(refs) });
+    } catch (e) { setErr((e as Error).message || "Those images couldn't be read."); }
+    finally { setBusy(false); }
+  };
+
+  // Rebuild and apply whenever the analysis or a strength changes
+  useEffect(() => {
+    if (!profiles) return;
+    const id = setTimeout(() => {
+      const a = buildLook(profiles.src, profiles.ref, name.trim() || "Analyzed look", st);
+      setResult(a); onApply(a);
+    }, 60);
+    return () => clearTimeout(id);
+  }, [profiles, st]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="grid gap-2 rounded-sm border border-[var(--lab-line)] p-3" data-testid="lab-analyzer">
+      <p className="text-xs text-[var(--lab-muted)]">
+        Add 1 to 10 photos that share the look you want: your own edits, stills from a film, shots from another app.
+        Kinora reads every pixel (tone, colour, split toning, grain, softness, vignette) and rebuilds the look for this photo.
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {files.map((f, i) => (
+          <span key={i} className="flex max-w-[11rem] items-center gap-1 rounded-sm border border-[var(--lab-line)] px-2 py-1 text-xs">
+            <span className="truncate">{f.name}</span>
+            <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(fs => fs.filter((_, j) => j !== i))} className="text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><X className="h-3 w-3" /></button>
+          </span>
+        ))}
+        {files.length < 10 && (
+          <label className="flex cursor-pointer items-center gap-1 rounded-sm border border-dashed border-[var(--lab-line)] px-2 py-1 text-xs text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">
+            <Plus className="h-3.5 w-3.5" /> Add photos
+            <input type="file" accept="image/*" multiple className="sr-only" data-testid="analyze-files" onChange={e => { add(e.target.files); e.target.value = ""; }} />
+          </label>
+        )}
+      </div>
+      <label className="grid gap-1 text-xs text-[var(--lab-muted)]">Name
+        <input value={name} onChange={e => setName(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
+      </label>
+      {result && (
+        <div className="grid gap-2 rounded-sm bg-[var(--lab-raised)] p-2" data-testid="analyze-report">
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">What Kinora found</p>
+          <div className="flex flex-wrap gap-1">
+            {result.traits.map(t => <span key={t} className="rounded-sm border border-[var(--lab-line)] px-1.5 py-0.5 text-[11px]">{t}</span>)}
+          </div>
+          <Slider label="Tone" min={0} max={1.5} value={st.tone} defaultValue={1} onChange={v => setSt(s => ({ ...s, tone: v }))} percent />
+          <Slider label="Colour" min={0} max={1.5} value={st.color} defaultValue={1} onChange={v => setSt(s => ({ ...s, color: v }))} percent />
+          <Slider label="Split tone" min={0} max={1.5} value={st.split} defaultValue={1} onChange={v => setSt(s => ({ ...s, split: v }))} percent />
+          <Slider label="Texture" min={0} max={1.5} value={st.texture} defaultValue={1} onChange={v => setSt(s => ({ ...s, texture: v }))} percent />
+          <p className="text-[11px] text-[var(--lab-muted)]">
+            Texture sets grain {result.texture.grain.toFixed(2)}, softness {result.texture.softness.toFixed(2)} and vignette {result.texture.vignette.toFixed(2)} (fine-tune them in Texture).
+          </p>
+        </div>
+      )}
+      {err && <p className="text-xs text-red-600" role="alert">{err}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={analyze} disabled={busy || files.length < 1} data-testid="analyze-run"
+          className="rounded-sm bg-[var(--lab-accent)] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] disabled:opacity-40">{busy ? "Analyzing…" : result ? "Analyze again" : "Analyze"}</button>
+        <button type="button" onClick={onCancel} className="px-2 text-xs text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">{result ? "Done" : "Cancel"}</button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Learn a look from 2–12 before/after pairs of the same shots: the original
  * from the phone or camera, and the same frame as the look you want renders it.
  */
@@ -734,6 +846,7 @@ function PairsForm({ unbake, onLearned, onCancel }: { unbake: number; onLearned:
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [fit, setFit] = useState<PairFit | null>(null);
+  const [align, setAlign] = useState(true);
   const ready = rows.filter(r => r.before && r.after);
   const set = (id: number, k: "before" | "after", f?: File) => setRows(rs => rs.map(r => (r.id === id ? { ...r, [k]: f } : r)));
 
@@ -743,13 +856,21 @@ function PairsForm({ unbake, onLearned, onCancel }: { unbake: number; onLearned:
       const pairs = [];
       for (const [i, r] of ready.entries()) {
         const b = await decodeTo(r.before!, { edge: 320 });
-        const a = await decodeTo(r.after!, { width: b.width, height: b.height });
-        pairs.push({ name: `Pair ${i + 1}`, before: b.data, after: a.data, width: b.width, height: b.height });
+        if (align) {
+          // Shots taken a moment apart: line the after up with the before first
+          const a = await decodeTo(r.after!, { edge: 480 });
+          const al = alignPair(b, a);
+          pairs.push({ name: `Pair ${i + 1}`, before: b.data, after: al.after, width: b.width, height: b.height, mask: al.mask });
+        } else {
+          const a = await decodeTo(r.after!, { width: b.width, height: b.height });
+          pairs.push({ name: `Pair ${i + 1}`, before: b.data, after: a.data, width: b.width, height: b.height });
+        }
       }
       await new Promise(res => setTimeout(res, 30)); // let the busy state paint
       // Custom LUTs sit on the Lab's neutral development, so learn from what that hands them
       const base = { size: 33, title: "base", data: bakeLut({ ...DEFAULT_PARAMS, look: "neutral", unbake }, null, 33) };
-      const result = fitPairs(pairs, c => sampleCustom(base, c), name.trim() || "Learned look");
+      // Robust fit: areas that changed between the shots (people, signs, reflections) are left out
+      const result = fitPairsRobust(pairs, c => sampleCustom(base, c), name.trim() || "Learned look");
       setFit(result);
       onLearned(result);
     } catch (e) { setErr((e as Error).message || "Those images couldn't be read."); }
@@ -780,6 +901,10 @@ function PairsForm({ unbake, onLearned, onCancel }: { unbake: number; onLearned:
           className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)] disabled:opacity-40"><Plus className="h-3.5 w-3.5" /> Add pair</button>
         <span className="ml-auto font-mono text-[10px] text-[var(--lab-muted)]">{ready.length} of {rows.length} ready</span>
       </div>
+      <label className="flex items-start gap-2 text-xs text-[var(--lab-fg)]">
+        <input type="checkbox" checked={align} onChange={e => setAlign(e.target.checked)} className="mt-0.5" data-testid="pairs-align" />
+        <span>Line up shots automatically<span className="block text-[var(--lab-muted)]">For pairs taken a moment apart or framed a little differently. Things that changed between the shots are left out.</span></span>
+      </label>
       <label className="grid gap-1 text-xs text-[var(--lab-muted)]">Name
         <input value={name} onChange={e => setName(e.target.value)} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-bg)] px-2.5 py-1.5 text-sm text-[var(--lab-fg)]" />
       </label>
@@ -788,7 +913,7 @@ function PairsForm({ unbake, onLearned, onCancel }: { unbake: number; onLearned:
           <div className="flex justify-between font-medium"><span>Fit, all pairs</span><span>ΔE00 {fit.deltaE.toFixed(1)}</span></div>
           {fit.pairs.map(p => (
             <div key={p.name} className="flex justify-between gap-2 text-[var(--lab-muted)]">
-              <span>{p.name}{p.suspect && <span className="ml-1 text-amber-600"> · doesn't look like the same shot</span>}</span>
+              <span>{p.name}{p.usable !== undefined && p.usable < 0.98 && <span> · {Math.round(p.usable * 100)}% of frame used</span>}{p.suspect && <span className="ml-1 text-amber-600"> · doesn't look like the same shot</span>}</span>
               <span className="font-mono">{p.startDeltaE.toFixed(1)} → {p.deltaE.toFixed(1)}</span>
             </div>
           ))}

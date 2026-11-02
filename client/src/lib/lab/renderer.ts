@@ -1,6 +1,6 @@
 /**
- * WebGL2 renderer for Kinora Lab: source image -> baked 3D LUT -> halation ->
- * grain -> device emulation. The same pass renders the full-resolution photo
+ * WebGL2 renderer for Kinora Lab: source image -> softness -> vignette ->
+ * baked 3D LUT -> halation -> grain -> device emulation. The same pass renders the full-resolution photo
  * export (with device emulation switched off).
  */
 
@@ -27,6 +27,8 @@ uniform float uLutSize;
 uniform vec2 uTexel;      // 1 / source size
 uniform float uGrain, uGrainSize, uSeed, uOutScale;
 uniform float uHalation, uHalRadius;
+uniform float uSoftness, uVignette;
+uniform vec4 uCrop;       // visible part of the source, so the vignette follows the output frame
 uniform float uDevGamma, uDevBlack, uDevWhite, uDevSat;
 uniform vec3 uDevWb;
 
@@ -41,8 +43,37 @@ float noise(vec2 p) {
 }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
+vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+
 void main() {
-  vec3 c = lut(texture(uImage, vUv).rgb);
+  vec3 src = texture(uImage, vUv).rgb;
+
+  // Softness: a gentle lens-and-film blur that takes the edge off phone sharpening.
+  // Radius is a fraction of the frame, so it looks the same at any resolution.
+  if (uSoftness > 0.0) {
+    float longEdge = max(1.0 / uTexel.x, 1.0 / uTexel.y);
+    float r = (0.35 + 0.9 * uSoftness) * 0.0011 * longEdge;
+    vec3 acc = src * 0.2; float ws = 0.2;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7854 + 0.39;
+      vec2 d = vec2(cos(a), sin(a)) * uTexel;
+      acc += texture(uImage, vUv + d * r).rgb * 0.13; ws += 0.13;
+      acc += texture(uImage, vUv + d * r * 2.0).rgb * 0.05; ws += 0.05;
+    }
+    src = mix(src, acc / ws, min(1.0, uSoftness * 1.25));
+  }
+
+  // Vignette: optical light falloff toward the corners, applied in linear light
+  // before the look, so darkened corners roll through the film curve naturally
+  if (uVignette > 0.0) {
+    vec2 q = (vUv - uCrop.xy) / uCrop.zw * 2.0 - 1.0;
+    float rr = length(q * vec2(1.0, 0.92)) / 1.3;
+    float fall = smoothstep(0.35, 1.0, rr);
+    src = toSrgb(toLin(src) * (1.0 - uVignette * 0.85 * fall));
+  }
+
+  vec3 c = lut(src);
 
   // Halation: bright areas bleed a red-orange glow, like light scattering back through film base
   if (uHalation > 0.0) {
@@ -89,6 +120,10 @@ void main() {
 
 export interface RenderState {
   grain: number; grainSize: number; halation: number; halationRadius: number;
+  /** 0..1: gentle blur that softens over-sharpened detail. */
+  softness?: number;
+  /** 0..1: corner darkening. */
+  vignette?: number;
   crop: [number, number, number, number];
   device: DeviceProfile | null;
   seed: number;
@@ -119,7 +154,7 @@ export class LabRenderer {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || "link error");
     this.prog = prog;
     gl.useProgram(prog);
-    for (const n of ["uImage", "uLut", "uLutSize", "uTexel", "uGrain", "uGrainSize", "uSeed", "uOutScale", "uHalation", "uHalRadius", "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb", "uCrop"]) this.loc[n] = gl.getUniformLocation(prog, n);
+    for (const n of ["uImage", "uLut", "uLutSize", "uTexel", "uGrain", "uGrainSize", "uSeed", "uOutScale", "uHalation", "uHalRadius", "uSoftness", "uVignette", "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb", "uCrop"]) this.loc[n] = gl.getUniformLocation(prog, n);
 
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -173,6 +208,7 @@ export class LabRenderer {
     gl.uniform1f(L.uGrain, s.grain); gl.uniform1f(L.uGrainSize, s.grainSize);
     gl.uniform1f(L.uSeed, s.seed); gl.uniform1f(L.uOutScale, s.outScale ?? 1);
     gl.uniform1f(L.uHalation, s.halation); gl.uniform1f(L.uHalRadius, s.halationRadius);
+    gl.uniform1f(L.uSoftness, s.softness ?? 0); gl.uniform1f(L.uVignette, s.vignette ?? 0);
     gl.uniform1f(L.uDevGamma, d?.gamma ?? 1); gl.uniform1f(L.uDevBlack, d?.black ?? 0);
     gl.uniform1f(L.uDevWhite, d?.white ?? 1); gl.uniform1f(L.uDevSat, d?.sat ?? 1);
     gl.uniform3fv(L.uDevWb, d?.wb ?? [1, 1, 1]);
