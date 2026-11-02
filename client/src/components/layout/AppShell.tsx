@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  Wand2,
+  Aperture, Wand2,
   LayoutDashboard,
   RefreshCw,
   BarChart3,
@@ -61,6 +61,7 @@ export function AppShell({ title, description, children }: AppShellProps) {
       items: [
         { href: "/", label: "Home", hint: "Start here", icon: HomeIcon, testid: "appnav-home" },
         { href: "/studio", label: "Studio", hint: "Create a LUT", icon: Wand2, testid: "appnav-studio" },
+        { href: "/lab", label: "Lab", hint: "Photo & video", icon: Aperture, testid: "appnav-lab" },
         { href: "/dashboard", label: "Dashboard", hint: "Usage & saved", icon: LayoutDashboard, testid: "appnav-dashboard" },
       ],
     },

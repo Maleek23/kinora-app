@@ -16,16 +16,16 @@ const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works 
 const PREVIEW_MAX = 1600;
 type Tab = "looks" | "tone" | "color" | "texture" | "crop";
 
-/* Darkroom palette: warm graphite with a single verdigris accent */
+/* Chroma's own design tokens, so Lab follows the platform palette and its light/dark mode */
 const theme = {
-  "--lab-bg": "#121110",
-  "--lab-panel": "#1b1a18",
-  "--lab-raised": "#26241f",
-  "--lab-line": "#34312b",
-  "--lab-fg": "#ece8df",
-  "--lab-muted": "#9b968b",
-  "--lab-accent": "#7cc4ae",
-  "--lab-accent-fg": "#0f1714",
+  "--lab-bg": "hsl(var(--background))",
+  "--lab-panel": "hsl(var(--card))",
+  "--lab-raised": "hsl(var(--muted))",
+  "--lab-line": "hsl(var(--border))",
+  "--lab-fg": "hsl(var(--foreground))",
+  "--lab-muted": "hsl(var(--muted-foreground))",
+  "--lab-accent": "hsl(var(--primary))",
+  "--lab-accent-fg": "hsl(var(--primary-foreground))",
 } as React.CSSProperties;
 
 async function decode(blob: Blob, max: number): Promise<ImageBitmap> {
@@ -88,7 +88,7 @@ export default function Lab() {
   }, []);
 
   return (
-    <div style={theme} className="fixed inset-0 z-50 flex flex-col bg-[var(--lab-bg)] text-[var(--lab-fg)] [font-family:Inter,system-ui,sans-serif] select-none">
+    <div style={theme} className="fixed inset-0 z-50 flex flex-col bg-[var(--lab-bg)] text-[var(--lab-fg)] font-sans select-none">
       {active
         ? <Editor key={active.id} item={active} onSave={save} onClose={() => setActive(null)} />
         : <Gallery items={items} loaded={loaded} onOpen={setActive} onAdd={addFiles} onSample={loadSample} onRemove={remove} />}
@@ -118,7 +118,10 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
     <>
       <header className="flex items-center gap-2 border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-3 pt-[max(12px,env(safe-area-inset-top))]">
         <Link href="/" className="text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" aria-label="Back to Chroma"><ArrowLeft className="h-5 w-5" /></Link>
-        <h1 className="text-lg font-semibold tracking-tight">Chroma Lab</h1>
+        <div className="flex items-baseline gap-3">
+          <span className="studio-mark">Chroma</span>
+          <h1 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">Lab · Photo &amp; video</h1>
+        </div>
         <div className="ml-auto flex items-center gap-2">
           {items.length > 0 && (
             <PillButton onClick={() => { setSelecting(s => !s); setPicked(new Set()); }}>{selecting ? "Cancel" : "Select"}</PillButton>
@@ -128,11 +131,11 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
               <Trash2 className="h-4 w-4" />
             </IconButton>
           )}
-          <label className="flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--lab-accent)] px-3.5 py-1.5 text-sm font-medium text-[var(--lab-accent-fg)] focus-within:ring-2 focus-within:ring-[var(--lab-fg)]">
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-[var(--lab-accent)] px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] focus-within:ring-2 focus-within:ring-[var(--lab-fg)]">
             <Plus className="h-4 w-4" /> Import
             <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={onFiles} data-testid="lab-import" />
           </label>
-          <label className="flex cursor-pointer items-center justify-center rounded-full bg-[var(--lab-raised)] p-2 sm:hidden" aria-label="Take a photo">
+          <label className="flex cursor-pointer items-center justify-center rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] p-2 sm:hidden" aria-label="Take a photo">
             <Camera className="h-4 w-4" />
             <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={onFiles} />
           </label>
@@ -142,8 +145,9 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
       <main className="flex-1 overflow-y-auto px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]">
         {loaded && items.length === 0 && (
           <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
-            <Sparkles className="h-8 w-8 text-[var(--lab-accent)]" />
-            <h2 className="text-xl font-semibold">Make a look once. Use it everywhere.</h2>
+            
+            <p className="studio-kicker">Colour lab</p>
+            <h2 className="text-4xl font-normal leading-none tracking-[-0.04em]">Make a look once.<br />Use it everywhere.</h2>
             <p className="text-sm text-[var(--lab-muted)]">
               Import a photo or video, shape its tone, color and texture, then check how it reads on phones, laptops, TVs and print.
               Export the look as a LUT for Resolve, Premiere, Final Cut, CapCut, Photoshop and more.
@@ -151,12 +155,12 @@ function Gallery({ items, loaded, onOpen, onAdd, onSample, onRemove }: {
             <div className="flex flex-wrap justify-center gap-2">
               <PillButton onClick={onSample}>Try the sample photo</PillButton>
             </div>
-            <p className="text-xs text-[var(--lab-muted)]">Photos stay on this device.</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Files stay on this device</p>
           </div>
         )}
         {groups.map(g => (
           <section key={g.label} className="mt-5">
-            <h2 className="mb-2 text-sm font-semibold text-[var(--lab-muted)]">{g.label}</h2>
+            <h2 className="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">{g.label}</h2>
             <div className="grid grid-cols-3 gap-0.5 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
               {g.items.map(it => {
                 const on = picked.has(it.id);
@@ -368,11 +372,11 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
       <div className="flex min-h-0 flex-1 flex-col">
         {/* toolbar */}
         <div className="flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] py-2 pt-[max(8px,env(safe-area-inset-top))]">
-          <button type="button" onClick={onClose} className="rounded-full bg-[var(--lab-accent)] px-4 py-1.5 text-sm font-semibold text-[var(--lab-accent-fg)]">Done</button>
+          <button type="button" onClick={onClose} className="rounded-sm bg-[var(--lab-accent)] px-4 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)]">Done</button>
           <IconButton label="Undo" onClick={undo} disabled={!hist.past.length}><Undo2 className="h-4 w-4" /></IconButton>
           <IconButton label="Redo" onClick={redo} disabled={!hist.future.length}><Redo2 className="h-4 w-4" /></IconButton>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={() => setSheet("device")} className="flex items-center gap-1.5 rounded-full bg-[var(--lab-raised)] px-3 py-1.5 text-sm" data-testid="lab-device">
+            <button type="button" onClick={() => setSheet("device")} className="flex items-center gap-1.5 rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] px-3 py-1.5 text-sm" data-testid="lab-device">
               <MonitorSmartphone className="h-4 w-4" /><span className="max-w-[9rem] truncate">{device.name}</span>
             </button>
             <IconButton label="Export" onClick={() => setSheet("export")} testId="lab-export"><Share className="h-4 w-4" /></IconButton>
@@ -380,7 +384,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
         </div>
 
         {/* stage */}
-        <div ref={stageRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        <div ref={stageRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#1c1c1c]">
           {error ? <p className="max-w-sm px-6 text-center text-sm text-[var(--lab-muted)]">{error}</p> : (
             <DeviceFrame frame={device.frame} w={dispW} h={dispH}>
               <canvas
@@ -454,7 +458,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
               type="button"
               onClick={() => setTab(id)}
               aria-pressed={tab === id}
-              className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] ${tab === id ? "text-[var(--lab-accent)]" : "text-[var(--lab-muted)]"}`}
+              className={`flex flex-col items-center gap-1 py-2.5 font-mono text-[9px] uppercase tracking-[0.14em] ${tab === id ? "text-[var(--lab-accent)]" : "text-[var(--lab-muted)]"}`}
             >
               <Icon className="h-5 w-5" />{label}
             </button>
@@ -468,7 +472,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
           <div className="grid gap-1.5">
             {DEVICES.map(d => (
               <button key={d.id} type="button" onClick={() => { setDevice(d); setSheet(null); }}
-                className={`rounded-xl border px-3 py-2.5 text-left ${device.id === d.id ? "border-[var(--lab-accent)] bg-[var(--lab-raised)]" : "border-[var(--lab-line)]"}`}>
+                className={`rounded-sm border px-3 py-2.5 text-left ${device.id === d.id ? "border-[var(--lab-accent)] bg-[var(--lab-raised)]" : "border-[var(--lab-line)]"}`}>
                 <div className="text-sm font-medium">{d.name}</div>
                 <div className="text-xs text-[var(--lab-muted)]">{d.note}</div>
               </button>
@@ -508,14 +512,14 @@ function LooksPanel({ params, setParams, custom, setCustom }: {
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {LOOKS.map(l => (
           <button key={l.id} type="button" onClick={() => setParams({ look: l.id })} aria-pressed={params.look === l.id}
-            className={`w-24 shrink-0 rounded-xl border p-1.5 text-left ${params.look === l.id ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
+            className={`w-24 shrink-0 rounded-sm border p-1.5 text-left ${params.look === l.id ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
             <div className="flex h-10 overflow-hidden rounded-md">{swatches[l.id].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
             <div className="mt-1 truncate text-xs font-medium">{l.name}</div>
           </button>
         ))}
         {custom && (
           <button type="button" onClick={() => setParams({ look: "custom" })} aria-pressed={params.look === "custom"}
-            className={`w-24 shrink-0 rounded-xl border p-1.5 text-left ${params.look === "custom" ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
+            className={`w-24 shrink-0 rounded-sm border p-1.5 text-left ${params.look === "custom" ? "border-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
             <div className="flex h-10 items-center justify-center rounded-md bg-[var(--lab-raised)] text-[10px] text-[var(--lab-muted)]">.cube</div>
             <div className="mt-1 truncate text-xs font-medium">{custom.title}</div>
           </button>
@@ -556,7 +560,7 @@ function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean
               catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
               finally { setBusy(null); }
             }}
-            className="rounded-xl border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
+            className="rounded-sm border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
             <div className="flex items-center justify-between text-sm font-medium">
               {t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? (t.id === "video" ? `Recording ${Math.round(progress * 100)}%` : "Working…") : `.${t.id === "video" ? fmt?.ext ?? "mp4" : t.ext}`}</span>
             </div>
@@ -596,8 +600,8 @@ function Slider({ label, value, onChange, min, max, step = 0.01, unit = "", defa
   return (
     <div className="grid gap-1">
       <div className="flex items-baseline justify-between text-xs">
-        <label htmlFor={id} className="text-[var(--lab-fg)]" onDoubleClick={() => onChange(defaultValue)} title="Double-click to reset">{label}</label>
-        <button type="button" className="tabular-nums text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" onClick={() => onChange(defaultValue)} aria-label={`Reset ${label}`}>{shown}</button>
+        <label htmlFor={id} className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-fg)]" onDoubleClick={() => onChange(defaultValue)} title="Double-click to reset">{label}</label>
+        <button type="button" className="font-mono text-[12px] tabular-nums text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" onClick={() => onChange(defaultValue)} aria-label={`Reset ${label}`}>{shown}</button>
       </div>
       <input id={id} type="range" min={min} max={max} step={step} value={value}
         onChange={e => onChange(Number(e.target.value))}
@@ -610,20 +614,20 @@ function Slider({ label, value, onChange, min, max, step = 0.01, unit = "", defa
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
-      className={`rounded-full px-3.5 py-1.5 text-sm ${on ? "bg-[var(--lab-fg)] text-[var(--lab-bg)]" : "bg-[var(--lab-raised)] text-[var(--lab-fg)]"}`}>
+      className={`rounded-sm border px-3.5 py-1.5 font-mono text-xs ${on ? "border-[var(--lab-accent)] bg-[var(--lab-accent)] text-[var(--lab-accent-fg)]" : "border-[var(--lab-line)] text-[var(--lab-fg)]"}`}>
       {children}
     </button>
   );
 }
 
 function PillButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="rounded-full bg-[var(--lab-raised)] px-3.5 py-1.5 text-sm">{children}</button>;
+  return <button type="button" onClick={onClick} className="rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] px-3.5 py-1.5 text-sm">{children}</button>;
 }
 
 function IconButton({ label, onClick, disabled, children, testId }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; testId?: string }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} data-testid={testId}
-      className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--lab-raised)] disabled:opacity-35">
+      className="flex h-9 w-9 items-center justify-center rounded-sm border border-[var(--lab-line)] bg-[var(--lab-panel)] disabled:opacity-35">
       {children}
     </button>
   );
@@ -637,9 +641,9 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
       <div role="dialog" aria-label={title} onClick={e => e.stopPropagation()}
-        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-2xl bg-[var(--lab-panel)] px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-3 sm:max-w-md sm:rounded-2xl">
+        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-md border-t border-[var(--lab-line)] bg-[var(--lab-panel)] px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-3 sm:max-w-md sm:rounded-md sm:border">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-semibold">{title}</h2>
+          <h2 className="font-mono text-[10px] uppercase tracking-[0.18em]">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-1.5 hover:bg-[var(--lab-raised)]"><X className="h-4 w-4" /></button>
         </div>
         {children}
