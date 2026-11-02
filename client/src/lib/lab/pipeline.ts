@@ -29,7 +29,7 @@ export interface LabParams {
 export const DEFAULT_PARAMS: LabParams = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0,
   temperature: 0, tint: 0, saturation: 0,
-  look: "neutral", lookStrength: 1,
+  look: "cine-day", lookStrength: 1,
   grain: 0, grainSize: 1, halation: 0, halationRadius: 0.5,
   aspect: "original",
 };
@@ -48,42 +48,141 @@ const smooth = (e0: number, e1: number, x: number) => {
 };
 const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-// ---------- looks (display-referred, sRGB in -> sRGB out) ----------
-export interface Look { id: string; name: string; note: string; fn: (c: Vec3) => Vec3 }
-
-function splitTone(c: Vec3, shadow: Vec3, highlight: Vec3, amt: number): Vec3 {
-  const l = luma(c[0], c[1], c[2]);
-  const ws = (1 - smooth(0.0, 0.55, l)) * amt, wh = smooth(0.45, 1.0, l) * amt;
-  return [0, 1, 2].map(i => clamp01(c[i] + (shadow[i] - 0.5) * ws + (highlight[i] - 0.5) * wh)) as Vec3;
+// ---------- stocks: film-style image formation ----------
+/**
+ * A stock describes how scene light becomes a picture, the way a negative and
+ * print do, rather than a curve laid over a finished image:
+ *  - crosstalk: dye coupling between channels (>0 richer, <0 muted, -1 mono)
+ *  - per-channel log offsets: the stock's color balance, in stops
+ *  - per-channel contrast: slightly different gammas, so color shifts with exposure
+ *  - a smooth toe and shoulder, highlight desaturation and a print-black lift
+ *  - print toning: tint shadows and highlights separately
+ */
+export interface Stock {
+  id: string; name: string; note: string;
+  contrast: number;      // overall slope of the characteristic curve
+  channel: Vec3;         // per-channel slope multipliers (color crossover)
+  offset: Vec3;          // per-channel balance in stops
+  crosstalk: number;
+  lift: number;          // print black (0 = deep black)
+  peak: number;          // print white
+  hiDesat: number;       // how much highlights lose color near white
+  shadowTone: Vec3;      // added to shadows (display), small values
+  highlightTone: Vec3;   // added to highlights (display)
 }
+
+export const LOOKS: Stock[] = [
+  { id: "neutral", name: "Chroma Neutral", note: "Filmic roll-off with true color. A clean base for everything else.",
+    contrast: 1.2, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: 0.04, lift: 0.004, peak: 0.995, hiDesat: 0.35, shadowTone: [0, 0, 0], highlightTone: [0, 0, 0] },
+  { id: "cine-day", name: "Cine Daylight", note: "Cinema negative printed warm: rich skin, cyan-leaning shadows, creamy highlights.",
+    contrast: 1.32, channel: [1.03, 1, 0.94], offset: [0.04, 0, -0.05], crosstalk: 0.14, lift: 0.012, peak: 0.985, hiDesat: 0.55, shadowTone: [-0.012, 0.004, 0.014], highlightTone: [0.018, 0.008, -0.016] },
+  { id: "cine-night", name: "Cine Tungsten", note: "Night stock under practicals: deep cool shadows, amber highlights, gentle halo-friendly roll-off.",
+    contrast: 1.4, channel: [1.05, 1, 0.92], offset: [0.02, 0.01, 0.06], crosstalk: 0.12, lift: 0.006, peak: 0.98, hiDesat: 0.6, shadowTone: [-0.016, 0.006, 0.02], highlightTone: [0.024, 0.01, -0.02] },
+  { id: "print", name: "Theatrical Print", note: "Dense projection-print contrast with saturated, slightly warm color.",
+    contrast: 1.58, channel: [1.02, 1, 0.96], offset: [0.03, 0, -0.03], crosstalk: 0.22, lift: 0.002, peak: 0.975, hiDesat: 0.5, shadowTone: [-0.006, 0.004, 0.01], highlightTone: [0.012, 0.004, -0.01] },
+  { id: "soft-neg", name: "Soft Negative", note: "Low-contrast scan: lifted, milky blacks and gentle pastel color.",
+    contrast: 0.95, channel: [1, 1.01, 1.02], offset: [0.02, 0.01, 0], crosstalk: -0.08, lift: 0.05, peak: 0.97, hiDesat: 0.45, shadowTone: [0.004, 0.01, 0.012], highlightTone: [0.012, 0.006, -0.006] },
+  { id: "faded", name: "Faded Warm", note: "Sun-faded print: matte blacks, warm cast, quiet greens.",
+    contrast: 1.05, channel: [0.98, 1, 1.04], offset: [0.06, 0.02, -0.08], crosstalk: -0.15, lift: 0.07, peak: 0.95, hiDesat: 0.4, shadowTone: [0.012, 0.006, -0.004], highlightTone: [0.016, 0.006, -0.014] },
+  { id: "reversal", name: "Reversal", note: "Slide-film punch: high contrast, dense saturated color, crisp blacks.",
+    contrast: 1.75, channel: [1, 1, 1.02], offset: [0, 0, 0.01], crosstalk: 0.34, lift: 0, peak: 0.99, hiDesat: 0.3, shadowTone: [0, 0, 0.006], highlightTone: [0.004, 0.004, 0] },
+  { id: "moody", name: "Moody Green", note: "Muted, cool-green shadows and restrained highlights.",
+    contrast: 1.3, channel: [0.97, 1.01, 1], offset: [-0.03, 0.03, 0], crosstalk: -0.2, lift: 0.025, peak: 0.96, hiDesat: 0.55, shadowTone: [-0.012, 0.012, 0.004], highlightTone: [0.01, 0.008, -0.008] },
+  { id: "bleach", name: "Silver Retain", note: "Bleach-bypass grit: low color, hard contrast, metallic highlights.",
+    contrast: 1.7, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: -0.6, lift: 0.004, peak: 0.98, hiDesat: 0.7, shadowTone: [0, 0, 0.006], highlightTone: [0.004, 0.004, 0] },
+  { id: "mono", name: "Mono Silver", note: "Black and white with a deep toe and a soft, bright shoulder.",
+    contrast: 1.55, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: -1, lift: 0.006, peak: 0.985, hiDesat: 0, shadowTone: [0, 0, 0], highlightTone: [0.004, 0.002, -0.002] },
+];
+
+const MID = 0.18; // scene middle grey
+
+/** Scene-linear RGB in, display-linear RGB out. */
+function develop(lin: Vec3, s: Stock, contrastAdj: number): Vec3 {
+  // Dye coupling: push channels apart from (or toward) their luminance in linear light
+  const y = luma(lin[0], lin[1], lin[2]);
+  let c = lin.map(v => Math.max(0, y + (v - y) * (1 + s.crosstalk))) as Vec3;
+
+  // Characteristic curve, built in stops around middle grey: linear through the
+  // midtones (slope = contrast), then a tanh toe and shoulder that approach
+  // print black and print white without ever clipping
+  const ceil = Math.log2(s.peak / MID), floor = 8;
+  c = c.map((v, i) => {
+    const a = Math.max(0.4, s.contrast * s.channel[i] * (1 + contrastAdj * 0.6));
+    const e = Math.log2(Math.max(v, 1e-7) / MID) + s.offset[i];
+    const g = e >= 0 ? ceil * Math.tanh((a * e) / ceil) : floor * Math.tanh((a * e) / floor);
+    return MID * Math.pow(2, g);
+  }) as Vec3;
+
+  // Highlights lose color as they approach paper white, like a real print
+  const yl = luma(c[0], c[1], c[2]);
+  const d = smooth(0.45, 0.95, yl) * s.hiDesat;
+  return c.map(v => mix(v, yl, d)) as Vec3;
+}
+
+/** Print black, applied to the encoded image so the lift reads the same on every stock. */
+const printBlack = (o: Vec3, s: Stock) => o.map(v => s.lift + (1 - s.lift) * v) as Vec3;
+
+function toneSplit(o: Vec3, s: Stock): Vec3 {
+  const l = luma(o[0], o[1], o[2]);
+  const ws = 1 - smooth(0.0, 0.5, l), wh = smooth(0.5, 1.0, l);
+  return o.map((v, i) => clamp01(v + s.shadowTone[i] * ws * 2 + s.highlightTone[i] * wh * 2)) as Vec3;
+}
+
 function sat(c: Vec3, s: number): Vec3 {
   const l = luma(c[0], c[1], c[2]);
   return [mix(l, c[0], s), mix(l, c[1], s), mix(l, c[2], s)].map(clamp01) as Vec3;
 }
-function sCurve(c: Vec3, k: number, lift = 0, roll = 1): Vec3 {
-  return c.map(v => {
-    const s = v + k * (v - 0.5) * (1 - Math.abs(2 * v - 1));
-    return clamp01(lift + s * (roll - lift));
-  }) as Vec3;
+
+// ---------- reference matching (Lab-space statistics transfer) ----------
+function srgbToLab(c: Vec3): Vec3 {
+  const r = toLinear(c[0]), g = toLinear(c[1]), b = toLinear(c[2]);
+  const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, yy = 0.2126 * r + 0.7152 * g + 0.0722 * b, z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  const fx = f(x), fy = f(yy), fz = f(z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+function labToSrgb(l: Vec3): Vec3 {
+  const fy = (l[0] + 16) / 116, fx = fy + l[1] / 500, fz = fy - l[2] / 200;
+  const inv = (t: number) => (t * t * t > 216 / 24389 ? t * t * t : (116 * t - 16) / (24389 / 27));
+  const x = inv(fx) * 0.95047, yy = inv(fy), z = inv(fz) * 1.08883;
+  return [toSrgb(3.2406 * x - 1.5372 * yy - 0.4986 * z), toSrgb(-0.9689 * x + 1.8758 * yy + 0.0415 * z), toSrgb(0.0557 * x - 0.204 * yy + 1.057 * z)];
 }
 
-export const LOOKS: Look[] = [
-  { id: "neutral", name: "Neutral", note: "No look. Pure correction.", fn: c => c },
-  { id: "golden", name: "Golden Hour", note: "Warm highlights, soft teal shadows.",
-    fn: c => sCurve(splitTone(c, [0.42, 0.52, 0.56], [0.62, 0.54, 0.42], 0.35), 0.25, 0.02, 0.98) },
-  { id: "slide", name: "Slide 64", note: "Dense, saturated reversal-film feel.",
-    fn: c => sat(sCurve([c[0] * 1.03, c[1], c[2] * 0.95] as Vec3, 0.55), 1.3) },
-  { id: "pastel", name: "Pastel Print", note: "Lifted blacks, gentle contrast, airy color.",
-    fn: c => sat(sCurve(splitTone(c, [0.5, 0.52, 0.56], [0.56, 0.52, 0.5], 0.2), -0.2, 0.08, 0.95), 0.85) },
-  { id: "bleach", name: "Bleach Bypass", note: "Silver-retained grit: low color, hard contrast.",
-    fn: c => sCurve(sat(c, 0.45), 0.6, 0.0, 0.97) },
-  { id: "teal", name: "Teal & Amber", note: "The blockbuster split.",
-    fn: c => sat(splitTone(c, [0.36, 0.52, 0.58], [0.66, 0.54, 0.38], 0.5), 1.08) },
-  { id: "night", name: "Night City", note: "Cool greens, sodium-orange highlights.",
-    fn: c => sCurve(splitTone(c, [0.4, 0.55, 0.52], [0.64, 0.5, 0.36], 0.4), 0.35, 0.01, 0.96) },
-  { id: "noir", name: "Noir", note: "Black and white with deep blacks.",
-    fn: c => { const l = luma(c[0], c[1], c[2]); return sCurve([l, l, l], 0.7, 0.0, 0.99); } },
-];
+export interface LabStats { mean: Vec3; std: Vec3 }
+
+/** Mean and spread of an image in CIE Lab, from RGBA pixels (sampled for speed). */
+export function imageStats(px: Uint8ClampedArray, map?: (c: Vec3) => Vec3): LabStats {
+  const n = px.length / 4, step = Math.max(1, Math.floor(n / 40000));
+  const sum = [0, 0, 0], sq = [0, 0, 0]; let k = 0;
+  for (let i = 0; i < n; i += step) {
+    let c: Vec3 = [px[i * 4] / 255, px[i * 4 + 1] / 255, px[i * 4 + 2] / 255];
+    if (map) c = map(c);
+    const l = srgbToLab(c);
+    for (let j = 0; j < 3; j++) { sum[j] += l[j]; sq[j] += l[j] * l[j]; }
+    k++;
+  }
+  const mean = sum.map(v => v / k) as Vec3;
+  return { mean, std: sq.map((v, j) => Math.sqrt(Math.max(1e-6, v / k - mean[j] * mean[j]))) as Vec3 };
+}
+
+/**
+ * Bake a look that moves the source photo's color statistics onto a reference's.
+ * It's a global transform, so it travels as a LUT; ratios are clamped so an odd
+ * reference can't tear the image apart.
+ */
+export function matchLut(src: LabStats, ref: LabStats, title: string, size = 33): CustomLut {
+  const ratio = src.std.map((s, j) => Math.min(2, Math.max(0.5, ref.std[j] / s)));
+  const data = new Float32Array(size ** 3 * 3), st = 1 / (size - 1);
+  let i = 0;
+  for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
+    const l = srgbToLab([r * st, g * st, b * st]);
+    const m = l.map((v, j) => (v - src.mean[j]) * ratio[j] + ref.mean[j]) as Vec3;
+    m[0] = Math.min(100, Math.max(0, m[0]));
+    const o = labToSrgb(m);
+    data[i++] = clamp01(o[0]); data[i++] = clamp01(o[1]); data[i++] = clamp01(o[2]);
+  }
+  return { size, data, title };
+}
 
 // ---------- custom .cube import ----------
 export interface CustomLut { size: number; data: Float32Array; title: string }
@@ -126,30 +225,35 @@ function sampleCustom(lut: CustomLut, c: Vec3): Vec3 {
 // ---------- the color transform ----------
 export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Scene stage (linear light): exposure and white balance
-  let r = toLinear(c[0]), g = toLinear(c[1]), b = toLinear(c[2]);
   const ev = Math.pow(2, p.exposure);
-  const wr = 1 + 0.18 * p.temperature + 0.04 * p.tint, wg = 1 - 0.08 * p.tint, wb = 1 - 0.18 * p.temperature + 0.04 * p.tint;
-  r *= ev * wr; g *= ev * wg; b *= ev * wb;
+  const wb: Vec3 = [1 + 0.18 * p.temperature + 0.04 * p.tint, 1 - 0.08 * p.tint, 1 - 0.18 * p.temperature + 0.04 * p.tint];
+  const lin = [toLinear(c[0]), toLinear(c[1]), toLinear(c[2])].map((v, i) => v * ev * wb[i]) as Vec3;
 
-  // Highlight shoulder so exposure pushes roll off instead of clipping hard
-  const shoulder = (v: number) => (v <= 0.8 ? v : 0.8 + 0.2 * (1 - Math.exp(-(v - 0.8) / 0.2)));
-  let o: Vec3 = [toSrgb(shoulder(r)), toSrgb(shoulder(g)), toSrgb(shoulder(b))];
+  // Development: the stock forms the image (custom LUTs develop on the neutral base first)
+  const stock = LOOKS.find(x => x.id === p.look) ?? LOOKS[0];
+  const base = LOOKS[0];
+  const devBase = develop(lin, base, p.contrast);
+  const devStock = stock === base ? devBase : develop(lin, stock, p.contrast);
+  const encBase = printBlack(devBase.map(toSrgb) as Vec3, base);
+  const encStock = stock === base ? encBase : printBlack(devStock.map(toSrgb) as Vec3, stock);
+  let o = encStock.map((v, i) => mix(encBase[i], v, p.lookStrength)) as Vec3;
+  if (stock !== base) o = o.map((v, i) => mix(v, toneSplit(o, stock)[i], p.lookStrength)) as Vec3;
 
-  // Tone stage (display-referred)
-  const l = luma(o[0], o[1], o[2]);
-  const hiMask = smooth(0.45, 1.0, l), shMask = 1 - smooth(0.0, 0.55, l);
-  const toneShift = 0.25 * (p.highlights * hiMask + p.shadows * shMask);
-  o = o.map(v => clamp01(v + toneShift)) as Vec3;
-  if (p.contrast !== 0) o = sCurve(o, p.contrast * 0.8);
+  // Shadows / highlights shaping (display-referred)
+  if (p.highlights || p.shadows) {
+    const l = luma(o[0], o[1], o[2]);
+    const shift = 0.25 * (p.highlights * smooth(0.45, 1.0, l) + p.shadows * (1 - smooth(0.0, 0.55, l)));
+    o = o.map(v => clamp01(v + shift)) as Vec3;
+  }
 
-  // Look stage
-  const graded = p.look === "custom" && custom ? sampleCustom(custom, o)
-    : (LOOKS.find(x => x.id === p.look) ?? LOOKS[0]).fn(o);
-  o = [0, 1, 2].map(i => mix(o[i], graded[i], p.lookStrength)) as Vec3;
+  // Imported LUT or reference match sits on top of the developed image
+  if (p.look === "custom" && custom) {
+    const g = sampleCustom(custom, o);
+    o = o.map((v, i) => mix(v, g[i], p.lookStrength)) as Vec3;
+  }
 
-  // Saturation last, so it trims the look as well
   if (p.saturation !== 0) o = sat(o, 1 + p.saturation);
-  return o;
+  return o.map(clamp01) as Vec3;
 }
 
 /** Bake the full color transform into an RGB float LUT (red index fastest, .cube order). */

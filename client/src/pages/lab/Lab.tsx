@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
-  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX,
+  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, parseCube,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, imageStats, matchLut, parseCube,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
@@ -321,6 +321,17 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     return () => cancelAnimationFrame(id);
   });
 
+  // Small copy of the current photo or video frame, for reference matching
+  const getSource = (): Uint8ClampedArray | null => {
+    const src: CanvasImageSource | null = videoRef.current ?? bitmapRef.current;
+    if (!src || !srcSize.w) return null;
+    const s = Math.min(1, 512 / Math.max(srcSize.w, srcSize.h));
+    const c = document.createElement("canvas"); c.width = Math.round(srcSize.w * s); c.height = Math.round(srcSize.h * s);
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    return ctx.getImageData(0, 0, c.width, c.height).data;
+  };
+
   const togglePlay = () => { const v = videoRef.current; if (!v) return; v.paused ? v.play() : v.pause(); };
   const toggleMute = () => { const v = videoRef.current; if (!v) return; v.muted = !v.muted; setMuted(v.muted); };
   const seek = (t: number) => { const v = videoRef.current; if (v) { v.currentTime = t; setTime(x => ({ ...x, t })); } };
@@ -418,7 +429,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
       {/* controls: bottom sheet on phones, side column on desktop */}
       <div className="flex flex-col border-t border-[var(--lab-line)] bg-[var(--lab-panel)] lg:w-[380px] lg:border-l lg:border-t-0">
         <div className="max-h-[38dvh] overflow-y-auto px-[max(16px,env(safe-area-inset-left))] py-3 lg:max-h-none lg:flex-1">
-          {tab === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} />}
+          {tab === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} />}
           {tab === "tone" && (
             <div className="grid gap-3">
               <Slider label="Exposure" unit=" EV" min={-2} max={2} step={0.05} value={params.exposure} onChange={v => setParams({ exposure: v })} />
@@ -487,8 +498,9 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
 
 // ---------------------------------------------------------------- panels
 
-function LooksPanel({ params, setParams, custom, setCustom }: {
+function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
   params: LabParams; setParams: (p: Partial<LabParams>) => void; custom: CustomLut | null; setCustom: (c: CustomLut | null) => void;
+  getSource: () => Uint8ClampedArray | null;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const swatches = useMemo(() => {
@@ -497,6 +509,26 @@ function LooksPanel({ params, setParams, custom, setCustom }: {
     const toCss = (c: number[]) => `rgb(${c.map(v => Math.round(v * 255)).join(",")})`;
     return Object.fromEntries(LOOKS.map(l => [l.id, refs.map(r => toCss(transform(r, { ...DEFAULT_PARAMS, look: l.id }, null)))]));
   }, []);
+
+  const onReference = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    try {
+      setMsg("Reading the reference…");
+      const src = getSource();
+      if (!src) throw new Error("Open a photo or video first, then pick a reference.");
+      const bmp = await createImageBitmap(f, { resizeWidth: 512, resizeQuality: "medium" });
+      const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+      const ctx = c.getContext("2d", { willReadFrequently: true })!; ctx.drawImage(bmp, 0, 0); bmp.close();
+      const ref = imageStats(ctx.getImageData(0, 0, c.width, c.height).data);
+      // Measure the source as the neutral base develops it, because the match sits on top of that
+      const base = imageStats(src, px => transform(px, { ...DEFAULT_PARAMS, look: "neutral" }, null));
+      const name = `Match: ${f.name.replace(/\.[^.]+$/, "")}`;
+      setCustom(matchLut(base, ref, name));
+      setParams({ look: "custom", lookStrength: 1 });
+      setMsg(`${name}. Lower the strength if it's too strong, or export it as a LUT.`);
+    } catch (err) { setMsg((err as Error).message || "That image couldn't be read."); }
+  };
 
   const onCube = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = "";
@@ -526,9 +558,14 @@ function LooksPanel({ params, setParams, custom, setCustom }: {
         )}
       </div>
       <p className="text-xs text-[var(--lab-muted)]">
-        {params.look === "custom" ? `Your LUT: ${custom?.title}` : LOOKS.find(l => l.id === params.look)?.note}
+        {params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.note}
       </p>
       <Slider label="Look strength" min={0} max={1} value={params.lookStrength} defaultValue={1} onChange={v => setParams({ lookStrength: v })} percent />
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-match">
+        <ImageIcon className="h-4 w-4" /> Match a reference image
+        <input type="file" accept="image/*" className="sr-only" onChange={onReference} />
+      </label>
+      <p className="-mt-2 text-xs text-[var(--lab-muted)]">Pick a still whose color you love (a film frame, a VSCO edit, a Chromagraph shot) and Lab moves your photo's color toward it.</p>
       <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">
         <Upload className="h-4 w-4" /> Import a .cube LUT
         <input type="file" accept=".cube" className="sr-only" onChange={onCube} />
