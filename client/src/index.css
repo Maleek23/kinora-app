@@ -800,3 +800,10 @@ select.auth-input{padding:0 8px}
   .dash-grid{grid-template-columns:1fr;gap:24px}
   .dash-aside{border-left:0;border-top:1px solid hsl(var(--border));padding:16px 0 0}
 }
+/* Chroma Lab range sliders: thin track, round thumb, tinted track for color sliders */
+.lab-range { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+.lab-range::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: var(--lab-track, var(--lab-line)); }
+.lab-range::-moz-range-track { height: 4px; border-radius: 999px; background: var(--lab-track, var(--lab-line)); }
+.lab-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 999px; background: var(--lab-fg); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.lab-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 999px; background: var(--lab-fg); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.lab-range:focus-visible { outline: 2px solid var(--lab-accent); outline-offset: 4px; border-radius: 4px; }

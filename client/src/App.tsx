@@ -16,6 +16,7 @@ import Analyze from "@/pages/tools/Analyze";
 import Optimize from "@/pages/tools/Optimize";
 import Workflows from "@/pages/tools/Workflows";
 import Studio from "@/pages/studio/Studio";
+import Lab from "@/pages/lab/Lab";
 import Learn from "@/pages/info/Learn";
 import AuthPage from "@/pages/auth/AuthPage";
 import ForgotPassword from "@/pages/auth/ForgotPassword";
@@ -35,11 +36,13 @@ import Support from "@/pages/info/Support";
 import NotFound from "@/pages/not-found";
 
 function Router() {
+  const [location] = useLocation();
   return (
     <>
-      <NavBar />
+      {!location.startsWith("/lab") && <NavBar />}
       <Switch>
         <Route path="/" component={Home} />
+        <Route path="/lab" component={Lab} />
         <Route path="/visuals">
           {() => {
             window.location.href = '/';

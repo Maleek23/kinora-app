@@ -8,6 +8,7 @@ import { isAppRoute } from "@/lib/app-routes";
 
 const NAV_ITEMS = [
   { href: "/studio", label: "Studio", testid: "nav-studio" },
+  { href: "/lab", label: "Lab", testid: "nav-lab" },
   { href: "/workflows", label: "Workflows", testid: "nav-workflows" },
   { href: "/learn", label: "Learn", testid: "nav-learn" },
   { href: "/upgrade", label: "Pricing", testid: "nav-pricing" },
