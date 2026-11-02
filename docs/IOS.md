@@ -21,7 +21,64 @@ What the native camera does that a browser can't:
 The Lab, looks, analyzer and exports run offline on the phone. Account
 features (sign-in, saved LUTs on the server) call the hosted API.
 
-## One-time setup on your Mac
+## No-Xcode route: cloud build to TestFlight (recommended)
+
+GitHub builds the app on its own Macs and uploads it to TestFlight. You never
+open Xcode. Each build installs from the TestFlight app and lasts 90 days.
+
+**1. Join the Apple Developer Program** ($99/year):
+https://developer.apple.com/programs/enroll/ — sign in with your Apple ID,
+enrol as an individual (or as your company if you have a D-U-N-S number).
+Approval usually takes a day or two.
+
+**2. Find your Team ID:** https://developer.apple.com/account → Membership
+details → *Team ID* (10 characters).
+
+**3. Create the app record** in App Store Connect
+(https://appstoreconnect.apple.com → Apps → **+** → New App):
+- Platform iOS, Name "Kinora" (pick another if taken, e.g. "Kinora Camera").
+- Bundle ID: you need one registered first. Go to
+  https://developer.apple.com/account/resources/identifiers → **+** → App IDs →
+  App → Description "Kinora", Explicit Bundle ID `app.kinora.camera`
+  (if that's taken, use something like `com.yourname.kinora` and set it as the
+  `KINORA_BUNDLE_ID` variable in step 5). Leave capabilities as they are.
+- SKU: anything, e.g. `kinora-ios`.
+
+**4. Create an App Store Connect API key** (lets GitHub sign and upload):
+App Store Connect → Users and Access → **Integrations** → App Store Connect
+API → Team Keys → **+**. Name "GitHub Kinora", Access **Admin**. Download the
+`.p8` file (Apple only lets you download it once) and note the **Key ID** and
+the **Issuer ID** shown above the list. Never paste these anywhere but GitHub.
+
+**5. Add them to GitHub** (only the `kinora-ios` workflow can read them):
+https://github.com/Viral-Ad-Media/Agentor-AI/settings/environments → **New
+environment** → name it `kinora-ios` → *Environment secrets* → add:
+
+| Secret | Value |
+|---|---|
+| `ASC_KEY_ID` | Key ID from step 4 |
+| `ASC_ISSUER_ID` | Issuer ID from step 4 |
+| `ASC_KEY_P8` | open the `.p8` file in TextEdit and paste the whole text, including the BEGIN/END lines |
+| `APPLE_TEAM_ID` | Team ID from step 2 |
+
+If you used a different bundle ID, also add an *Environment variable*
+`KINORA_BUNDLE_ID` with that value.
+
+**6. Run the build:** https://github.com/Viral-Ad-Media/Agentor-AI/actions →
+**Kinora iOS (TestFlight)** → **Run workflow** (branch
+`claude/optimistic-brown-k9fbyi`). It takes about 10–20 minutes. After that,
+every push that changes the app builds and uploads automatically.
+
+**7. Install on your iPhone:** install **TestFlight** from the App Store,
+sign in with the same Apple ID, and Kinora appears once Apple finishes
+processing the build (5–30 minutes; App Store Connect emails you). Tap
+Install. To let others test, add them in App Store Connect → TestFlight.
+
+If a run fails, the log's last step shows the error. Paste it to Claude.
+
+## Xcode route (alternative)
+
+### One-time setup on your Mac
 
 1. **Install Xcode** from the Mac App Store (free, large download). Open it once
    and let it install its extra components.

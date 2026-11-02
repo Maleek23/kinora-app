@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+      <stop offset="0" stop-color="#1c1c1f"/><stop offset="1" stop-color="#0b0b0c"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0.55" stop-color="#ff6a2b" stop-opacity="0"/>
+      <stop offset="0.78" stop-color="#ff6a2b" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff6a2b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f6f6a"/><stop offset="1" stop-color="#14302e"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <!-- film gate -->
+  <rect x="196" y="276" width="632" height="472" rx="36" fill="none" stroke="#efe9df" stroke-width="22" opacity="0.92"/>
+  <!-- sprocket marks -->
+  <g fill="#efe9df" opacity="0.55">
+    <rect x="236" y="208" width="44" height="34" rx="8"/><rect x="330" y="208" width="44" height="34" rx="8"/><rect x="424" y="208" width="44" height="34" rx="8"/><rect x="518" y="208" width="44" height="34" rx="8"/><rect x="612" y="208" width="44" height="34" rx="8"/><rect x="706" y="208" width="44" height="34" rx="8"/>
+    <rect x="236" y="782" width="44" height="34" rx="8"/><rect x="330" y="782" width="44" height="34" rx="8"/><rect x="424" y="782" width="44" height="34" rx="8"/><rect x="518" y="782" width="44" height="34" rx="8"/><rect x="612" y="782" width="44" height="34" rx="8"/><rect x="706" y="782" width="44" height="34" rx="8"/>
+  </g>
+  <!-- halation glow + highlight -->
+  <circle cx="512" cy="512" r="190" fill="url(#halo)"/>
+  <circle cx="512" cy="512" r="118" fill="url(#lens)"/>
+  <circle cx="512" cy="512" r="118" fill="none" stroke="#efe9df" stroke-width="14"/>
+  <circle cx="548" cy="476" r="30" fill="#fff4e6"/>
+</svg>
