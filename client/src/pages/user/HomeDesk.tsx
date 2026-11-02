@@ -35,9 +35,9 @@ export default function HomeDesk() {
   });
 
   useEffect(() => {
-    document.title = "Chroma — home";
+    document.title = "Kinora — home";
     return () => {
-      document.title = "Chroma";
+      document.title = "Kinora";
     };
   }, []);
 
@@ -65,7 +65,7 @@ export default function HomeDesk() {
           </div>
           <h2 className="home-title">Start with a reference.</h2>
           <p className="home-sub">
-            Give Chroma an image whose colour you like — one still, a clip, or a
+            Give Kinora an image whose colour you like — one still, a clip, or a
             before/after pair of the same shot. The pair gives a measured match;
             a single image gives an approximate look.
           </p>

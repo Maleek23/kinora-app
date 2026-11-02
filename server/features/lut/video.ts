@@ -205,7 +205,7 @@ export async function generateVideoLUT(
 
   const merged = mergeLUTMaps(maps, options.trim ?? 1);
   const lutData = exportLUT(merged, gridSize, format, precision, {
-    name: "Chroma Video Grade",
+    name: "Kinora Video Grade",
     description: `Averaged across ${frames.length} frames (${durationSec.toFixed(1)}s)`,
   });
 

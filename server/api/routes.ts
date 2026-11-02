@@ -1771,7 +1771,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Editor Workflow Routes (Chroma LUTs across Resolve, Premiere, FCP, AE, Avid, CapCut)
+  // Editor Workflow Routes (Kinora LUTs across Resolve, Premiere, FCP, AE, Avid, CapCut)
   app.get("/api/workflows", async (_req, res) => {
     res.json({ workflows: EDITOR_WORKFLOWS, editors: EDITOR_TARGETS });
   });

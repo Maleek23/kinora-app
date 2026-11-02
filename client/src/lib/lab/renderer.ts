@@ -1,5 +1,5 @@
 /**
- * WebGL2 renderer for Chroma Lab: source image -> baked 3D LUT -> halation ->
+ * WebGL2 renderer for Kinora Lab: source image -> baked 3D LUT -> halation ->
  * grain -> device emulation. The same pass renders the full-resolution photo
  * export (with device emulation switched off).
  */
@@ -106,7 +106,7 @@ export class LabRenderer {
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlpha: false });
-    if (!gl) throw new Error("This browser doesn't support WebGL2, which Chroma Lab needs.");
+    if (!gl) throw new Error("This browser doesn't support WebGL2, which Kinora Lab needs.");
     this.gl = gl;
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s);

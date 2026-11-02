@@ -801,7 +801,7 @@ select.auth-input{padding:0 8px}
   .dash-grid{grid-template-columns:1fr;gap:24px}
   .dash-aside{border-left:0;border-top:1px solid hsl(var(--border));padding:16px 0 0}
 }
-/* Chroma Lab range sliders: thin track, round thumb, tinted track for color sliders */
+/* Kinora Lab range sliders: thin track, round thumb, tinted track for color sliders */
 .lab-range { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
 .lab-range::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: var(--lab-track, var(--lab-line)); }
 .lab-range::-moz-range-track { height: 4px; border-radius: 999px; background: var(--lab-track, var(--lab-line)); }

@@ -16,7 +16,7 @@ const TOPICS = [
     href: "/color-science",
     icon: FlaskConical,
     title: "Color Science",
-    body: "How Chroma extracts a look: Lab space, k-means clusters, filmic tone curves, skin-tone protection.",
+    body: "How Kinora extracts a look: Lab space, k-means clusters, filmic tone curves, skin-tone protection.",
   },
   {
     href: "/resources/install-luts",
@@ -40,7 +40,7 @@ const TOPICS = [
     href: "/workflows",
     icon: Clapperboard,
     title: "Editor Workflows",
-    body: "Step-by-step recipes for using a Chroma LUT in each editor.",
+    body: "Step-by-step recipes for using a Kinora LUT in each editor.",
   },
   {
     href: "/support",

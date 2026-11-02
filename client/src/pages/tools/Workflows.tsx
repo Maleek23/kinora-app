@@ -36,7 +36,7 @@ export default function Workflows() {
     <PageShell
       icon={<Clapperboard className="w-7 h-7 text-primary" />}
       title="Editor guides"
-      subtitle="Take a Chroma LUT from your reference image into DaVinci Resolve, Premiere Pro, Final Cut Pro, After Effects, Avid, or CapCut — with a step-by-step recipe for each."
+      subtitle="Take a Kinora LUT from your reference image into DaVinci Resolve, Premiere Pro, Final Cut Pro, After Effects, Avid, or CapCut — with a step-by-step recipe for each."
       width="lg"
       actions={
         <Link href="/studio">

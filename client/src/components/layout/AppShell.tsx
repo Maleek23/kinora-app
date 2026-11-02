@@ -76,7 +76,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
         <div className="flex h-full flex-col">
           <Link href="/">
             <span className="studio-mark" data-testid="appnav-logo">
-              Chroma
+              Kinora
             </span>
           </Link>
 
@@ -152,8 +152,8 @@ export function AppShell({ title, description, flush = false, children }: AppShe
       <div className="lg:pl-[220px]">
         <header className="sticky top-0 z-30 border-b border-border bg-background">
           <div className="flex h-14 items-center gap-3 px-4 md:px-6">
-            <Link href="/" className="inline-flex items-center lg:hidden" aria-label="Chroma home">
-              <span className="studio-mark">Chroma</span>
+            <Link href="/" className="inline-flex items-center lg:hidden" aria-label="Kinora home">
+              <span className="studio-mark">Kinora</span>
             </Link>
             <span className="h-4 w-px bg-border lg:hidden" aria-hidden="true" />
 

@@ -18,7 +18,7 @@ const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works 
 const PREVIEW_MAX = 1600;
 type Tab = "looks" | "tone" | "color" | "texture" | "crop";
 
-/* Chroma's own design tokens, so Lab follows the platform palette and its light/dark mode */
+/* Kinora's own design tokens, so Lab follows the platform palette and its light/dark mode */
 const theme = {
   "--lab-bg": "hsl(var(--background))",
   "--lab-panel": "hsl(var(--card))",
@@ -179,7 +179,7 @@ function Gallery({ inShell, items, loaded, onOpen, onAdd, onSample, onRemove, on
       <header className="flex items-center gap-2 border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-3 pt-[max(12px,env(safe-area-inset-top))]">
         <Link href="/" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" aria-label="Back to Home" data-testid="lab-back"><ArrowLeft className="h-5 w-5" /></Link>
         <div className="flex min-w-0 items-baseline gap-3">
-          {!inShell && <span className="studio-mark hidden sm:inline">Chroma</span>}
+          {!inShell && <span className="studio-mark hidden sm:inline">Kinora</span>}
           <h1 className="truncate whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Edit<span className="hidden sm:inline"> · Photos &amp; video</span></h1>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -564,7 +564,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
           </div>
         </Sheet>
       )}
-      {sheet === "export" && <ExportSheet video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Chroma"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
+      {sheet === "export" && <ExportSheet video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
     </div>
   );
 }
@@ -634,7 +634,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
           </div>
         </div>
       )}
-      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Chroma stocks</p>
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Kinora stocks</p>
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {LOOKS.map(l => (
           <button key={l.id} type="button" onClick={() => setParams({ look: l.id })} aria-pressed={params.look === l.id}
@@ -714,7 +714,7 @@ function SaveLookForm({ existing, defaultName, onSave, onCancel }: {
   );
 }
 
-/** Every saved look, grouped by category, plus Chroma's own stocks as a pack. */
+/** Every saved look, grouped by category, plus Kinora's own stocks as a pack. */
 function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void }) {
   const [looks, setLooks] = useState<SavedLook[]>([]);
   const [status, setStatus] = useState<string | null>(null);
@@ -745,7 +745,7 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
       <header className="flex items-center gap-2 border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-3 pt-[max(12px,env(safe-area-inset-top))]">
         <button type="button" onClick={onBack} aria-label="Back to your photos" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><ArrowLeft className="h-5 w-5" /></button>
         <div className="flex min-w-0 items-baseline gap-3">
-          {!inShell && <span className="studio-mark hidden sm:inline">Chroma</span>}
+          {!inShell && <span className="studio-mark hidden sm:inline">Kinora</span>}
           <h1 className="truncate whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--lab-muted)]">Edit · My looks</h1>
         </div>
       </header>
@@ -772,8 +772,8 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
         ))}
         <section className="mt-8">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">Chroma Originals · {originals.length}</h2>
-            <button type="button" onClick={() => exportPack("Chroma Originals", originals)} className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)]">
+            <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lab-muted)]">Kinora Originals · {originals.length}</h2>
+            <button type="button" onClick={() => exportPack("Kinora Originals", originals)} className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)]">
               <Download className="h-3.5 w-3.5" /> Export pack (.zip)
             </button>
           </div>

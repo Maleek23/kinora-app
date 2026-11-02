@@ -83,7 +83,7 @@ export default function Resources() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <CardTitle className="text-xl sm:text-2xl flex items-center justify-between mb-2">
-                        <span>Chroma Science Deep Dive</span>
+                        <span>Kinora Science Deep Dive</span>
                         <ArrowRight className="w-5 h-5 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all hidden sm:inline flex-shrink-0" />
                       </CardTitle>
                       <CardDescription className="text-base sm:text-lg">

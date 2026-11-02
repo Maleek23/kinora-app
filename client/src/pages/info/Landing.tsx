@@ -224,7 +224,7 @@ export default function Landing() {
           <div className="studio-colourists">
             <div>
               <p className="studio-lede" style={{ marginTop: 0 }}>
-                Chroma fits a 3D LUT to a matched before/after pair and reports the residual in{" "}
+                Kinora fits a 3D LUT to a matched before/after pair and reports the residual in{" "}
                 <b>ΔE00</b> — mean and p95 — on the frames you supplied.
               </p>
               <dl className="studio-specs">

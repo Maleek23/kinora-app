@@ -106,7 +106,7 @@ export function EditorWorkflowCard({ lutFilename, intensity = 100 }: Props) {
         </div>
 
         <p className="text-xs text-muted-foreground">
-          Your Chroma LUT works in DaVinci Resolve and other editors. Pick a target and a workflow,
+          Your Kinora LUT works in DaVinci Resolve and other editors. Pick a target and a workflow,
           then follow the steps.
         </p>
 

@@ -246,7 +246,7 @@ export async function generatePairedLUT(
 ): Promise<PairedLUTResult> {
   const solved = await solvePairedLUT(beforeBuffer, afterBuffer, gridSize, intensity);
   const lutData = exportLUT(solved.map, gridSize, format, precision, {
-    name: "Chroma Paired Grade",
+    name: "Kinora Paired Grade",
     description: `Solved from a before/after frame pair (coverage ${(solved.coverage * 100).toFixed(1)}%, mean ΔE00 ${solved.meanDeltaE.toFixed(2)})`,
   });
   return { ...solved, lutData };

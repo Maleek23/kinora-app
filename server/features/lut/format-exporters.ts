@@ -297,7 +297,7 @@ function createIdentityLUT(gridSize: number): LUTPoint[] {
  * generated 3D LUT and runs trilinear interpolation at render time.
  *
  * Why: a DCTL is a first-class Resolve Studio effect. It needs no LUT install
- * folder and no LUT browser entry - drop it in and apply "Chroma LUT" as an
+ * folder and no LUT browser entry - drop it in and apply "Kinora LUT" as an
  * effect. This is the "professional Resolve" export.
  *
  * Requires DaVinci Resolve Studio. Max 33x33x33 (65 is too large to embed).
@@ -328,7 +328,7 @@ export function generateDCTL(lutMap: LUTPoint[], gridSize: number, precision: st
 // Color pipeline: sRGB input - Lab perceptual transforms - filmic tone curve - gamut map
 //
 // Install: copy to your Resolve LUT/DCTL folder, then add a ResolveFX/effect
-// or use it via the Resolve DCTL plugin path and apply "Chroma LUT".
+// or use it via the Resolve DCTL plugin path and apply "Kinora LUT".
 // The LUT is embedded, so no separate .cube is required.
 
 __CONSTANT__ int CHROMA_N = ${n};

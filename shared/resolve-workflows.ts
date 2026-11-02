@@ -28,7 +28,7 @@ export interface EditorTarget {
   lutFolder: string;
   /** Formats this editor can import. */
   acceptsFormats: string[];
-  /** Step-by-step way to apply a Chroma LUT. */
+  /** Step-by-step way to apply a Kinora LUT. */
   applySteps: string[];
   notes: string[];
 }
@@ -65,7 +65,7 @@ export const EDITOR_TARGETS: EditorTarget[] = [
     ],
     notes: [
       "Premiere's Lumetri reads .cube only.",
-      "For log footage, apply a technical input LUT first, then the Chroma look LUT.",
+      "For log footage, apply a technical input LUT first, then the Kinora look LUT.",
     ],
   },
   {
@@ -76,7 +76,7 @@ export const EDITOR_TARGETS: EditorTarget[] = [
     acceptsFormats: ["cube", "3dl"],
     applySteps: [
       "Add a Lumetri Color effect to the layer.",
-      "Basic Correction → Input LUT → select the Chroma .cube.",
+      "Basic Correction → Input LUT → select the Kinora .cube.",
       "Or use Effect → Color Correction → Apply Color LUT.",
     ],
     notes: ["AE reads .cube and .3dl.", "Use 32-bit color and a Color Management pass for wide gamut."],
@@ -89,7 +89,7 @@ export const EDITOR_TARGETS: EditorTarget[] = [
     acceptsFormats: ["cube"],
     applySteps: [
       "Select the clip → Effects → Custom LUT.",
-      "Set the LUT to the Chroma .cube (Log or Look processing).",
+      "Set the LUT to the Kinora .cube (Log or Look processing).",
       "Blend with the effect's Mix/opacity.",
     ],
     notes: ["FCP reads .cube.", "For HDR, use the HDR tools after the LUT."],
@@ -114,7 +114,7 @@ export const EDITOR_TARGETS: EditorTarget[] = [
     lutFolder: "In-app LUT import (Adjust → LUT → Import)",
     acceptsFormats: ["cube"],
     applySteps: [
-      "Adjust → LUT → Import → select the Chroma .cube.",
+      "Adjust → LUT → Import → select the Kinora .cube.",
       "Set the intensity slider to taste.",
     ],
     notes: ["Most consumer editors accept .cube only.", "Use a 33-cube for smooth gradients."],
@@ -125,13 +125,13 @@ export const EDITOR_WORKFLOWS: EditorWorkflow[] = [
   {
     id: "ugc_ad_cut",
     name: "UGC Ad Cut",
-    description: "Cut silences, caption, frame 9:16, warm look with your Chroma LUT, render H.264.",
+    description: "Cut silences, caption, frame 9:16, warm look with your Kinora LUT, render H.264.",
     pages: ["Media", "Edit", "Fusion", "Color", "Deliver"],
     steps: [
       { label: "Import + sync", detail: "Bring camera/phone clips into a 9:16 timeline.", kind: "edit" },
       { label: "Cut silences", detail: "Remove dead air; or use auto-editor.", kind: "ai" },
       { label: "Captions", detail: "Transcribe with Whisper and import as text/subtitles.", kind: "ai" },
-      { label: "Apply Chroma LUT", detail: "Drop the generated .cube after your CST.", kind: "lut" },
+      { label: "Apply Kinora LUT", detail: "Drop the generated .cube after your CST.", kind: "lut" },
       { label: "Render", detail: "H.264, 1080x1920, high quality, AAC 320k.", kind: "delivery" },
     ],
     outputs: ["1080x1920 H.264 MP4", "burned-in or sidecar SRT"],
@@ -155,12 +155,12 @@ export const EDITOR_WORKFLOWS: EditorWorkflow[] = [
   {
     id: "cinematic_short",
     name: "Cinematic Short",
-    description: "Tighten cuts, apply a film look with your Chroma LUT or a free DCTL, deliver 4K.",
+    description: "Tighten cuts, apply a film look with your Kinora LUT or a free DCTL, deliver 4K.",
     pages: ["Media", "Edit", "Color", "Deliver"],
     steps: [
       { label: "Ingest + color manage", detail: "Set timeline color space and input CST.", kind: "color" },
       { label: "Tighten cuts", detail: "Assembly then trim pass; markers for VFX/audio.", kind: "edit" },
-      { label: "Grade", detail: "Balance, then apply the Chroma LUT or a DCTL look.", kind: "lut" },
+      { label: "Grade", detail: "Balance, then apply the Kinora LUT or a DCTL look.", kind: "lut" },
       { label: "Grain + halation", detail: "Add texture (Resolve Studio).", kind: "color" },
       { label: "Render 4K", detail: "H.265 or ProRes master plus a web H.264 proxy.", kind: "delivery" },
     ],
@@ -170,12 +170,12 @@ export const EDITOR_WORKFLOWS: EditorWorkflow[] = [
   {
     id: "color_match",
     name: "Color Match",
-    description: "Match your uploaded reference still, then refine with a Chroma LUT.",
+    description: "Match your uploaded reference still, then refine with a Kinora LUT.",
     pages: ["Media", "Color", "Deliver"],
     steps: [
       { label: "Pick reference", detail: "Use the uploaded image as the shot/still target.", kind: "color" },
       { label: "Match", detail: "Shot Match / Color Match to the reference still.", kind: "color" },
-      { label: "Refine look", detail: "Apply the Chroma LUT and blend by intensity.", kind: "lut" },
+      { label: "Refine look", detail: "Apply the Kinora LUT and blend by intensity.", kind: "lut" },
       { label: "Render", detail: "Render the matched timeline in your delivery format.", kind: "delivery" },
     ],
     outputs: ["graded timeline", "render in delivery format"],
@@ -200,7 +200,7 @@ export interface EditorRecipe {
   tips: string[];
 }
 
-/** Build an application recipe for a Chroma LUT in the chosen editor. */
+/** Build an application recipe for a Kinora LUT in the chosen editor. */
 export function buildEditorRecipe(editorId: string, lutFilename: string, intensity = 100): EditorRecipe {
   const editor = getEditorTarget(editorId);
   if (!editor) {

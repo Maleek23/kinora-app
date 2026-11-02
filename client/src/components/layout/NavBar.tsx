@@ -36,9 +36,9 @@ export function NavBar() {
   return (
     <nav className="nav-instrument">
       <div className="nav-instrument-inner">
-        <Link href="/" aria-label="Chroma home">
+        <Link href="/" aria-label="Kinora home">
           <span className="studio-mark" data-testid="button-home">
-            Chroma
+            Kinora
           </span>
         </Link>
 

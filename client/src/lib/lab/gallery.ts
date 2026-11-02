@@ -1,5 +1,5 @@
 /**
- * On-device gallery for Chroma Lab. Originals are stored untouched in
+ * On-device gallery for Kinora Lab. Originals are stored untouched in
  * IndexedDB next to their edit settings, so every edit stays non-destructive
  * and nothing leaves the device.
  */

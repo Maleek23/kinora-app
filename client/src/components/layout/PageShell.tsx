@@ -22,7 +22,7 @@ interface PageShellProps {
 }
 
 /**
- * The single page frame used across Chroma.
+ * The single page frame used across Kinora.
  * Keeps hero spacing, background texture, max-width and footer identical everywhere.
  */
 export function PageShell({

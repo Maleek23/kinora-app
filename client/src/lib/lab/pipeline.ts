@@ -1,5 +1,5 @@
 /**
- * Chroma Lab pipeline
+ * Kinora Lab pipeline
  *
  * Everything that changes color is baked into one 3D LUT on the CPU, so the
  * same transform drives the live preview (GPU), the exported .cube/.3dl/HALD
@@ -82,7 +82,7 @@ export interface Stock {
 type ClassicStock = Omit<Stock, "group" | "sim">;
 
 /** The neutral base every look mixes against (look strength / boldness). */
-const NEUTRAL: Stock = { id: "neutral", group: "Classic", name: "Chroma Neutral", note: "Filmic roll-off with true color. A clean base for everything else.",
+const NEUTRAL: Stock = { id: "neutral", group: "Classic", name: "Kinora Neutral", note: "Filmic roll-off with true color. A clean base for everything else.",
   contrast: 1.2, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: 0.04, lift: 0.004, peak: 0.995, hiDesat: 0.35, shadowTone: [0, 0, 0], highlightTone: [0, 0, 0] };
 
 /**
@@ -412,7 +412,7 @@ export const ASPECTS: { id: string; name: string; ratio: number | null }[] = [
 
 // ---------- exporters ----------
 export function writeCube(lut: Float32Array, size: number, title: string): string {
-  const lines = [`TITLE "${title.replace(/"/g, "'")}"`, "# Made in Chroma Lab", `LUT_3D_SIZE ${size}`, "DOMAIN_MIN 0.0 0.0 0.0", "DOMAIN_MAX 1.0 1.0 1.0"];
+  const lines = [`TITLE "${title.replace(/"/g, "'")}"`, "# Made in Kinora Lab", `LUT_3D_SIZE ${size}`, "DOMAIN_MIN 0.0 0.0 0.0", "DOMAIN_MAX 1.0 1.0 1.0"];
   for (let i = 0; i < lut.length; i += 3) lines.push(`${lut[i].toFixed(6)} ${lut[i + 1].toFixed(6)} ${lut[i + 2].toFixed(6)}`);
   return lines.join("\n") + "\n";
 }
@@ -421,7 +421,7 @@ export function writeCube(lut: Float32Array, size: number, title: string): strin
 export function write3dl(p: LabParams, custom: CustomLut | null): string {
   prepareLook(p);
   const n = 17, s = 1 / (n - 1);
-  const lines = ["# Made in Chroma Lab", Array.from({ length: n }, (_, i) => Math.round(i * 1023 / (n - 1))).join(" ")];
+  const lines = ["# Made in Kinora Lab", Array.from({ length: n }, (_, i) => Math.round(i * 1023 / (n - 1))).join(" ")];
   for (let r = 0; r < n; r++) for (let g = 0; g < n; g++) for (let b = 0; b < n; b++) {
     const v = transform([r * s, g * s, b * s], p, custom);
     lines.push(v.map(x => Math.round(clamp01(x) * 4095)).join(" "));

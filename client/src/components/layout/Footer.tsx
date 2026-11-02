@@ -6,7 +6,7 @@ export function Footer() {
   return (
     <footer className="footer-instrument">
       <div className="footer-instrument-inner">
-        <span className="studio-mark">Chroma</span>
+        <span className="studio-mark">Kinora</span>
         <nav aria-label="Footer">
           <Link href="/studio">Create LUT</Link>
           <Link href="/lab">Edit</Link>

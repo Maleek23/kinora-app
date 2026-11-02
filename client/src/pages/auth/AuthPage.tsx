@@ -24,9 +24,9 @@ export default function AuthPage() {
   });
 
   useEffect(() => {
-    document.title = "Chroma — create an account";
+    document.title = "Kinora — create an account";
     return () => {
-      document.title = "Chroma";
+      document.title = "Kinora";
     };
   }, []);
 
@@ -50,7 +50,7 @@ export default function AuthPage() {
         <div className="auth-wrap">
           <section className="auth-form">
             <Link href="/">
-              <span className="studio-mark">Chroma</span>
+              <span className="studio-mark">Kinora</span>
             </Link>
             <p className="studio-kicker" style={{ marginTop: 22 }}>
               Account

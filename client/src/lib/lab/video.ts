@@ -1,5 +1,5 @@
 /**
- * Video in Chroma Lab: the clip plays through the same LUT + texture shader as
+ * Video in Kinora Lab: the clip plays through the same LUT + texture shader as
  * photos, and export records that graded canvas (plus the clip's audio) with
  * MediaRecorder. Export runs in real time: a 30-second clip takes ~30 seconds.
  */
