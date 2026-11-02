@@ -14,7 +14,7 @@ __pycache__/
 !.env.example
 
 # persistent local store (accounts, presets)
-data/
+/data/
 
 # Local scratch and generated logs
 .tmp/
