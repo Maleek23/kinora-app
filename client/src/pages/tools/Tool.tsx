@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { UploadZone } from "@/components/lut/UploadZone";
 import { AnalysisProgress } from "@/components/lut/AnalysisProgress";
 import { PreviewGallery } from "@/components/lut/PreviewGallery";
@@ -30,7 +30,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import type { LutAnalysis, LutResponse } from "@shared/schema";
 import { getUserTier, isGridSizeAllowed, isFormatAllowed } from "@/lib/tier-utils";
 import { queryClient } from "@/lib/queryClient";
@@ -115,7 +115,8 @@ function StepNav({
 export default function Tool({ embedded = false }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
   const { user } = useAuth();
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
+  const search = useSearch();
   
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<"image" | "video" | "pair">("image");
@@ -136,7 +137,16 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
   
   const [isGenerating, setIsGenerating] = useState(false);
   const [lutResult, setLutResult] = useState<LutResponse | null>(null);
-  const [step, setStep] = useState<FlowStep>("source");
+  // The step lives in the URL (?step=), so back/forward walk between steps.
+  const urlStep = new URLSearchParams(search).get("step") as FlowStep | null;
+  const step: FlowStep = urlStep && STEP_ORDER.includes(urlStep) ? urlStep : "source";
+  const setStep = useCallback((next: FlowStep, replace = false) => {
+    const q = new URLSearchParams(search);
+    if ((q.get("step") ?? "source") === next) return;
+    if (next === "source") q.delete("step"); else q.set("step", next);
+    const qs = q.toString();
+    navigate(qs ? `${location}?${qs}` : location, { replace });
+  }, [search, location, navigate]);
 
   // Auth guard - redirect to auth page if not logged in
   useEffect(() => {
@@ -302,7 +312,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
     if (next === mediaType) return;
     clearSourceFiles();
     setMediaType(next);
-    setStep("source");
+    setStep("source", true);
   };
 
   const handlePairUpload = (slot: "before" | "after", file: File) => {
@@ -413,20 +423,43 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
   const hasSource = !!uploadedImage || pairReady;
   const analysisReady = !!analysis && !isAnalyzing;
   // Clamp the visible step so the flow can never show a step without its input.
-  const activeStep: FlowStep = !hasSource ? "source" : step;
-
-  // Move forward automatically once the source is analyzed / the LUT exists.
+  // A deep link or forward button can name a step whose input is gone; show the
+  // furthest step that is actually reachable instead.
+  const stepOpen = (s: FlowStep) =>
+    s === "source" ? true
+      : s === "analyze" || s === "refine" ? hasSource
+        : s === "preview" ? analysisReady
+          : !!lutResult;
+  let activeStep: FlowStep = step;
+  while (!stepOpen(activeStep)) activeStep = STEP_ORDER[STEP_ORDER.indexOf(activeStep) - 1];
   useEffect(() => {
-    if (!lutResult && analysisReady && step === "source") {
-      setStep("analyze");
-    }
-  }, [lutResult, analysisReady, step]);
+    if (activeStep !== step && !isAnalyzing && !isGenerating) setStep(activeStep, true);
+  }, [activeStep, step, isAnalyzing, isGenerating, setStep]);
 
+  // Move forward automatically once the source is analyzed / the LUT exists
+  // (only on the transition, so stepping back to Source doesn't bounce forward).
+  const wasReady = useRef(false);
   useEffect(() => {
-    if (lutResult) {
-      setStep("preview");
-    }
-  }, [lutResult]);
+    if (analysisReady && !wasReady.current && !lutResult && step === "source") setStep("analyze");
+    wasReady.current = analysisReady;
+  }, [lutResult, analysisReady, step, setStep]);
+
+  const lastLut = useRef<LutResponse | null>(null);
+  useEffect(() => {
+    if (lutResult && lutResult !== lastLut.current) setStep("preview");
+    lastLut.current = lutResult;
+  }, [lutResult, setStep]);
+
+  // Closing the tab mid-way would lose the upload or an unexported LUT.
+  const [exported, setExported] = useState(false);
+  useEffect(() => { setExported(false); }, [lutResult, uploadedImage, beforeURL, afterURL]);
+  const unsaved = isGenerating || (hasSource && !exported);
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
 
   const isStepLocked = (s: FlowStep): boolean => {
     switch (s) {
@@ -589,7 +622,7 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
   const handleReset = () => {
     clearSourceFiles();
     setMediaType("image");
-    setStep("source");
+    setStep("source", true);
     setIntensity(100);
     setGridSize("17");
     setFormat("cube");
@@ -1055,13 +1088,16 @@ export default function Tool({ embedded = false }: { embedded?: boolean } = {}) 
                 <StepNav onBack={() => setStep("preview")} />
                 {lutResult ? (
                   <>
-                    <DownloadSection
-                      lutData={lutResult.lutData}
-                      defaultFilename={lutResult.filename}
-                      format={lutResult.format}
-                      previewData={exportPreview ? lutResult.previewData : undefined}
-                      onReset={handleReset}
-                    />
+                    {/* Any download clears the close-tab warning */}
+                    <div onClickCapture={e => { if ((e.target as HTMLElement).closest('[data-testid*="download"]')) setExported(true); }}>
+                      <DownloadSection
+                        lutData={lutResult.lutData}
+                        defaultFilename={lutResult.filename}
+                        format={lutResult.format}
+                        previewData={exportPreview ? lutResult.previewData : undefined}
+                        onReset={handleReset}
+                      />
+                    </div>
                     <div className="studio-handoff" data-testid="studio-to-lab">
                       <p>See how the look feels on your own photos and clips.</p>
                       <Link href="/lab" className="studio-btn-ghost" data-testid="button-try-in-lab">

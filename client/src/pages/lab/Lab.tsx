@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
+import { goBack } from "@/lib/nav-history";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers,
@@ -84,20 +85,30 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [active, setActive] = useState<GalleryItem | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [view, setView] = useState<"gallery" | "library">("gallery");
-  const [camera, setCamera] = useState(false);
   const search = useSearch();
   const [, navigate] = useLocation();
 
   useEffect(() => { gallery.list().then(list => { setItems(list); setLoaded(true); }); }, []);
 
-  // /lab?camera=1 (the Camera tab) opens straight into the camera.
-  const cameraParam = new URLSearchParams(search).get("camera") === "1";
-  useEffect(() => { if (cameraParam) { setActive(null); setCamera(true); } }, [cameraParam]);
-  const closeCamera = useCallback(() => {
-    setCamera(false);
-    if (cameraParam) navigate("/lab", { replace: true });
-  }, [cameraParam, navigate]);
+  // Each screen is a history entry, so back/forward, swipe-back and Android
+  // back step one level at a time: /lab, /lab?photo=<id>, /lab?view=looks, /lab?camera=1.
+  const q = new URLSearchParams(search);
+  const photoId = q.get("photo");
+  const view: "gallery" | "library" = q.get("view") === "looks" ? "library" : "gallery";
+  const camera = q.get("camera") === "1";
+  // Photos just imported can reach the URL a render before they reach `items`.
+  const justAdded = useRef(new Set<string>());
+  useEffect(() => {
+    if (!photoId) { setActive(null); return; }
+    if (active?.id === photoId) return;
+    const it = items.find(i => i.id === photoId);
+    if (it) setActive(it);
+    else if (loaded && !justAdded.current.has(photoId)) navigate("/lab", { replace: true }); // deleted or unknown photo
+  }, [photoId, items, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openPhoto = useCallback((it: GalleryItem, replace = false) => navigate(`/lab?photo=${encodeURIComponent(it.id)}`, { replace }), [navigate]);
+  const back = useCallback(() => goBack(navigate, "/lab"), [navigate]);
+  const closeCamera = back;
 
   // The editor and camera are focused tools: full screen, no tab bar.
   const focused = !!active || camera;
@@ -108,7 +119,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   }, [focused]);
 
   const [importMsg, setImportMsg] = useState<string | null>(null);
-  const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = DEFAULT_PARAMS) => {
+  const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = DEFAULT_PARAMS, replaceNav = false) => {
     const now = Date.now();
     const added: GalleryItem[] = [];
     setImportMsg(null);
@@ -130,8 +141,9 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     setImportMsg(null);
     for (const it of added) await gallery.put(it);
     setItems(prev => [...added, ...prev]);
-    if (added.length === 1) setActive(added[0]);
-  }, []);
+    added.forEach(a => justAdded.current.add(a.id));
+    if (added.length === 1) { setActive(added[0]); openPhoto(added[0], replaceNav); }
+  }, [openPhoto]);
 
   const loadSample = useCallback(async () => {
     const blob = await (await fetch(SAMPLE)).blob();
@@ -158,14 +170,14 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
       {camera && (
         <CameraView
           onClose={closeCamera}
-          onCapture={(blob, params) => { closeCamera(); addFiles([blob], [`Shot ${new Date().toLocaleTimeString()}`], params); }}
+          onCapture={(blob, params) => { addFiles([blob], [`Shot ${new Date().toLocaleTimeString()}`], params, true); }}
         />
       )}
       {active
-        ? <Editor key={active.id} item={active} onSave={save} onClose={() => setActive(null)} />
+        ? <Editor key={active.id} item={active} onSave={save} onClose={back} />
         : view === "library"
-          ? <LibraryView inShell={inShell} onBack={() => setView("gallery")} />
-          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={setActive} onAdd={addFiles} onSample={loadSample} onRemove={remove} onLibrary={() => setView("library")} onCamera={() => setCamera(true)} />}
+          ? <LibraryView inShell={inShell} onBack={back} />
+          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/lab?view=looks")} onCamera={() => navigate("/lab?camera=1")} />}
     </div>
   );
 }

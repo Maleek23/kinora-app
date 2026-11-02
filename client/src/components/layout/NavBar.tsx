@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
 import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
 import { NAV } from "@/components/layout/nav-items";
+import { BackButton } from "@/components/layout/BackButton";
 
 const NAV_ITEMS = [
   { href: NAV.create.href, label: NAV.create.label, testid: "nav-studio" },
@@ -36,6 +37,7 @@ export function NavBar() {
   return (
     <nav className="nav-instrument">
       <div className="nav-instrument-inner">
+        {location !== "/" && <BackButton />}
         <Link href="/" aria-label="Kinora home">
           <span className="studio-mark" data-testid="button-home">
             Kinora

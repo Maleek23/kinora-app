@@ -37,6 +37,9 @@ import Privacy from "@/pages/legal/Privacy";
 import Terms from "@/pages/legal/Terms";
 import About from "@/pages/info/About";
 import Support from "@/pages/info/Support";
+import { installNavHistory } from "@/lib/nav-history";
+
+installNavHistory();
 import NotFound from "@/pages/not-found";
 
 function Router() {

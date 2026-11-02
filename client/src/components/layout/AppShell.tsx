@@ -4,6 +4,10 @@ import { Settings, LogIn, Lock, Sun, Moon } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { NAV, type NavEntry } from "@/components/layout/nav-items";
+import { BackButton } from "@/components/layout/BackButton";
+
+/** Top-level sections (tabs) have no back arrow; every page inside them does. */
+const SECTION_ROOTS = ["/", "/studio", "/lab"];
 import { canUseAnalyzer, canUseOptimizer } from "@shared/tiers";
 import type { TierType } from "@shared/tiers";
 
@@ -152,10 +156,16 @@ export function AppShell({ title, description, flush = false, children }: AppShe
       <div className="lg:pl-[220px]">
         <header className="sticky top-0 z-30 border-b border-border bg-background">
           <div className="flex h-14 items-center gap-3 px-4 md:px-6">
-            <Link href="/" className="inline-flex items-center lg:hidden" aria-label="Kinora home">
-              <span className="studio-mark">Kinora</span>
-            </Link>
-            <span className="h-4 w-px bg-border lg:hidden" aria-hidden="true" />
+            {SECTION_ROOTS.includes(location) ? (
+              <>
+                <Link href="/" className="inline-flex items-center lg:hidden" aria-label="Kinora home">
+                  <span className="studio-mark">Kinora</span>
+                </Link>
+                <span className="h-4 w-px bg-border lg:hidden" aria-hidden="true" />
+              </>
+            ) : (
+              <BackButton />
+            )}
 
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-[13px] font-medium leading-tight" data-testid="appnav-title">
