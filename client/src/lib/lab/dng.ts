@@ -224,7 +224,7 @@ export interface DecodedRaw {
   orientation: number;
 }
 
-const HEADROOM = 2; // keep one stop above diffuse white
+const HEADROOM = 4; // keep two stops above diffuse white
 
 export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<DecodedRaw> {
   const ab = await file.arrayBuffer();
@@ -306,9 +306,8 @@ export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<Dec
   const ow = Math.floor(outW / step), oh = Math.floor(outH / step);
   const enc = new Uint8Array(4097);
   for (let i = 0; i <= 4096; i++) { const v = i / 4096; enc[i] = Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)); }
-  const rgba = new Uint8ClampedArray(ow * oh * 4);
-  const k = ev / HEADROOM;
-  for (let oy = 0; oy < oh; oy++) for (let ox = 0; ox < ow; ox++) {
+  // Scene-linear camera RGB -> linear Rec.709 for one output pixel
+  const pixel = (ox: number, oy: number): Vec3 => {
     const cam: Vec3 = [0, 0, 0]; let n = 0;
     for (let sy = 0; sy < step; sy++) for (let sx = 0; sx < step; sx++) {
       const X = (ox * step + sx) * (cfa ? 2 : 1), Y = (oy * step + sy) * (cfa ? 2 : 1);
@@ -325,7 +324,19 @@ export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<Dec
       }
       n++;
     }
-    const rgb = mv(M, [cam[0] / n, cam[1] / n, cam[2] / n]);
+    return mv(M, [cam[0] / n, cam[1] / n, cam[2] / n]);
+  };
+
+  // Auto exposure, like a camera meter: RAW files are exposed to protect
+  // highlights and often sit 1-3 stops under. Put the scene's log-average
+  // brightness near mid grey, without pushing the brightest 1% more than two
+  // stops past white (the film looks roll those off). Applied before 8-bit
+  // encoding so lifted shadows keep their precision.
+  const auto = meter(pixel, ow, oh, ev);
+  const k = (ev * auto) / HEADROOM;
+  const rgba = new Uint8ClampedArray(ow * oh * 4);
+  for (let oy = 0; oy < oh; oy++) for (let ox = 0; ox < ow; ox++) {
+    const rgb = pixel(ox, oy);
     const o = (oy * ow + ox) * 4;
     for (let c = 0; c < 3; c++) rgba[o + c] = enc[Math.max(0, Math.min(4096, Math.round(rgb[c] * k * 4096)))];
     rgba[o + 3] = 255;
@@ -353,4 +364,22 @@ export async function dngToImage(file: Blob): Promise<{ blob: Blob; gain: number
   const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/png"));
   if (!blob) throw new DngError("The raw photo couldn't be prepared.");
   return { blob, gain: d.gain, width: c.width, height: c.height };
+}
+
+/** Exposure multiplier that puts the scene's log-average luminance near mid grey. */
+function meter(pixel: (x: number, y: number) => Vec3, w: number, h: number, ev: number): number {
+  const stride = Math.max(1, Math.round(Math.sqrt((w * h) / 40000)));
+  const ys: number[] = [];
+  let logSum = 0;
+  for (let y = 0; y < h; y += stride) for (let x = 0; x < w; x += stride) {
+    const [r, g, b] = pixel(x, y);
+    const Y = Math.max(1e-4, (0.2126 * r + 0.7152 * g + 0.0722 * b) * ev);
+    ys.push(Y); logSum += Math.log(Y);
+  }
+  if (!ys.length) return 1;
+  ys.sort((a, b) => a - b);
+  const key = Math.exp(logSum / ys.length), p99 = ys[Math.floor(0.99 * (ys.length - 1))];
+  let gain = 0.15 / key;
+  gain = Math.min(gain, (0.9 * HEADROOM) / Math.max(p99, 1e-4)); // brightest 1% stays inside the stored range
+  return Math.min(8, Math.max(0.5, gain));               // -1 to +3 stops
 }
