@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
@@ -14,6 +14,7 @@ import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, ty
 import JSZip from "jszip";
 import { CameraView } from "./Camera";
 import { decodeTo, fitPairs, type PairFit } from "@/lib/lab/pairs";
+import { dngToImage, isDng } from "@/lib/lab/dng";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
@@ -106,15 +107,27 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     return () => { delete document.body.dataset.focusTool; };
   }, [focused]);
 
+  const [importMsg, setImportMsg] = useState<string | null>(null);
   const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = DEFAULT_PARAMS) => {
     const now = Date.now();
-    const added: GalleryItem[] = files.map((f, i) => ({
-      id: `${now}-${i}-${Math.random().toString(36).slice(2, 7)}`,
-      name: names?.[i] ?? ((f as File).name || "Photo"),
+    const added: GalleryItem[] = [];
+    setImportMsg(null);
+    for (const [i, f] of files.entries()) {
+      const name = names?.[i] ?? ((f as File).name || "Photo");
+      const id = `${now}-${i}-${Math.random().toString(36).slice(2, 7)}`;
+      if (isDng(f as File)) {
+        // RAW: develop from untouched sensor light, so no phone unbake; keep the highlight headroom
+        try {
+          setImportMsg(`Reading ${name}…`);
+          const raw = await dngToImage(f);
+          added.push({ id, name, created: now - i, blob: raw.blob, params: { ...params, unbake: 0, sourceGain: raw.gain } });
+        } catch (e) { setImportMsg((e as Error).message || `${name} couldn't be read.`); return; }
+        continue;
+      }
       // Phone JPEG/HEIC files have the phone's processing baked in; ease it back by default
-      created: now - i, blob: f,
-      params: { ...params, unbake: params.unbake || (/image\/(jpe?g|heic|heif)/.test(f.type) ? 0.5 : 0) },
-    }));
+      added.push({ id, name, created: now - i, blob: f, params: { ...params, unbake: params.unbake || (/image\/(jpe?g|heic|heif)/.test(f.type) ? 0.5 : 0) } });
+    }
+    setImportMsg(null);
     for (const it of added) await gallery.put(it);
     setItems(prev => [...added, ...prev]);
     if (added.length === 1) setActive(added[0]);
@@ -152,15 +165,15 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
         ? <Editor key={active.id} item={active} onSave={save} onClose={() => setActive(null)} />
         : view === "library"
           ? <LibraryView inShell={inShell} onBack={() => setView("gallery")} />
-          : <Gallery inShell={inShell} items={items} loaded={loaded} onOpen={setActive} onAdd={addFiles} onSample={loadSample} onRemove={remove} onLibrary={() => setView("library")} onCamera={() => setCamera(true)} />}
+          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={setActive} onAdd={addFiles} onSample={loadSample} onRemove={remove} onLibrary={() => setView("library")} onCamera={() => setCamera(true)} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- gallery
 
-function Gallery({ inShell, items, loaded, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera }: {
-  inShell: boolean; items: GalleryItem[]; loaded: boolean;
+function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera }: {
+  inShell: boolean; items: GalleryItem[]; loaded: boolean; notice?: string | null;
   onOpen: (i: GalleryItem) => void; onAdd: (f: File[]) => void; onSample: () => void; onRemove: (id: string) => void; onLibrary: () => void; onCamera: () => void;
 }) {
   const [selecting, setSelecting] = useState(false);
@@ -170,7 +183,7 @@ function Gallery({ inShell, items, loaded, onOpen, onAdd, onSample, onRemove, on
   useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls]);
 
   const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = [...(e.target.files ?? [])].filter(f => f.type.startsWith("image/") || f.type.startsWith("video/"));
+    const files = [...(e.target.files ?? [])].filter(f => f.type.startsWith("image/") || f.type.startsWith("video/") || isDng(f));
     if (files.length) onAdd(files);
     e.target.value = "";
   };
@@ -197,7 +210,7 @@ function Gallery({ inShell, items, loaded, onOpen, onAdd, onSample, onRemove, on
           )}
           <label className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-[var(--lab-accent)] px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lab-accent-fg)] focus-within:ring-2 focus-within:ring-[var(--lab-fg)]">
             <Plus className="h-4 w-4" /> Import
-            <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={onFiles} data-testid="lab-import" />
+            <input type="file" accept="image/*,video/*,.dng,image/x-adobe-dng" multiple className="sr-only" onChange={onFiles} data-testid="lab-import" />
           </label>
           <button type="button" onClick={onCamera} aria-label="Open camera" data-testid="lab-camera"
             className="flex items-center gap-1.5 rounded-sm border border-[var(--lab-line)] px-3 py-1.5 text-sm">
@@ -205,6 +218,7 @@ function Gallery({ inShell, items, loaded, onOpen, onAdd, onSample, onRemove, on
           </button>
         </div>
       </header>
+      {notice && <p role="status" data-testid="lab-import-notice" className="border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-2 text-xs text-[var(--lab-muted)]">{notice}</p>}
 
       <main className={`${inShell ? "" : "with-bottom-tabs "}flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]`}>
         {loaded && items.length === 0 && (
@@ -242,6 +256,7 @@ function Gallery({ inShell, items, loaded, onOpen, onAdd, onSample, onRemove, on
                       ? <video src={`${urls.get(it.id)}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                       : <img src={urls.get(it.id)} alt="" className="h-full w-full object-cover" draggable={false} />}
                     {isVideo(it.blob) && <Play className="absolute right-1 bottom-1 h-3.5 w-3.5 fill-white text-white drop-shadow" />}
+                    {it.params.sourceGain && <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 font-mono text-[9px] tracking-[0.1em] text-white">RAW</span>}
                     {it.params.look !== DEFAULT_PARAMS.look && (
                       <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 text-[10px] text-white">
                         {LOOKS.find(l => l.id === it.params.look)?.name ?? "Custom"}
@@ -420,12 +435,12 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
       }
       return download(blob, file.name);
     }
-    if (t.id === "cube") return download(new Blob([writeCube(bakeLut(params, custom, 33), 33, name)]), `${base}.cube`);
-    if (t.id === "cube65") return download(new Blob([writeCube(bakeLut(params, custom, 65), 65, name)]), `${base}_65.cube`);
-    if (t.id === "3dl") return download(new Blob([write3dl(params, custom)]), `${base}.3dl`);
+    if (t.id === "cube") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 33), 33, name)]), `${base}.cube`);
+    if (t.id === "cube65") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 65), 65, name)]), `${base}_65.cube`);
+    if (t.id === "3dl") return download(new Blob([write3dl(lookOnly(params), custom)]), `${base}.3dl`);
     if (t.id === "hald") {
       const c = document.createElement("canvas"); c.width = c.height = 512;
-      c.getContext("2d")!.putImageData(haldClut(params, custom), 0, 0);
+      c.getContext("2d")!.putImageData(haldClut(lookOnly(params), custom), 0, 0);
       const png = await new Promise<Blob | null>(res => c.toBlob(res, "image/png"));
       if (!png) throw new Error("The HALD image couldn't be encoded.");
       return download(png, `${base}_hald.png`);
@@ -584,7 +599,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
   useEffect(() => { library.list().then(setSaved); }, []);
 
   const applySaved = (l: SavedLook) => {
-    const { aspect: _keepCrop, ...grade } = l.params; // crop belongs to the photo, not the look
+    const { aspect: _keepCrop, sourceGain: _src, ...grade } = l.params; // crop and source gain belong to the photo, not the look
     setCustom(l.custom ?? null);
     setParams(grade);
     setMsg(`Applied ${l.name}.`);
@@ -602,7 +617,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
       const ctx = c.getContext("2d", { willReadFrequently: true })!; ctx.drawImage(bmp, 0, 0); bmp.close();
       const ref = imageStats(ctx.getImageData(0, 0, c.width, c.height).data);
       // Measure the source as the neutral base develops it, because the match sits on top of that
-      const base = imageStats(src, px => transform(px, { ...DEFAULT_PARAMS, look: "neutral" }, null));
+      const base = imageStats(src, px => transform(px, { ...DEFAULT_PARAMS, look: "neutral", unbake: params.unbake, sourceGain: params.sourceGain }, null));
       const name = `Match: ${f.name.replace(/\.[^.]+$/, "")}`;
       setCustom(matchLut(base, ref, name));
       setParams({ look: "custom", lookStrength: 1 });
@@ -665,7 +680,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource }: {
             defaultName={params.look === "custom" ? custom?.title ?? "My look" : `${LOOKS.find(l => l.id === params.look)?.name ?? "My"} variant`}
             onCancel={() => setSaving(false)}
             onSave={async (name, category) => {
-              const look: SavedLook = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name, category, created: Date.now(), params: { ...params }, custom };
+              const look: SavedLook = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name, category, created: Date.now(), params: lookOnly(params), custom };
               await library.put(look);
               setSaved(s => [look, ...s]); setSaving(false); setMsg(`Saved ${name} to ${category}.`);
             }} />

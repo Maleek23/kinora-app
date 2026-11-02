@@ -23,6 +23,8 @@ export interface LabParams {
   lookStrength: number; // 0..1
   boldness?: number;   // 0..2: how far each stock departs from neutral (1 = as designed)
   unbake?: number;     // 0..1: undo the contrast/saturation a phone bakes into JPEG/HEIC
+  /** Hidden: linear gain restoring a source stored with highlight headroom (RAW/DNG). Never part of a look. */
+  sourceGain?: number;
   grain: number;       // 0..1
   grainSize: number;   // 0.5..3
   halation: number;    // 0..1
@@ -408,7 +410,7 @@ function prepareLook(p: LabParams) {
 // ---------- the color transform ----------
 export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Scene stage (linear light): exposure and white balance
-  const ev = Math.pow(2, p.exposure);
+  const ev = Math.pow(2, p.exposure) * (p.sourceGain ?? 1);
   const wb: Vec3 = [1 + 0.18 * p.temperature + 0.04 * p.tint, 1 - 0.08 * p.tint, 1 - 0.18 * p.temperature + 0.04 * p.tint];
   c = unbakePhone(c, p.unbake ?? 0);
   const lin = [toLinear(c[0]), toLinear(c[1]), toLinear(c[2])].map((v, i) => v * ev * wb[i]) as Vec3;
@@ -453,6 +455,9 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
   if (p.saturation !== 0) o = sat(o, 1 + p.saturation);
   return o.map(clamp01) as Vec3;
 }
+
+/** Params for a LUT meant for other footage: drops anything that belongs to this one source. */
+export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined });
 
 /** A LUT that leaves colour untouched (used to show the original). */
 export function identityLut(size = 17): Float32Array {

@@ -1,0 +1,356 @@
+/**
+ * Minimal DNG / Apple ProRAW reader for the Lab.
+ *
+ * Reads the full-resolution raw image (LinearRaw, as ProRAW stores it, or a
+ * Bayer CFA mosaic), applies the file's linearization, black and white levels,
+ * white balance and colour matrices, and returns scene-linear Rec.709 light.
+ * No tone curve, sharpening or noise reduction is applied: the Lab's film
+ * stocks develop the image instead of the camera's processing.
+ *
+ * Supported: uncompressed (1), lossless JPEG (7) and Deflate (8) strips or
+ * tiles, 8-16 bit. Not supported: JPEG XL compressed ProRAW (52546) and lossy
+ * DNG (34892), which need codecs browsers don't expose.
+ */
+
+type Vec3 = [number, number, number];
+type M3 = number[][];
+
+export const isDng = (f: Blob & { name?: string }) =>
+  /\.dng$/i.test(f.name ?? "") || /dng/i.test(f.type);
+
+export class DngError extends Error {}
+
+// ---------------------------------------------------------------- TIFF
+interface Ifd { tags: Map<number, number[]>; sub: Ifd[] }
+
+function readIfds(dv: DataView, le: boolean, offset: number, depth = 0, seen = new Set<number>()): Ifd[] {
+  const out: Ifd[] = [];
+  while (offset && offset < dv.byteLength && !seen.has(offset) && depth < 4) {
+    seen.add(offset);
+    const n = dv.getUint16(offset, le);
+    const tags = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+      const e = offset + 2 + i * 12;
+      const tag = dv.getUint16(e, le), type = dv.getUint16(e + 2, le), count = dv.getUint32(e + 4, le);
+      const size = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4][type] ?? 1;
+      if (count > 50_000_000) continue;
+      const at = size * count <= 4 ? e + 8 : dv.getUint32(e + 8, le);
+      if (at + size * count > dv.byteLength) continue;
+      const vals: number[] = [];
+      for (let k = 0; k < count; k++) {
+        const p = at + k * size;
+        switch (type) {
+          case 1: case 2: case 7: vals.push(dv.getUint8(p)); break;
+          case 6: vals.push(dv.getInt8(p)); break;
+          case 3: vals.push(dv.getUint16(p, le)); break;
+          case 8: vals.push(dv.getInt16(p, le)); break;
+          case 4: case 13: vals.push(dv.getUint32(p, le)); break;
+          case 9: vals.push(dv.getInt32(p, le)); break;
+          case 5: vals.push(dv.getUint32(p, le) / (dv.getUint32(p + 4, le) || 1)); break;
+          case 10: vals.push(dv.getInt32(p, le) / (dv.getInt32(p + 4, le) || 1)); break;
+          case 11: vals.push(dv.getFloat32(p, le)); break;
+          case 12: vals.push(dv.getFloat64(p, le)); break;
+          default: vals.push(dv.getUint8(p));
+        }
+      }
+      tags.set(tag, vals);
+    }
+    const sub = (tags.get(330) ?? []).flatMap(o => readIfds(dv, le, o, depth + 1, seen));
+    out.push({ tags, sub });
+    offset = dv.getUint32(offset + 2 + n * 12, le);
+  }
+  return out;
+}
+
+const all = (ifds: Ifd[]): Ifd[] => ifds.flatMap(i => [i, ...all(i.sub)]);
+const T = {
+  width: 256, height: 257, bits: 258, compression: 259, photometric: 262, stripOffsets: 273, orientation: 274,
+  spp: 277, rowsPerStrip: 278, stripBytes: 279, planar: 284, predictor: 317, tileW: 322, tileH: 323, tileOffsets: 324,
+  tileBytes: 325, subfile: 254, sampleFormat: 339, cfaDim: 33421, cfaPattern: 33422, linearization: 50712, blackDim: 50713,
+  black: 50714, white: 50717, cm1: 50721, cm2: 50722, neutral: 50728, baselineExposure: 50730, illum1: 50778, illum2: 50779,
+  fm1: 50964, fm2: 50965, cropOrigin: 50719, cropSize: 50720,
+} as const;
+
+// ---------------------------------------------------------------- lossless JPEG (ITU T.81, process 14)
+interface Huff { lookup: Map<number, number>[] }
+
+function ljpegDecode(buf: Uint8Array): { w: number; h: number; comps: number; data: Uint16Array } {
+  let p = 2, w = 0, h = 0, comps = 0, precision = 16, pred = 1, pt = 0;
+  const tables: Huff[] = [], compTable: number[] = [];
+  let restart = 0;
+  if (buf[0] !== 0xff || buf[1] !== 0xd8) throw new DngError("This raw file's image data is damaged (no JPEG start).");
+  for (;;) {
+    if (p + 4 > buf.length) throw new DngError("This raw file's image data ended early.");
+    if (buf[p] !== 0xff) { p++; continue; }
+    const marker = buf[p + 1]; p += 2;
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01 || marker === 0xff) continue;
+    const len = (buf[p] << 8) | buf[p + 1];
+    const seg = p + 2, end = p + len;
+    if (marker === 0xc4) {
+      let q = seg;
+      while (q < end) {
+        const id = buf[q] & 15; const counts = buf.subarray(q + 1, q + 17); q += 17;
+        const lookup: Map<number, number>[] = Array.from({ length: 17 }, () => new Map());
+        let code = 0;
+        for (let l = 1; l <= 16; l++) { for (let k = 0; k < counts[l - 1]; k++) lookup[l].set(code++, buf[q++]); code <<= 1; }
+        tables[id] = { lookup };
+      }
+    } else if (marker === 0xc3) {
+      precision = buf[seg]; h = (buf[seg + 1] << 8) | buf[seg + 2]; w = (buf[seg + 3] << 8) | buf[seg + 4]; comps = buf[seg + 5];
+    } else if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+      throw new DngError("This raw file uses lossy JPEG compression, which Kinora can't read yet.");
+    } else if (marker === 0xdd) {
+      restart = (buf[seg] << 8) | buf[seg + 1];
+    } else if (marker === 0xda) {
+      const ns = buf[seg];
+      for (let k = 0; k < ns; k++) compTable[k] = buf[seg + 2 + k * 2] >> 4;
+      pred = buf[seg + 1 + ns * 2]; pt = buf[seg + 3 + ns * 2] & 15;
+      p = end;
+      break;
+    }
+    p = end;
+  }
+  if (!w || !h || !comps) throw new DngError("This raw file's image header is missing.");
+
+  // Bit reader over entropy-coded data (skips 0xFF00 stuffing, stops at markers)
+  let bitBuf = 0, bitCnt = 0;
+  const fill = () => {
+    while (bitCnt <= 24) {
+      let b = 0;
+      if (p < buf.length) {
+        b = buf[p];
+        if (b === 0xff) { const n = buf[p + 1]; if (n === 0) p += 2; else b = 0; /* marker: feed zeros */ if (n !== 0) { bitBuf = (bitBuf << 8) >>> 0; bitCnt += 8; continue; } }
+        else p++;
+      }
+      bitBuf = ((bitBuf << 8) | b) >>> 0; bitCnt += 8;
+    }
+  };
+  const bits = (n: number) => { if (!n) return 0; fill(); const v = (bitBuf >>> (bitCnt - n)) & ((1 << n) - 1); bitCnt -= n; return v; };
+  const decodeHuff = (t: Huff) => {
+    let code = 0;
+    for (let l = 1; l <= 16; l++) { code = (code << 1) | bits(1); const v = t.lookup[l].get(code); if (v !== undefined) return v; }
+    throw new DngError("This raw file's compressed data is damaged.");
+  };
+  const diff = (t: Huff) => {
+    const s = decodeHuff(t);
+    if (s === 0) return 0;
+    if (s === 16) return 32768;
+    const v = bits(s);
+    return v < 1 << (s - 1) ? v - (1 << s) + 1 : v;
+  };
+
+  const out = new Uint16Array(w * h * comps), row = w * comps, init = 1 << (precision - pt - 1);
+  let mcus = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (restart && mcus && mcus % restart === 0) {
+        // Restart: realign to the next marker and reset prediction
+        bitCnt = 0; bitBuf = 0;
+        while (p < buf.length && !(buf[p] === 0xff && buf[p + 1] >= 0xd0 && buf[p + 1] <= 0xd7)) p++;
+        p += 2;
+      }
+      // First sample of the image or of a restart interval starts from the default value
+      const fresh = mcus === 0 || (restart > 0 && mcus % restart === 0);
+      for (let c = 0; c < comps; c++) {
+        const i = y * row + x * comps + c;
+        let px: number;
+        if (fresh) px = init;
+        else if (y === 0) px = out[i - comps];
+        else if (x === 0) px = out[i - row];
+        else {
+          const a = out[i - comps], b = out[i - row], cc = out[i - row - comps];
+          px = pred === 1 ? a : pred === 2 ? b : pred === 3 ? cc : pred === 4 ? a + b - cc : pred === 5 ? a + ((b - cc) >> 1) : pred === 6 ? b + ((a - cc) >> 1) : (a + b) >> 1;
+        }
+        out[i] = (px + diff(tables[compTable[c]] ?? tables[0])) & 0xffff;
+      }
+      mcus++;
+    }
+  }
+  if (pt) for (let i = 0; i < out.length; i++) out[i] <<= pt;
+  return { w, h, comps, data: out };
+}
+
+async function inflate(data: Uint8Array): Promise<Uint8Array> {
+  const ds = new DecompressionStream("deflate");
+  const stream = new Blob([data]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// ---------------------------------------------------------------- colour
+const mul = (a: M3, b: M3): M3 => a.map(r => b[0].map((_, j) => r.reduce((s, v, k) => s + v * b[k][j], 0)));
+const mv = (m: M3, v: Vec3): Vec3 => m.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]) as Vec3;
+function inv(m: M3): M3 {
+  const [[a, b, c], [d, e, f], [g, h, i]] = m;
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  if (Math.abs(det) < 1e-12) throw new DngError("This raw file's colour data is invalid.");
+  return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, -(a * f - c * d) / det], [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]];
+}
+const m3 = (v: number[]): M3 => [v.slice(0, 3), v.slice(3, 6), v.slice(6, 9)];
+const BRADFORD: M3 = [[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]];
+const D50: Vec3 = [0.96422, 1, 0.82521], D65: Vec3 = [0.95047, 1, 1.08883];
+const XYZ_TO_709: M3 = [[3.2404542, -1.5371385, -0.4985314], [-0.969266, 1.8760108, 0.041556], [0.0556434, -0.2040259, 1.0572252]];
+function adapt(from: Vec3, to: Vec3): M3 {
+  const a = mv(BRADFORD, from), b = mv(BRADFORD, to);
+  return mul(inv(BRADFORD), mul([[b[0] / a[0], 0, 0], [0, b[1] / a[1], 0], [0, 0, b[2] / a[2]]], BRADFORD));
+}
+
+/** Camera (white level normalised) to linear Rec.709, white balanced to D65. */
+function cameraMatrix(t: Map<number, number[]>, chans: number): M3 {
+  if (chans !== 3) throw new DngError("This raw file has an unusual colour layout Kinora can't read.");
+  const neutral = (t.get(T.neutral) ?? [1, 1, 1]).slice(0, 3) as Vec3;
+  // Prefer the D65-calibrated set (illuminant 21) when two are given
+  const pick2 = t.get(T.illum2)?.[0] === 21 && t.get(T.cm2);
+  const fm = pick2 ? t.get(T.fm2) : t.get(T.fm1) ?? t.get(T.fm2);
+  if (fm && fm.length >= 9) {
+    // ForwardMatrix maps white-balanced camera colour to XYZ D50
+    const wb: M3 = [[1 / neutral[0], 0, 0], [0, 1 / neutral[1], 0], [0, 0, 1 / neutral[2]]];
+    return mul(XYZ_TO_709, mul(adapt(D50, D65), mul(m3(fm), wb)));
+  }
+  const cm = pick2 ? t.get(T.cm2)! : t.get(T.cm1) ?? t.get(T.cm2);
+  if (!cm || cm.length < 9) return [[1, 0, 0], [0, 1, 0], [0, 0, 1]]; // no colour data: treat as linear Rec.709
+  const camToXyz = inv(m3(cm));
+  const white = mv(camToXyz, neutral);
+  const k = 1 / white[1];
+  return mul(XYZ_TO_709, mul(adapt(white.map(v => v * k) as Vec3, D65), camToXyz.map(r => r.map(v => v * k))));
+}
+
+// ---------------------------------------------------------------- decode
+export interface DecodedRaw {
+  width: number; height: number;
+  /** Encoded 8-bit sRGB RGBA of scene light scaled by 1/gain (headroom for highlights). */
+  rgba: Uint8ClampedArray;
+  /** Multiply decoded linear light by this to restore scene exposure. */
+  gain: number;
+  orientation: number;
+}
+
+const HEADROOM = 2; // keep one stop above diffuse white
+
+export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<DecodedRaw> {
+  const ab = await file.arrayBuffer();
+  const dv = new DataView(ab), bytes = new Uint8Array(ab);
+  const bo = dv.getUint16(0);
+  if (bo !== 0x4949 && bo !== 0x4d4d) throw new DngError("This isn't a DNG file.");
+  const le = bo === 0x4949;
+  if (dv.getUint16(2, le) !== 42) throw new DngError("This isn't a DNG file.");
+  const top = readIfds(dv, le, dv.getUint32(4, le));
+  const ifds = all(top);
+  const root = top[0]?.tags ?? new Map<number, number[]>();
+  const raw = ifds.find(i => (i.tags.get(T.subfile)?.[0] ?? 0) === 0 && [32803, 34892].includes(i.tags.get(T.photometric)?.[0] ?? 0))
+    ?? ifds.find(i => (i.tags.get(T.subfile)?.[0] ?? 0) === 0);
+  if (!raw) throw new DngError("No full-resolution image was found in this DNG.");
+  const t = raw.tags, g = (k: number, d = 0) => t.get(k)?.[0] ?? root.get(k)?.[0] ?? d;
+  const comp = g(T.compression, 1), photo = g(T.photometric);
+  if (comp === 52546) throw new DngError("This ProRAW file is compressed with JPEG XL, which browsers can't decode yet. On iPhone, set Settings › Camera › Formats › ProRAW to “Most Compatible” if offered, or export the photo as a 16-bit TIFF and import that.");
+  if (comp === 34892) throw new DngError("This is a lossy DNG, which Kinora can't read yet. Export a full-quality DNG or a 16-bit TIFF instead.");
+  if (![1, 7, 8].includes(comp)) throw new DngError(`This DNG uses a compression Kinora can't read (type ${comp}).`);
+  if (photo !== 34892 && photo !== 32803) throw new DngError("This DNG's image layout isn't supported.");
+
+  const W = g(T.width), H = g(T.height), spp = g(T.spp, 1), bps = g(T.bits, 16);
+  const tiled = t.has(T.tileOffsets);
+  const tw = tiled ? g(T.tileW) : W, th = tiled ? g(T.tileH) : g(T.rowsPerStrip, H);
+  const offsets = t.get(tiled ? T.tileOffsets : T.stripOffsets) ?? [], counts = t.get(tiled ? T.tileBytes : T.stripBytes) ?? [];
+  const across = Math.ceil(W / tw);
+  const cfa = photo === 32803;
+  if (cfa && spp !== 1) throw new DngError("This DNG's mosaic layout isn't supported.");
+  if (!cfa && spp < 3) throw new DngError("This DNG's colour layout isn't supported.");
+
+  // Raw samples, full frame, channel-interleaved
+  const samples = new Uint16Array(W * H * spp);
+  for (let k = 0; k < offsets.length; k++) {
+    const chunk = bytes.subarray(offsets[k], offsets[k] + counts[k]);
+    const x0 = (k % across) * tw, y0 = Math.floor(k / across) * th;
+    let vals: Uint16Array, cw = tw, ch = th, cc = spp;
+    if (comp === 7) {
+      const j = ljpegDecode(chunk);
+      // Some writers pack two raw columns per JPEG component group
+      cc = spp; cw = (j.w * j.comps) / spp; ch = j.h; vals = j.data;
+    } else {
+      const src = comp === 8 ? await inflate(chunk) : chunk;
+      const n = Math.min(cw * ch * cc, Math.floor((src.length * 8) / bps));
+      vals = new Uint16Array(cw * ch * cc);
+      if (bps === 16) { const d2 = new DataView(src.buffer, src.byteOffset, src.byteLength); for (let i = 0; i < n; i++) vals[i] = d2.getUint16(i * 2, le); }
+      else if (bps === 8) vals.set(src.subarray(0, n));
+      else { let bit = 0; for (let i = 0; i < n; i++) { let v = 0; for (let b = 0; b < bps; b++, bit++) v = (v << 1) | ((src[bit >> 3] >> (7 - (bit & 7))) & 1); vals[i] = v; } }
+      if (g(T.predictor, 1) === 2) for (let y = 0; y < ch; y++) for (let x = 1; x < cw; x++) for (let c = 0; c < cc; c++) { const i = (y * cw + x) * cc + c; vals[i] = (vals[i] + vals[i - cc]) & 0xffff; }
+    }
+    for (let y = 0; y < ch && y0 + y < H; y++) for (let x = 0; x < cw && x0 + x < W; x++) for (let c = 0; c < cc; c++)
+      samples[((y0 + y) * W + x0 + x) * spp + c] = vals[(y * cw + x) * cc + c];
+  }
+
+  // Linearization, black and white levels
+  const lin = t.get(T.linearization);
+  const blackDim = t.get(T.blackDim) ?? [1, 1], blacks = t.get(T.black) ?? [0];
+  const whites = t.get(T.white) ?? [(1 << bps) - 1];
+  const nb = blackDim[0] * blackDim[1];
+  const level = (v: number, x: number, y: number, c: number) => {
+    if (lin) v = lin[Math.min(lin.length - 1, v)];
+    const bi = ((y % blackDim[0]) * blackDim[1] + (x % blackDim[1])) * (blacks.length >= nb * spp ? spp : 1) + (blacks.length >= nb * spp ? c : 0);
+    const b = blacks[bi % blacks.length] ?? 0, w = whites[c % whites.length];
+    return (v - b) / Math.max(1, w - b);
+  };
+
+  const M = cameraMatrix(t.size ? new Map([...root, ...t]) : root, 3);
+  const ev = 2 ** (root.get(T.baselineExposure)?.[0] ?? t.get(T.baselineExposure)?.[0] ?? 0);
+
+  // Demosaic CFA by 2x2 superpixels (half resolution); LinearRaw is already RGB
+  let outW = W, outH = H, step = 1;
+  let cfaAt: ((x: number, y: number) => number) | null = null;
+  if (cfa) {
+    const dim = t.get(T.cfaDim) ?? [2, 2], pat = t.get(T.cfaPattern) ?? [0, 1, 1, 2];
+    if (dim[0] !== 2 || dim[1] !== 2) throw new DngError("This DNG's colour filter layout isn't supported (only 2×2 Bayer).");
+    cfaAt = (x, y) => pat[(y & 1) * 2 + (x & 1)];
+    outW = W >> 1; outH = H >> 1;
+  }
+  while ((outW / step) * (outH / step) > maxPixels) step++;
+  const ow = Math.floor(outW / step), oh = Math.floor(outH / step);
+  const enc = new Uint8Array(4097);
+  for (let i = 0; i <= 4096; i++) { const v = i / 4096; enc[i] = Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)); }
+  const rgba = new Uint8ClampedArray(ow * oh * 4);
+  const k = ev / HEADROOM;
+  for (let oy = 0; oy < oh; oy++) for (let ox = 0; ox < ow; ox++) {
+    const cam: Vec3 = [0, 0, 0]; let n = 0;
+    for (let sy = 0; sy < step; sy++) for (let sx = 0; sx < step; sx++) {
+      const X = (ox * step + sx) * (cfa ? 2 : 1), Y = (oy * step + sy) * (cfa ? 2 : 1);
+      if (cfa) {
+        const cnt = [0, 0, 0], acc = [0, 0, 0];
+        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+          const c = cfaAt!(X + dx, Y + dy); if (c > 2) continue;
+          acc[c] += level(samples[(Y + dy) * W + X + dx], X + dx, Y + dy, 0); cnt[c]++;
+        }
+        for (let c = 0; c < 3; c++) cam[c] += cnt[c] ? acc[c] / cnt[c] : 0;
+      } else {
+        const i = (Y * W + X) * spp;
+        for (let c = 0; c < 3; c++) cam[c] += level(samples[i + c], X, Y, c);
+      }
+      n++;
+    }
+    const rgb = mv(M, [cam[0] / n, cam[1] / n, cam[2] / n]);
+    const o = (oy * ow + ox) * 4;
+    for (let c = 0; c < 3; c++) rgba[o + c] = enc[Math.max(0, Math.min(4096, Math.round(rgb[c] * k * 4096)))];
+    rgba[o + 3] = 255;
+  }
+  return { width: ow, height: oh, rgba, gain: HEADROOM, orientation: root.get(T.orientation)?.[0] ?? 1 };
+}
+
+/** Decode a DNG into a PNG the Lab can store and show, plus the exposure gain to restore. */
+export async function dngToImage(file: Blob): Promise<{ blob: Blob; gain: number; width: number; height: number }> {
+  const d = await decodeDng(file);
+  const rot = d.orientation >= 5; // 5-8 swap axes
+  const c = document.createElement("canvas");
+  c.width = rot ? d.height : d.width; c.height = rot ? d.width : d.height;
+  const ctx = c.getContext("2d")!;
+  const tmp = document.createElement("canvas"); tmp.width = d.width; tmp.height = d.height;
+  tmp.getContext("2d")!.putImageData(new ImageData(d.rgba, d.width, d.height), 0, 0);
+  const W = d.width, H = d.height;
+  // EXIF/TIFF orientation transforms
+  const tf: Record<number, [number, number, number, number, number, number]> = {
+    1: [1, 0, 0, 1, 0, 0], 2: [-1, 0, 0, 1, W, 0], 3: [-1, 0, 0, -1, W, H], 4: [1, 0, 0, -1, 0, H],
+    5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, H, 0], 7: [0, -1, -1, 0, H, W], 8: [0, -1, 1, 0, 0, W],
+  };
+  ctx.setTransform(...(tf[d.orientation] ?? tf[1]));
+  ctx.drawImage(tmp, 0, 0);
+  const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/png"));
+  if (!blob) throw new DngError("The raw photo couldn't be prepared.");
+  return { blob, gain: d.gain, width: c.width, height: c.height };
+}
