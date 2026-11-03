@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Layers, Eye, EyeOff } from "lucide-react";
 import { DEFAULT_PARAMS, LOOKS, bakeLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
 import { SectionChips, looksFor, type LookFilter } from "./SectionChips";
+import { textureState } from "@/lib/lab/texture";
 import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame } from "@/lib/lab/video";
 import { isNativeCamera } from "@/lib/native/camera";
@@ -37,9 +38,9 @@ function WebCameraView({ onCapture, onClose }: CameraProps) {
   const [merge, setMerge] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   // Texture the chosen look is designed with, shown live in the viewfinder
-  const texRef = useRef({ grain: 0, halation: 0 });
+  const texRef = useRef(textureState({}, { off: true }));
   const tex = LOOKS.find(l => l.id === look)?.texture;
-  texRef.current = liveLook && tex ? { grain: tex.grain, halation: tex.halation } : { grain: 0, halation: 0 };
+  texRef.current = textureState({ ...(tex ?? {}), look }, { off: !liveLook || !tex });
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [flash, setFlash] = useState(false);
@@ -64,7 +65,7 @@ function WebCameraView({ onCapture, onClose }: CameraProps) {
           const r = rendererRef.current; if (!r || v.readyState < 2) return;
           r.setImage(v, v.videoWidth, v.videoHeight);
           const el = canvasRef.current!; const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          r.render({ grain: texRef.current.grain, grainSize: 1, halation: texRef.current.halation, halationRadius: 0.5, crop: [0, 0, 1, 1], device: null, seed: Math.random() },
+          r.render({ ...texRef.current, fast: true, crop: [0, 0, 1, 1], device: null, seed: Math.random() * 1000 },
             Math.round(el.clientWidth * dpr), Math.round(el.clientHeight * dpr));
         });
         setError(null);

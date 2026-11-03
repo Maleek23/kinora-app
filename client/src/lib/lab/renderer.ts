@@ -1,10 +1,25 @@
 /**
- * WebGL2 renderer for Kinora Lab: source image -> softness -> vignette ->
- * baked 3D LUT -> halation -> grain -> device emulation. The same pass renders the full-resolution photo
- * export (with device emulation switched off).
+ * WebGL2 renderer for Kinora: the film pass, stage by stage, in the order it
+ * happens to real film.
+ *
+ *   capture   lateral chromatic aberration, gate weave, vignette (lens)
+ *   emulsion  bloom (veiling glare), halation (light bouncing back off the
+ *             base, red-orange), irradiation (scatter inside the emulsion),
+ *             resolution falloff (MTF) and acutance (edge contrast from
+ *             development) — all in linear light, before the look
+ *   look      negative + print: the baked 3D LUT
+ *   print     base fog, light leak
+ *   grain     multiplied in density, per dye layer, sized by gauge
+ *   display   device emulation
+ *
+ * Halation and bloom come from small blurred copies of the frame (separable
+ * Gaussian passes at reduced resolution), so wide scatter stays cheap. Every
+ * size is a fraction of the frame, so previews and full-resolution exports
+ * match. The same pass renders photo and video exports and the camera view.
  */
 
 import type { DeviceProfile } from "./pipeline";
+import { GAUGE_SCALE, type Gauge, type TextureState } from "./texture";
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -16,98 +31,249 @@ void main() {
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
+// Full-frame quad for offscreen passes (no crop, no flip)
+const VERT_FS = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+const COMMON = `
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+`;
+
+/** Downsample the source into a scatter source: highlights for halation, the whole frame for bloom. */
+const FRAG_SRC = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 outColor;
+uniform sampler2D uImage;
+uniform vec2 uStep;   // source texel * downsample factor / 2
+uniform float uMode;  // 0 = halation (highlights only), 1 = bloom (all light)
+${COMMON}
+void main() {
+  vec3 a = texture(uImage, vUv + vec2(-uStep.x, -uStep.y)).rgb;
+  vec3 b = texture(uImage, vUv + vec2( uStep.x, -uStep.y)).rgb;
+  vec3 c = texture(uImage, vUv + vec2(-uStep.x,  uStep.y)).rgb;
+  vec3 d = texture(uImage, vUv + vec2( uStep.x,  uStep.y)).rgb;
+  vec3 lin = (toLin(a) + toLin(b) + toLin(c) + toLin(d)) * 0.25;
+  if (uMode < 0.5) {
+    // Only light strong enough to reach the base and bounce back
+    float l = luma(lin);
+    lin *= smoothstep(0.42, 0.95, l);
+  }
+  outColor = vec4(lin, 1.0);
+}`;
+
+/** One direction of a separable Gaussian blur. */
+const FRAG_BLUR = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 outColor;
+uniform sampler2D uTex;
+uniform vec2 uDir;    // texel step along the blur axis
+uniform float uSigma; // in steps
+void main() {
+  vec3 acc = vec3(0.0); float ws = 0.0;
+  for (int i = -12; i <= 12; i++) {
+    float x = float(i);
+    float w = exp(-0.5 * x * x / (uSigma * uSigma));
+    acc += texture(uTex, vUv + uDir * x).rgb * w; ws += w;
+  }
+  outColor = vec4(acc / ws, 1.0);
+}`;
+
 const FRAG = `#version 300 es
 precision highp float;
 precision highp sampler3D;
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uImage;
+uniform sampler2D uHalTex, uHalTexN, uBloomTex;
 uniform sampler3D uLut;
 uniform float uLutSize;
 uniform vec2 uTexel;      // 1 / source size
-uniform float uGrain, uGrainSize, uSeed, uOutScale;
-uniform float uHalation, uHalRadius;
-uniform float uSoftness, uVignette;
-uniform vec4 uCrop;       // visible part of the source, so the vignette follows the output frame
+uniform vec4 uCrop;       // visible part of the source, so frame-relative effects follow the output frame
+uniform float uLongEdge;  // long edge of the visible source, in source pixels
+uniform float uSeed;
+uniform float uGrain, uGrainCell, uMono;
+uniform float uHalation, uBloom, uIrr, uMtfR, uMtfMix, uAcut, uAber, uFog, uLeak;
+uniform vec2 uWeave, uLeakPos;
+uniform float uGrainType, uClump, uPrintGrain, uPrintCell, uCross, uMottle, uMottleSeed, uMottleCell, uFlick, uEdge;
+uniform vec3 uZone, uCrossDir, uHalTint;
+uniform float uVignette;
 uniform float uDevGamma, uDevBlack, uDevWhite, uDevSat;
 uniform vec3 uDevWb;
+${COMMON}
 
 vec3 lut(vec3 c) {
   vec3 coord = clamp(c, 0.0, 1.0) * ((uLutSize - 1.0) / uLutSize) + 0.5 / uLutSize;
   return texture(uLut, coord).rgb;
 }
 float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
-float noise(vec2 p) {
+float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// Zero-mean, roughly unit-variance grain field at a given particle size (in source pixels)
+float grainField(vec2 px, float cell, float salt) {
+  vec2 p = px / cell + vec2(uSeed * 0.731 + salt * 17.3, uSeed * 0.417 - salt * 9.1);
+  float n = (vnoise(p) - 0.5) + 0.55 * (vnoise(p * 2.07 + 31.7) - 0.5) + 0.3 * (vnoise(p * 4.3 - 11.3) - 0.5);
+  return n * 4.2;
+}
 
-vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
-vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+// Crystal grain: each developed crystal leaves a soft dye cloud. Clouds per cell
+// are Poisson-distributed with a rate proportional to the layer's density, and
+// the density is multiplied by (cloud field / its expected value): mean-preserving,
+// with fluctuations growing as sqrt(density), and visibly made of particles.
+float crystal(vec2 px, float D, float r, float salt) {
+  float cell = 2.2 * r;
+  float lamBase = clamp(1.6 * (D + 0.12), 0.25, 6.5);
+  vec2 c0 = floor(px / cell);
+  float F = 0.0, E = 0.0;
+  for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+    vec2 cid = c0 + vec2(float(dx), float(dy));
+    float lam = lamBase * max(0.05, 1.0 + uClump * 1.8 * (vnoise(cid * 0.21 + salt * 5.0) - 0.5));
+    float h = hash(cid + salt * 7.13 + uSeed * 0.013);
+    float pk = exp(-lam), Fc = pk; int n = 0;
+    for (int k = 1; k <= 10; k++) { if (h <= Fc) break; pk *= lam / float(k); Fc += pk; n = k; }
+    for (int k = 0; k < 10; k++) {
+      if (k >= n) break;
+      float fk = float(k);
+      vec2 pos = (cid + vec2(hash(cid + fk * 1.31 + salt), hash(cid + fk * 2.77 + salt * 1.9))) * cell;
+      float rr = r * (0.7 + 0.6 * hash(cid + fk * 3.91 + salt * 2.3));
+      vec2 d = px - pos;
+      F += exp(-dot(d, d) / (2.0 * rr * rr));
+    }
+  }
+  // Expected cloud field: rate per area x integral of one cloud (2*pi*r^2, mean radius^2 ~ 1.03 r^2)
+  E = lamBase / (cell * cell) * 6.2832 * r * r * 1.03;
+  return F / max(E, 1e-3);
+}
+
+vec3 sampleSrc(vec2 uv) {
+  // Lateral chromatic aberration: red slightly larger, blue slightly smaller toward the corners
+  if (uAber > 0.0) {
+    vec2 c = uCrop.xy + uCrop.zw * 0.5;
+    vec2 d = uv - c;
+    float k = uAber * 0.0025;
+    return vec3(texture(uImage, c + d * (1.0 + k)).r, texture(uImage, uv).g, texture(uImage, c + d * (1.0 - k)).b);
+  }
+  return texture(uImage, uv).rgb;
+}
 
 void main() {
-  vec3 src = texture(uImage, vUv).rgb;
+  vec2 uv = vUv + uWeave;
+  vec3 srcLin = toLin(sampleSrc(uv));
 
-  // Softness: a gentle lens-and-film blur that takes the edge off phone sharpening.
-  // Radius is a fraction of the frame, so it looks the same at any resolution.
-  if (uSoftness > 0.0) {
-    float longEdge = max(1.0 / uTexel.x, 1.0 / uTexel.y);
-    float r = (0.35 + 0.9 * uSoftness) * 0.0011 * longEdge;
-    vec3 acc = src * 0.2; float ws = 0.2;
+  // Resolution: lens + emulsion MTF (and the user's softness), in linear light.
+  // One ring of samples feeds MTF, irradiation (light spreading in the emulsion)
+  // and acutance (the edge contrast development leaves at boundaries).
+  if (uMtfMix > 0.0 || uIrr > 0.0 || uAcut > 0.0 || uEdge > 0.0) {
+    vec3 ring = vec3(0.0); float ws = 0.0;
     for (int i = 0; i < 8; i++) {
       float a = float(i) * 0.7854 + 0.39;
-      vec2 d = vec2(cos(a), sin(a)) * uTexel;
-      acc += texture(uImage, vUv + d * r).rgb * 0.13; ws += 0.13;
-      acc += texture(uImage, vUv + d * r * 2.0).rgb * 0.05; ws += 0.05;
+      vec2 d = vec2(cos(a), sin(a)) * uTexel * uMtfR;
+      ring += toLin(sampleSrc(uv + d)) * 0.13; ws += 0.13;
+      ring += toLin(sampleSrc(uv + d * 2.0)) * 0.05; ws += 0.05;
     }
-    src = mix(src, acc / ws, min(1.0, uSoftness * 1.25));
+    vec3 blur = (ring + srcLin * 0.2) / (ws + 0.2);
+    // Acutance: push each pixel away from its neighbourhood in density (log) space
+    vec3 ratio = max(srcLin, 1e-4) / max(blur, 1e-4);
+    if (uAcut > 0.0) srcLin *= pow(ratio, vec3(uAcut * 0.6));
+    // Inter-layer effect: the layers develop edges differently, leaving faint colour at boundaries
+    if (uEdge > 0.0) srcLin *= pow(vec3(luma(ratio)), uEdge * vec3(0.35, 0.0, -0.35));
+    srcLin = mix(srcLin, blur, clamp(uMtfMix + uIrr * 0.55, 0.0, 1.0));
   }
 
-  // Vignette: optical light falloff toward the corners, applied in linear light
-  // before the look, so darkened corners roll through the film curve naturally
+  // Vignette: optical falloff toward the corners
   if (uVignette > 0.0) {
     vec2 q = (vUv - uCrop.xy) / uCrop.zw * 2.0 - 1.0;
     float rr = length(q * vec2(1.0, 0.92)) / 1.3;
-    float fall = smoothstep(0.35, 1.0, rr);
-    src = toSrgb(toLin(src) * (1.0 - uVignette * 0.85 * fall));
+    srcLin *= 1.0 - uVignette * 0.85 * smoothstep(0.35, 1.0, rr);
   }
 
-  vec3 c = lut(src);
-
-  // Halation: bright areas bleed a red-orange glow, like light scattering back through film base
+  // Scatter before the film forms the image: bloom (veiling glare) and
+  // halation (red-orange, from light reflected off the base back into the red layer)
+  if (uBloom > 0.0) srcLin = srcLin * (1.0 - 0.12 * uBloom) + texture(uBloomTex, vUv).rgb * 0.3 * uBloom;
   if (uHalation > 0.0) {
-    // Spread is a fraction of the frame, so the glow looks the same at any resolution
-    vec3 glow = vec3(0.0);
-    float longEdge = max(1.0 / uTexel.x, 1.0 / uTexel.y);
-    float r = uHalRadius * 0.03 * longEdge;
-    float wsum = 0.0;
-    for (int i = 0; i < 16; i++) {
-      float a = float(i) * 0.3927 + 0.2;
-      for (int k = 1; k <= 3; k++) {
-        float w = 1.0 / float(k);
-        vec2 off = vec2(cos(a), sin(a)) * r * float(k) / 3.0 * uTexel;
-        vec3 s = lut(texture(uImage, vUv + off).rgb);
-        glow += s * smoothstep(0.68, 0.97, luma(s)) * w;
-        wsum += w;
-      }
-    }
-    glow /= wsum;
-    // Red-dominant, like light bouncing back through the film's red-sensitive layer
-    // Real halation shows as a fringe where light spills onto darker surroundings;
-    // areas that are already bright (an overcast sky) stay as they are
-    float spill = 1.0 - 0.85 * smoothstep(0.45, 0.9, luma(c));
-    c += glow * vec3(1.0, 0.3, 0.1) * uHalation * 3.2 * spill;
+    // Red reaches the base first and spreads widest; green and blue stay tighter
+    float hw = luma(texture(uHalTex, vUv).rgb), hn = luma(texture(uHalTexN, vUv).rgb);
+    // Spill shows where light lands on darker surroundings; bright areas stay as they are
+    float spill = 1.0 - 0.8 * smoothstep(0.35, 0.9, luma(srcLin));
+    srcLin += vec3(hw * uHalTint.r, hn * uHalTint.g, hn * uHalTint.b) * uHalation * 2.6 * spill * uFlick;
   }
 
-  // Grain: luminance-weighted, strongest in midtones, sized in source pixels
-  if (uGrain > 0.0) {
-    vec2 p = vUv / uTexel / (uGrainSize * uOutScale) + uSeed;
-    float n = (noise(p) + noise(p * 2.03 + 7.1) * 0.5) / 1.5 - 0.5;
-    float l = luma(c);
-    c += n * uGrain * 0.22 * (0.35 + 4.0 * l * (1.0 - l));
+  vec3 c = lut(toSrgb(srcLin));
+
+  // Print: base fog lifts the blacks with a warm cast; a light leak washes in from one edge
+  vec3 cl = toLin(c);
+  if (uFog > 0.0) cl += uFog * 0.03 * vec3(1.0, 0.82, 0.62) * (1.0 - cl);
+  if (uLeak > 0.0) {
+    vec2 q = (vUv - uCrop.xy) / uCrop.zw;
+    float d = length((q - uLeakPos) * vec2(1.0, 1.3));
+    float w = exp(-d * d * 3.5);
+    cl = 1.0 - (1.0 - cl) * (1.0 - uLeak * 0.55 * uFlick * w * vec3(1.0, 0.45, 0.12)); // screen
   }
-  c = clamp(c, 0.0, 1.0);
+
+  vec2 px = (vUv - uCrop.xy) / uTexel;
+  // Ageing in the dye layers (density space): crossover tints shadows and
+  // highlights in opposite directions; mottle is slow, uneven colour blotching
+  if (uCross > 0.0 || uMottle > 0.0) {
+    vec3 D = -log(max(cl, vec3(1e-4))) / log(10.0);
+    float l = luma(cl);
+    float ws = 1.0 - smoothstep(0.02, 0.35, l), wh = smoothstep(0.35, 0.9, l);
+    D -= uCross * 0.16 * (ws - wh) * uCrossDir;
+    if (uMottle > 0.0) {
+      vec2 mp = px / uMottleCell + uMottleSeed;
+      D += uMottle * 0.035 * vec3(vnoise(mp) - 0.5, vnoise(mp + 37.1) - 0.5, vnoise(mp - 21.7) - 0.5) * 2.0;
+    }
+    cl = pow(vec3(10.0), -D);
+  }
+
+  // Grain, multiplied in density: each dye layer's density D = -log10(T)
+  // fluctuates with sigma growing as sqrt(D) — so dense (dark) areas carry
+  // coarser grain, highlights stay cleaner. Mean-preserving in density.
+  if (uGrain > 0.0) {
+    float l = luma(cl);
+    float zs = 1.0 - smoothstep(0.08, 0.35, l), zh = smoothstep(0.5, 0.85, l);
+    float zone = zs * uZone.x + max(0.0, 1.0 - zs - zh) * uZone.y + zh * uZone.z;
+    if (uGrainType > 0.5) {
+      // Crystals: each layer is a field of discs; blue-sensitive crystals are the largest
+      // Dye clouds sized by gauge; the layers share most clouds, the blue layer's are larger
+      vec3 D = -log(max(cl, vec3(1e-3))) / log(10.0);
+      float r0 = max(0.45, uGrainCell * 0.6);
+      float fl = crystal(px, dot(D, vec3(0.3, 0.5, 0.2)), r0, 3.0);
+      vec3 f = vec3(fl);
+      if (uMono < 0.5) f.b = mix(fl, crystal(px, D.b, r0 * 1.35, 4.0), 0.15);
+      float amt = clamp(uGrain * 0.32 * zone, 0.0, 1.0);
+      D *= 1.0 + amt * (f - 1.0);
+      cl = pow(vec3(10.0), -D);
+    } else {
+      vec3 D = -log(max(cl, vec3(1e-3))) / log(10.0);
+      // Per layer: blue-sensitive layer has the largest crystals, red the smallest; layers mostly move together
+      float g0 = grainField(px, uGrainCell * 1.0, 1.0);
+      float gr = grainField(px, uGrainCell * 0.9, 2.0);
+      float gg = grainField(px, uGrainCell * 1.0, 3.0);
+      float gb = grainField(px, uGrainCell * 1.35, 4.0);
+      float coarse = grainField(px, uGrainCell * 1.8, 5.0);
+      vec3 n = uMono > 0.5 ? vec3(gg) : 0.9 * vec3(g0) + 0.38 * vec3(gr, gg, gb);
+      vec3 dense = smoothstep(0.4, 2.0, D);
+      n = mix(n, 0.6 * n + 0.8 * vec3(coarse), dense * 0.5);
+      vec3 sigma = uGrain * 0.1 * zone * sqrt(D + 0.06);
+      // E[10^-x] = exp((ln10*sigma)^2/2): compensate so the average brightness stays put
+      D += sigma * n + 0.5 * 2.302585 * sigma * sigma;
+      cl = pow(vec3(10.0), -D);
+    }
+  }
+  // Print grain: the print stock's own, finer grain; it doesn't follow the camera gauge
+  if (uPrintGrain > 0.0) {
+    vec3 D = -log(max(cl, vec3(1e-3))) / log(10.0);
+    float n = grainField(px, uPrintCell, 9.0);
+    float sg = uPrintGrain * 0.045;
+    D += sg * n * sqrt(D + 0.06) + 0.5 * 2.302585 * sg * sg * (D + 0.06);
+    cl = pow(vec3(10.0), -D);
+  }
+  c = clamp(toSrgb(cl), 0.0, 1.0);
 
   // Device emulation (display-referred approximation)
   c = pow(c, vec3(uDevGamma));
@@ -118,7 +284,7 @@ void main() {
   outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
-export interface RenderState {
+export interface RenderState extends Partial<TextureState> {
   grain: number; grainSize: number; halation: number; halationRadius: number;
   /** 0..1: gentle blur that softens over-sharpened detail. */
   softness?: number;
@@ -127,43 +293,67 @@ export interface RenderState {
   crop: [number, number, number, number];
   device: DeviceProfile | null;
   seed: number;
-  outScale?: number; // source pixels per preview-source pixel, so texture keeps its size at full resolution
+  /** Kept for callers; texture is now sized as a fraction of the frame. */
+  outScale?: number;
+  /** Cheaper scatter while the user is dragging a slider. */
+  fast?: boolean;
 }
+
+type Target = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
 
 export class LabRenderer {
   readonly gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
+  private progSrc: WebGLProgram;
+  private progBlur: WebGLProgram;
   private imgTex: WebGLTexture;
   private lutTex: WebGLTexture;
   private lutSize = 33;
   private imgW = 1; private imgH = 1;
   private loc: Record<string, WebGLUniformLocation | null> = {};
+  private locSrc: Record<string, WebGLUniformLocation | null> = {};
+  private locBlur: Record<string, WebGLUniformLocation | null> = {};
+  private targets = new Map<string, Target>();
+  private floatTargets: boolean;
+  private black: WebGLTexture;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlpha: false });
-    if (!gl) throw new Error("This browser doesn't support WebGL2, which Kinora Lab needs.");
+    if (!gl) throw new Error("This browser doesn't support WebGL2, which Kinora needs.");
     this.gl = gl;
+    this.floatTargets = !!gl.getExtension("EXT_color_buffer_float") || !!gl.getExtension("EXT_color_buffer_half_float");
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "shader error");
       return s;
     };
-    const prog = gl.createProgram()!;
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || "link error");
-    this.prog = prog;
-    gl.useProgram(prog);
-    for (const n of ["uImage", "uLut", "uLutSize", "uTexel", "uGrain", "uGrainSize", "uSeed", "uOutScale", "uHalation", "uHalRadius", "uSoftness", "uVignette", "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb", "uCrop"]) this.loc[n] = gl.getUniformLocation(prog, n);
+    const link = (vs: string, fs: string) => {
+      const p = gl.createProgram()!;
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+      gl.bindAttribLocation(p, 0, "aPos");
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "link error");
+      return p;
+    };
+    this.prog = link(VERT, FRAG);
+    this.progSrc = link(VERT_FS, FRAG_SRC);
+    this.progBlur = link(VERT_FS, FRAG_BLUR);
+    const names = ["uImage", "uHalTex", "uHalTexN", "uBloomTex", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uHalTint", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
+      "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
+      "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb"];
+    for (const n of names) this.loc[n] = gl.getUniformLocation(this.prog, n);
+    for (const n of ["uImage", "uStep", "uMode"]) this.locSrc[n] = gl.getUniformLocation(this.progSrc, n);
+    for (const n of ["uTex", "uDir", "uSigma"]) this.locBlur[n] = gl.getUniformLocation(this.progBlur, n);
 
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(prog, "aPos");
-    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     this.imgTex = gl.createTexture()!;
     this.lutTex = gl.createTexture()!;
-    gl.uniform1i(this.loc.uImage, 0); gl.uniform1i(this.loc.uLut, 1);
+    this.black = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.black);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
   }
 
   /** Upload a still, or the current frame of a playing video (call once per frame). */
@@ -196,23 +386,151 @@ export class LabRenderer {
 
   get sourceSize() { return { w: this.imgW, h: this.imgH }; }
 
+  private target(key: string, w: number, h: number): Target {
+    const gl = this.gl;
+    let t = this.targets.get(key);
+    if (t && t.w === w && t.h === h) return t;
+    if (t) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); }
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (this.floatTargets) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && this.floatTargets) {
+      // Some drivers advertise float targets but can't render to them: fall back to 8-bit
+      this.floatTargets = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb); gl.deleteTexture(tex);
+      return this.target(key, w, h);
+    }
+    t = { fb, tex, w, h };
+    this.targets.set(key, t);
+    return t;
+  }
+
+  /** Blurred scatter source: downsample (highlights or whole frame) then a separable Gaussian. */
+  private scatter(kind: "hal" | "halN" | "bloom", factor: number, sigmaFrac: number): WebGLTexture {
+    const gl = this.gl;
+    const w = Math.max(8, Math.round(this.imgW / factor)), h = Math.max(8, Math.round(this.imgH / factor));
+    const a = this.target(kind + "A", w, h), b = this.target(kind + "B", w, h);
+    // Downsample
+    gl.useProgram(this.progSrc);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, w, h);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+    gl.uniform1i(this.locSrc.uImage, 0);
+    gl.uniform2f(this.locSrc.uStep, factor * 0.25 / this.imgW, factor * 0.25 / this.imgH);
+    gl.uniform1f(this.locSrc.uMode, kind === "bloom" ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Blur: sigma as a fraction of the long edge, in target pixels; taps spaced to cover ±3 sigma
+    const sigmaPx = Math.max(0.8, sigmaFrac * Math.max(w, h));
+    const stepPx = Math.max(1, sigmaPx * 3 / 12);
+    gl.useProgram(this.progBlur);
+    gl.uniform1i(this.locBlur.uTex, 0);
+    gl.uniform1f(this.locBlur.uSigma, sigmaPx / stepPx);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
+    gl.bindTexture(gl.TEXTURE_2D, a.tex);
+    gl.uniform2f(this.locBlur.uDir, stepPx / w, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
+    gl.bindTexture(gl.TEXTURE_2D, b.tex);
+    gl.uniform2f(this.locBlur.uDir, 0, stepPx / h);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return a.tex;
+  }
+
   render(s: RenderState, outW: number, outH: number) {
     const gl = this.gl, L = this.loc, d = s.device;
+    const gauge = (s.gauge ?? "35") as Gauge;
+    const gs = GAUGE_SCALE[gauge] ?? GAUGE_SCALE["35"];
+    const visW = this.imgW * s.crop[2], visH = this.imgH * s.crop[3];
+    const longEdge = Math.max(visW, visH);
+
+    // Scatter sources (only when used)
+    let halTex = this.black, halTexN = this.black, bloomTex = this.black;
+    if (s.halation > 0) {
+      halTex = this.scatter("hal", s.fast ? 8 : 4, 0.004 + 0.016 * s.halationRadius);
+      halTexN = this.scatter("halN", s.fast ? 8 : 4, (0.004 + 0.016 * s.halationRadius) * 0.45);
+    }
+    if ((s.bloom ?? 0) > 0) bloomTex = this.scatter("bloom", s.fast ? 32 : 16, 0.05);
+
     if (this.canvas.width !== outW || this.canvas.height !== outH) { this.canvas.width = outW; this.canvas.height = outH; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, outW, outH);
     gl.useProgram(this.prog);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, this.lutTex);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, halTex);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, bloomTex);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, halTexN);
+    gl.uniform1i(L.uImage, 0); gl.uniform1i(L.uLut, 1); gl.uniform1i(L.uHalTex, 2); gl.uniform1i(L.uBloomTex, 3); gl.uniform1i(L.uHalTexN, 4);
     gl.uniform1f(L.uLutSize, this.lutSize);
     gl.uniform2f(L.uTexel, 1 / this.imgW, 1 / this.imgH);
-    gl.uniform1f(L.uGrain, s.grain); gl.uniform1f(L.uGrainSize, s.grainSize);
-    gl.uniform1f(L.uSeed, s.seed); gl.uniform1f(L.uOutScale, s.outScale ?? 1);
-    gl.uniform1f(L.uHalation, s.halation); gl.uniform1f(L.uHalRadius, s.halationRadius);
-    gl.uniform1f(L.uSoftness, s.softness ?? 0); gl.uniform1f(L.uVignette, s.vignette ?? 0);
+    gl.uniform4fv(L.uCrop, s.crop);
+    gl.uniform1f(L.uLongEdge, longEdge);
+    gl.uniform1f(L.uSeed, s.seed % 1000);
+
+    // Grain: particle size from gauge (frame-relative) times the user's fine-tune
+    gl.uniform1f(L.uGrain, s.grain);
+    gl.uniform1f(L.uGrainCell, Math.max(0.6, gs.grain * longEdge * (s.grainSize || 1)));
+    gl.uniform1f(L.uMono, s.mono ? 1 : 0);
+
+    // Resolution: gauge MTF whenever the film texture is on, plus the user's softness
+    const soft = s.softness ?? 0;
+    const filmOn = s.grain > 0 ? 1 : 0;
+    // Softness keeps its old radius; the gauge's own falloff applies when grain (film) is on
+    const softR = soft > 0 ? (0.35 + 0.9 * soft) * 0.0011 : 0;
+    const mtfR = Math.max(0.5, Math.max(softR, gs.mtf * filmOn) * longEdge);
+    gl.uniform1f(L.uMtfR, mtfR);
+    gl.uniform1f(L.uMtfMix, Math.min(1, soft * 1.25 + filmOn * 0.35));
+    gl.uniform1f(L.uIrr, s.irradiation ?? 0);
+    gl.uniform1f(L.uAcut, s.acutance ?? 0);
+    gl.uniform1f(L.uAber, s.aberration ?? 0);
+    gl.uniform1f(L.uHalation, s.halation);
+    gl.uniform1f(L.uBloom, s.bloom ?? 0);
+    gl.uniform1f(L.uFog, s.fog ?? 0);
+    gl.uniform1f(L.uLeak, s.leak ?? 0);
+    gl.uniform1f(L.uVignette, s.vignette ?? 0);
+    // Gate weave: slow, sub-pixel drift that changes from frame to frame (video only)
+    const wv = s.weave ?? 0;
+    const t = s.seed;
+    const amp = wv * 0.0009;
+    gl.uniform2f(L.uWeave, amp * (Math.sin(t * 0.37) * 0.6 + Math.sin(t * 1.13 + 1.7) * 0.4) * s.crop[2],
+      amp * 0.7 * (Math.sin(t * 0.29 + 0.4) * 0.6 + Math.sin(t * 0.91 + 2.3) * 0.4) * s.crop[3]);
+    // Light leak enters from an edge chosen by the seed of the shot (stable for a photo)
+    const side = Math.floor(Math.abs(Math.sin(Math.floor(s.seed) * 12.9898) * 43758.5453) % 4);
+    gl.uniform2f(L.uLeakPos, [[-0.1, 0.3], [1.1, 0.25], [0.3, -0.15], [0.75, 1.1]][side][0], [[-0.1, 0.3], [1.1, 0.25], [0.3, -0.15], [0.75, 1.1]][side][1]);
+
+    // Grain options
+    gl.uniform1f(L.uGrainType, s.grainType === "crystal" ? 1 : 0);
+    gl.uniform1f(L.uClump, s.clump ?? 0);
+    gl.uniform3f(L.uZone, s.grainShadows ?? 1, s.grainMids ?? 1, s.grainHighs ?? 1);
+    gl.uniform1f(L.uPrintGrain, s.printGrain ?? 0);
+    gl.uniform1f(L.uPrintCell, Math.max(0.6, 0.0003 * longEdge));
+    // Crossover direction: zero-mean RGB vector for the hue the shadows lean toward
+    const hr = ((s.crossoverHue ?? 220) * Math.PI) / 180;
+    gl.uniform1f(L.uCross, s.crossover ?? 0);
+    gl.uniform3f(L.uCrossDir, Math.cos(hr), Math.cos(hr - 2.0944), Math.cos(hr - 4.18879));
+    // Mottle: about a twentieth of the frame, redrawn per frame unless frozen
+    gl.uniform1f(L.uMottle, s.mottle ?? 0);
+    gl.uniform1f(L.uMottleCell, Math.max(4, longEdge / 20));
+    gl.uniform1f(L.uMottleSeed, s.mottleFreeze ? 3.7 : (s.seed % 97) * 1.37);
+    // Halation colour: red to amber; flicker varies glow and leaks from frame to frame (video)
+    const hh = s.halationHue ?? 0.35;
+    gl.uniform3f(L.uHalTint, 1, 0.16 + 0.42 * hh, 0.05 + 0.13 * hh);
+    const fl = s.flicker ?? 0;
+    gl.uniform1f(L.uFlick, 1 + fl * 0.3 * (Math.sin(s.seed * 2.3) * 0.5 + Math.sin(s.seed * 5.9 + 1.1) * 0.3 + Math.sin(s.seed * 13.7) * 0.2));
+    gl.uniform1f(L.uEdge, s.edgeColor ?? 0);
+
     gl.uniform1f(L.uDevGamma, d?.gamma ?? 1); gl.uniform1f(L.uDevBlack, d?.black ?? 0);
     gl.uniform1f(L.uDevWhite, d?.white ?? 1); gl.uniform1f(L.uDevSat, d?.sat ?? 1);
     gl.uniform3fv(L.uDevWb, d?.wb ?? [1, 1, 1]);
-    gl.uniform4fv(L.uCrop, s.crop);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }

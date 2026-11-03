@@ -39,6 +39,36 @@ export interface LabParams {
   halationRadius: number; // 0.2..1
   vignette?: number;   // 0..1 corner darkening (photo/video only, not in LUTs)
   softness?: number;   // 0..1 gentle blur that softens phone sharpening (photo/video only)
+  /** Film gauge the grain and resolution are sized for (frame-relative). Default 35mm. */
+  gauge?: "8" | "16" | "35" | "65";
+  bloom?: number;       // 0..1 veiling glare: very wide, neutral, low gain
+  irradiation?: number; // 0..1 light spreading inside the emulsion: tiny, neutral
+  acutance?: number;    // 0..1 edge contrast development leaves at boundaries
+  aberration?: number;  // 0..1 lateral chromatic aberration (red/blue fringes toward the corners)
+  weave?: number;       // 0..1 gate weave: slow sub-pixel frame jitter (video only)
+  fog?: number;         // 0..1 base fog: lifted, warm-tinted blacks
+  leak?: number;        // 0..1 light leak: soft warm glow from one edge
+  /** Turn all texture off without losing the values. */
+  textureBypass?: boolean;
+  /** Grain structure: a smooth field, or discrete crystals (particle model). */
+  grainType?: "smooth" | "crystal";
+  clump?: number;        // 0..1 crystals gather into clumps
+  grainShadows?: number; // 0..2 grain amount multiplier per tone zone
+  grainMids?: number;
+  grainHighs?: number;
+  printGrain?: number;   // 0..1 fine second layer from the print stock (does not follow gauge)
+  crossover?: number;    // 0..1 non-parallel dye curves: shadows and highlights tinted opposite ways
+  crossoverHue?: number; // 0..360 hue the shadows lean toward (highlights get the opposite)
+  mottle?: number;       // 0..1 low-frequency, layer-uncorrelated colour blotches
+  mottleFreeze?: boolean;
+  halationHue?: number;  // 0..1 halation colour: 0 red, 0.5 orange, 1 amber
+  flicker?: number;      // 0..1 glow and leak flicker (video only)
+  edgeColor?: number;    // 0..1 inter-layer edge colour at boundaries
+  /** Colour (in the LUT): gentler or harder approach to white, separate from contrast. */
+  rolloff?: number;      // -1..1
+  skinBright?: number;   // -1..1 skin tones only, soft-masked
+  skinSat?: number;      // -1..1
+  skinTint?: number;     // -1..1 toward magenta (+) or yellow (-)
   aspect: string;      // id from ASPECTS
 }
 
@@ -520,8 +550,39 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
     o = o.map((v, i) => mix(v, g[i], p.lookStrength)) as Vec3;
   }
 
+  if (p.rolloff) o = rolloffHighlights(o, p.rolloff);
+  if (p.skinBright || p.skinSat || p.skinTint) o = skinAdjust(o, p.skinBright ?? 0, p.skinSat ?? 0, p.skinTint ?? 0);
   if (p.saturation !== 0) o = sat(o, 1 + p.saturation);
   return o.map(clamp01) as Vec3;
+}
+
+/**
+ * Highlight roll-off, separate from contrast (which pivots around mid grey):
+ * only values above the knee are reshaped, ratio-preserving so colour holds.
+ * Positive: a long, gentle shoulder into white. Negative: a harder, more
+ * digital approach to white.
+ */
+function rolloffHighlights(o: Vec3, amount: number): Vec3 {
+  const l = luma(o[0], o[1], o[2]), knee = 0.55;
+  if (l <= knee) return o;
+  const x = (l - knee) / (1 - knee), k = amount * 3;
+  const f = Math.abs(k) < 1e-3 ? x : k > 0 ? (1 - Math.exp(-k * x)) / (1 - Math.exp(-k)) : (Math.exp(-k * x) - 1) / (Math.exp(-k) - 1);
+  const nl = knee + (1 - knee) * f;
+  return o.map(v => v * nl / l) as Vec3;
+}
+
+/** Skin tones only (soft hue/chroma/lightness mask in CIELAB): brightness, saturation, tint. */
+function skinAdjust(o: Vec3, bright: number, satAmt: number, tint: number): Vec3 {
+  const [L, a, b] = srgbToLab(o);
+  const C = Math.hypot(a, b);
+  let h = (Math.atan2(b, a) * 180) / Math.PI; if (h < 0) h += 360;
+  const dh = ((h - 52 + 540) % 360) - 180;
+  const sm = (e0: number, e1: number, x: number) => { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+  const mask = Math.exp(-((dh / 24) ** 2)) * sm(6, 16, C) * (1 - sm(55, 75, C)) * sm(12, 28, L) * (1 - sm(88, 97, L));
+  if (mask < 1e-3) return o;
+  const nh = ((h - tint * 10 * mask) * Math.PI) / 180;
+  const nC = C * (1 + satAmt * 0.45 * mask);
+  return labToSrgb([L + bright * 8 * mask, nC * Math.cos(nh), nC * Math.sin(nh)]);
 }
 
 /** Params for a LUT meant for other footage: drops anything that belongs to this one source. */

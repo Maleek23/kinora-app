@@ -15,6 +15,7 @@ import {
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
+import { GAUGES, textureState, type Gauge } from "@/lib/lab/texture";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { CameraView } from "./Camera";
 import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
@@ -353,6 +354,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   const rendererRef = useRef<LabRenderer | null>(null);
   const bitmapRef = useRef<ImageBitmap | null>(null);
   const seed = useMemo(() => Math.random() * 1000, []);
+  const settleRef = useRef<number | undefined>(undefined);
   const [stage, setStage] = useState({ w: 0, h: 0 });
 
   // Every change is undoable. A slider drag counts as one step, not hundreds.
@@ -457,12 +459,13 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   drawRef.current = () => {
     const r = rendererRef.current; if (!r || !srcSize.w || !dispW) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // While a slider is moving, render the wide scatter at lower resolution; redraw in full once it settles
+    const fast = Date.now() - lastEdit.current.at < 250;
     r.render({
-      grain: showOriginal ? 0 : params.grain, grainSize: params.grainSize,
-      halation: showOriginal ? 0 : params.halation, halationRadius: params.halationRadius,
-      softness: showOriginal ? 0 : params.softness ?? 0, vignette: showOriginal ? 0 : params.vignette ?? 0,
+      ...textureState(params, { video: !!video, off: showOriginal }), fast,
       crop, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, outScale: 1,
     }, Math.round(dispW * dpr), Math.round(dispH * dpr));
+    if (fast) { clearTimeout(settleRef.current); settleRef.current = window.setTimeout(() => drawRef.current(), 280); }
   };
   useEffect(() => {
     const id = requestAnimationFrame(() => drawRef.current());
@@ -502,7 +505,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
       videoRef.current?.pause();
       const { blob, ext, notice } = await exportVideo({
         src: item.blob, lut: bakeLut(eff, custom, 33), lutSize: 33,
-        state: { grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, softness: params.softness ?? 0, vignette: params.vignette ?? 0, crop: [0, 0, 1, 1], seed },
+        state: { ...textureState(params, { video: true }), crop: [0, 0, 1, 1], seed },
         cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
       });
       const file = new File([blob], `${base}.${ext}`, { type: blob.type });
@@ -530,7 +533,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     r.setImage(full); r.setLut(bakeLut(eff, custom, 33), 33);
     const fc = cropFor(ratio, full.width, full.height);
     const w = Math.round(full.width * fc[2]), h = Math.round(full.height * fc[3]);
-    r.render({ grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, softness: params.softness ?? 0, vignette: params.vignette ?? 0, crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
+    r.render({ ...textureState(params), crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
     full.close();
     const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.92));
     r.gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -669,6 +672,13 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
               <Slider label="Contrast" min={-1} max={1} value={params.contrast} onChange={v => setParams({ contrast: v })} />
               <Slider label="Highlights" min={-1} max={1} value={params.highlights} onChange={v => setParams({ highlights: v })} />
               <Slider label="Shadows" min={-1} max={1} value={params.shadows} onChange={v => setParams({ shadows: v })} />
+              <Slider label="Highlight roll-off" min={-1} max={1} value={params.rolloff ?? 0} onChange={v => setParams({ rolloff: v })} />
+              <More label="Skin">
+                <Slider label="Skin brightness" min={-1} max={1} value={params.skinBright ?? 0} onChange={v => setParams({ skinBright: v })} />
+                <Slider label="Skin saturation" min={-1} max={1} value={params.skinSat ?? 0} onChange={v => setParams({ skinSat: v })} />
+                <Slider label="Skin tint" min={-1} max={1} value={params.skinTint ?? 0} onChange={v => setParams({ skinTint: v })} track="linear-gradient(90deg,#d6b24a,#9a9a9a,#c460a4)" />
+                <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Only skin tones move, softly masked. Tint: left toward golden, right toward rosy.</p>
+              </More>
               <Slider label="Undo phone processing" min={0} max={1} value={params.unbake ?? 0} onChange={v => setParams({ unbake: v })} percent />
               <p className="text-xs leading-relaxed text-[var(--lab-muted)]">{sourceNote(item.blob)}</p>
               {item.info && describeSource(item.info) && (
@@ -694,14 +704,69 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
             </div>
           )}
           {tab === "texture" && (
-            <div className="grid gap-4">
-              <Slider label="Grain" min={0} max={1} value={params.grain} onChange={v => setParams({ grain: v })} />
-              <Slider label="Grain size" min={0.5} max={3} value={params.grainSize} defaultValue={1} onChange={v => setParams({ grainSize: v })} />
-              <Slider label="Halation" min={0} max={1} value={params.halation} onChange={v => setParams({ halation: v })} />
-              <Slider label="Halation spread" min={0.2} max={1} value={params.halationRadius} defaultValue={0.5} onChange={v => setParams({ halationRadius: v })} />
-              <Slider label="Vignette" min={0} max={1} value={params.vignette ?? 0} onChange={v => setParams({ vignette: v })} />
-              <Slider label="Softness" min={0} max={1} value={params.softness ?? 0} onChange={v => setParams({ softness: v })} />
-              <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Texture is applied to exported photos and videos. LUT files carry color only.</p>
+            <div className="grid gap-5" data-testid="lab-texture">
+              <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                <span>Bypass texture</span>
+                <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.textureBypass} onChange={e => setParams({ textureBypass: e.target.checked })} data-testid="lab-texture-bypass" />
+              </label>
+              <Group title="Grain">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Film gauge">
+                  {GAUGES.map(g => <Chip key={g.id} on={(params.gauge ?? "35") === g.id} onClick={() => setParams({ gauge: g.id as Gauge })}>{g.name}</Chip>)}
+                </div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Grain structure">
+                  <Chip on={(params.grainType ?? "smooth") === "smooth"} onClick={() => setParams({ grainType: "smooth" })}>Smooth</Chip>
+                  <Chip on={params.grainType === "crystal"} onClick={() => setParams({ grainType: "crystal" })}>Crystal</Chip>
+                </div>
+                <Slider label="Amount" min={0} max={1} value={params.grain} onChange={v => setParams({ grain: v })} />
+                <More label="More grain">
+                  <Slider label="Size fine-tune" min={0.5} max={3} value={params.grainSize} defaultValue={1} onChange={v => setParams({ grainSize: v })} />
+                  {params.grainType === "crystal" && <Slider label="Clumping" min={0} max={1} value={params.clump ?? 0} onChange={v => setParams({ clump: v })} />}
+                  <Slider label="In shadows" min={0} max={2} value={params.grainShadows ?? 1} defaultValue={1} onChange={v => setParams({ grainShadows: v })} />
+                  <Slider label="In mid-tones" min={0} max={2} value={params.grainMids ?? 1} defaultValue={1} onChange={v => setParams({ grainMids: v })} />
+                  <Slider label="In highlights" min={0} max={2} value={params.grainHighs ?? 1} defaultValue={1} onChange={v => setParams({ grainHighs: v })} />
+                  <Slider label="Print grain" min={0} max={1} value={params.printGrain ?? 0} onChange={v => setParams({ printGrain: v })} />
+                </More>
+              </Group>
+              <Group title="Scatter">
+                <Slider label="Halation" min={0} max={1} value={params.halation} onChange={v => setParams({ halation: v })} />
+                <Slider label="Bloom" min={0} max={1} value={params.bloom ?? 0} onChange={v => setParams({ bloom: v })} />
+                <More label="More scatter">
+                  <Slider label="Halation spread" min={0.2} max={1} value={params.halationRadius} defaultValue={0.5} onChange={v => setParams({ halationRadius: v })} />
+                  <Slider label="Halation colour" min={0} max={1} value={params.halationHue ?? 0.35} defaultValue={0.35} onChange={v => setParams({ halationHue: v })} track="linear-gradient(90deg,#d23a1e,#e9781f,#e6a52c)" />
+                  <Slider label="Irradiation" min={0} max={1} value={params.irradiation ?? 0} onChange={v => setParams({ irradiation: v })} />
+                </More>
+              </Group>
+              <Group title="Sharpness">
+                <Slider label="Softness" min={0} max={1} value={params.softness ?? 0} onChange={v => setParams({ softness: v })} />
+                <Slider label="Edge contrast" min={0} max={1} value={params.acutance ?? 0} onChange={v => setParams({ acutance: v })} />
+                <More label="More sharpness">
+                  <Slider label="Colour fringing" min={0} max={1} value={params.aberration ?? 0} onChange={v => setParams({ aberration: v })} />
+                  <Slider label="Edge colour" min={0} max={1} value={params.edgeColor ?? 0} onChange={v => setParams({ edgeColor: v })} />
+                </More>
+              </Group>
+              <Group title="Ageing">
+                <Slider label="Vignette" min={0} max={1} value={params.vignette ?? 0} onChange={v => setParams({ vignette: v })} />
+                <Slider label="Crossover" min={0} max={1} value={params.crossover ?? 0} onChange={v => setParams({ crossover: v })} />
+                <More label="More ageing">
+                  <Slider label="Crossover direction" unit="°" min={0} max={360} step={1} value={params.crossoverHue ?? 220} defaultValue={220} onChange={v => setParams({ crossoverHue: v })} track="linear-gradient(90deg,#d33,#dd3,#3d3,#3dd,#33d,#d3d,#d33)" />
+                  <Slider label="Fog" min={0} max={1} value={params.fog ?? 0} onChange={v => setParams({ fog: v })} />
+                  <Slider label="Light leak" min={0} max={1} value={params.leak ?? 0} onChange={v => setParams({ leak: v })} />
+                  <Slider label="Mottle" min={0} max={1} value={params.mottle ?? 0} onChange={v => setParams({ mottle: v })} />
+                  {video && (
+                    <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                      <span>Hold mottle still</span>
+                      <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.mottleFreeze} onChange={e => setParams({ mottleFreeze: e.target.checked })} />
+                    </label>
+                  )}
+                </More>
+              </Group>
+              {video && (
+                <Group title="Motion">
+                  <Slider label="Gate weave" min={0} max={1} value={params.weave ?? 0} onChange={v => setParams({ weave: v })} />
+                  <Slider label="Flicker" min={0} max={1} value={params.flicker ?? 0} onChange={v => setParams({ flicker: v })} />
+                </Group>
+              )}
+              <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Texture runs in the order it happens on film and is sized to the gauge, so it looks the same at any resolution. It's applied to exported photos and videos; LUT files carry colour only.</p>
             </div>
           )}
           {tab === "crop" && (
@@ -1355,3 +1420,23 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-3" aria-label={title}>
+      <h3 className="text-xs font-medium uppercase tracking-[0.08em] text-[var(--lab-muted)]">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function More({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <details className="group grid gap-3">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">
+        <span aria-hidden className="transition-transform group-open:rotate-90">›</span>{label}
+      </summary>
+      <div className="grid gap-4 pt-1">{children}</div>
+    </details>
+  );
+}

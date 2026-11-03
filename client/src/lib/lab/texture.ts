@@ -1,0 +1,74 @@
+/**
+ * Kinora film texture: maps an edit's texture settings to the renderer.
+ *
+ * The renderer runs the stages in the order they happen to film:
+ *   lens & emulsion (aberration, bloom, irradiation, halation from the base,
+ *   resolution/MTF, acutance)  ->  the look (negative + print, the 3D LUT)
+ *   ->  fog / light leak  ->  grain, multiplied in density.
+ * Sizes are fractions of the frame and depend on the film gauge, so a preview
+ * and a full-resolution export look the same.
+ */
+import { LOOKS, type LabParams } from "./pipeline";
+
+export type Gauge = "8" | "16" | "35" | "65";
+export const GAUGES: { id: Gauge; name: string; note: string }[] = [
+  { id: "65", name: "65mm", note: "Very fine grain, crisp" },
+  { id: "35", name: "35mm", note: "Classic cinema" },
+  { id: "16", name: "16mm", note: "Visible grain, softer" },
+  { id: "8", name: "8mm", note: "Heavy grain, home-movie softness" },
+];
+
+/** Per-gauge scale: grain particle size and MTF blur as a fraction of the frame's long edge. */
+export const GAUGE_SCALE: Record<Gauge, { grain: number; mtf: number }> = {
+  "65": { grain: 0.00045, mtf: 0.00035 },
+  "35": { grain: 0.0008, mtf: 0.0006 },
+  "16": { grain: 0.0016, mtf: 0.0011 },
+  "8": { grain: 0.003, mtf: 0.002 },
+};
+
+export interface TextureState {
+  grain: number; grainSize: number; halation: number; halationRadius: number;
+  softness: number; vignette: number;
+  gauge: Gauge; bloom: number; irradiation: number; acutance: number; aberration: number;
+  weave: number; fog: number; leak: number; mono: boolean;
+  grainType: "smooth" | "crystal"; clump: number;
+  grainShadows: number; grainMids: number; grainHighs: number; printGrain: number;
+  crossover: number; crossoverHue: number; mottle: number; mottleFreeze: boolean;
+  halationHue: number; flicker: number; edgeColor: number;
+}
+
+export const NO_TEXTURE: TextureState = {
+  grain: 0, grainSize: 1, halation: 0, halationRadius: 0.5, softness: 0, vignette: 0,
+  gauge: "35", bloom: 0, irradiation: 0, acutance: 0, aberration: 0, weave: 0, fog: 0, leak: 0, mono: false,
+  grainType: "smooth", clump: 0, grainShadows: 1, grainMids: 1, grainHighs: 1, printGrain: 0,
+  crossover: 0, crossoverHue: 220, mottle: 0, mottleFreeze: false, halationHue: 0.35, flicker: 0, edgeColor: 0,
+};
+
+/** Is this look black and white (one grain layer)? */
+export const isMonoLook = (id: string) => {
+  const l = LOOKS.find(x => x.id === id) as { section?: string; id: string } | undefined;
+  return !!l && (l.section === "Black & White" || l.id === "mono");
+};
+
+/**
+ * Texture for rendering. Older edits only have grain/halation/softness/vignette;
+ * the new stages default to off so they keep rendering as before, plus a light
+ * 35mm resolution falloff whenever grain is on (grain implies film).
+ */
+export function textureState(p: Partial<LabParams>, opts: { video?: boolean; off?: boolean } = {}): TextureState {
+  if (opts.off || p.textureBypass) return { ...NO_TEXTURE };
+  return {
+    grain: p.grain ?? 0, grainSize: p.grainSize ?? 1,
+    halation: p.halation ?? 0, halationRadius: p.halationRadius ?? 0.5,
+    softness: p.softness ?? 0, vignette: p.vignette ?? 0,
+    gauge: (p.gauge ?? "35") as Gauge,
+    bloom: p.bloom ?? 0, irradiation: p.irradiation ?? 0, acutance: p.acutance ?? 0,
+    aberration: p.aberration ?? 0, weave: opts.video ? p.weave ?? 0 : 0,
+    fog: p.fog ?? 0, leak: p.leak ?? 0, mono: isMonoLook(p.look ?? ""),
+    grainType: p.grainType ?? "smooth", clump: p.clump ?? 0,
+    grainShadows: p.grainShadows ?? 1, grainMids: p.grainMids ?? 1, grainHighs: p.grainHighs ?? 1,
+    printGrain: p.printGrain ?? 0, crossover: p.crossover ?? 0, crossoverHue: p.crossoverHue ?? 220,
+    mottle: p.mottle ?? 0, mottleFreeze: !!p.mottleFreeze, halationHue: p.halationHue ?? 0.35,
+    flicker: opts.video ? p.flicker ?? 0 : 0, edgeColor: p.edgeColor ?? 0,
+  };
+}
