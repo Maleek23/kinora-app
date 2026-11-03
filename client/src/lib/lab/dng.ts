@@ -68,7 +68,8 @@ const T = {
   spp: 277, rowsPerStrip: 278, stripBytes: 279, planar: 284, predictor: 317, tileW: 322, tileH: 323, tileOffsets: 324,
   tileBytes: 325, subfile: 254, sampleFormat: 339, cfaDim: 33421, cfaPattern: 33422, linearization: 50712, blackDim: 50713,
   black: 50714, white: 50717, cm1: 50721, cm2: 50722, neutral: 50728, baselineExposure: 50730, illum1: 50778, illum2: 50779,
-  fm1: 50964, fm2: 50965, cropOrigin: 50719, cropSize: 50720,
+  fm1: 50964, fm2: 50965, cropOrigin: 50719, cropSize: 50720, asShotXY: 50729, cc1: 50723, cc2: 50724,
+  analogBalance: 50727, activeArea: 50829, opcodes1: 51008, opcodes2: 51009, blackDeltaH: 50715, blackDeltaV: 50716,
 } as const;
 
 // ---------------------------------------------------------------- lossless JPEG (ITU T.81, process 14)
@@ -194,24 +195,100 @@ function adapt(from: Vec3, to: Vec3): M3 {
   return mul(inv(BRADFORD), mul([[b[0] / a[0], 0, 0], [0, b[1] / a[1], 0], [0, 0, b[2] / a[2]]], BRADFORD));
 }
 
-/** Camera (white level normalised) to linear Rec.709, white balanced to D65. */
+const diag = (v: number[]): M3 => [[v[0], 0, 0], [0, v[1], 0], [0, 0, v[2]]];
+const I3: M3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+/**
+ * Camera (white level normalised) to linear Rec.709, white balanced to D65,
+ * following the DNG spec's colour chain: XYZ->camera = AnalogBalance ×
+ * CameraCalibration × ColorMatrix, and with a ForwardMatrix
+ * CameraToXYZ(D50) = FM × inverse(diag(ReferenceNeutral)) × inverse(AB × CC).
+ * The calibration set nearest daylight (D65) is used when two are given.
+ */
 function cameraMatrix(t: Map<number, number[]>, chans: number): M3 {
   if (chans !== 3) throw new DngError("This raw file has an unusual colour layout Kinora can't read.");
-  const neutral = (t.get(T.neutral) ?? [1, 1, 1]).slice(0, 3) as Vec3;
-  // Prefer the D65-calibrated set (illuminant 21) when two are given
-  const pick2 = t.get(T.illum2)?.[0] === 21 && t.get(T.cm2);
-  const fm = pick2 ? t.get(T.fm2) : t.get(T.fm1) ?? t.get(T.fm2);
-  if (fm && fm.length >= 9) {
-    // ForwardMatrix maps white-balanced camera colour to XYZ D50
-    const wb: M3 = [[1 / neutral[0], 0, 0], [0, 1 / neutral[1], 0], [0, 0, 1 / neutral[2]]];
-    return mul(XYZ_TO_709, mul(adapt(D50, D65), mul(m3(fm), wb)));
+  const ill1 = t.get(T.illum1)?.[0], ill2 = t.get(T.illum2)?.[0];
+  const daylight = (i?: number) => i === 21 || i === 20 || i === 22 || i === 23 || i === 1 || i === 4 || i === 9 || i === 10;
+  const use2 = !!t.get(T.cm2) && daylight(ill2) && !daylight(ill1);
+  const cm = (use2 ? t.get(T.cm2) : t.get(T.cm1) ?? t.get(T.cm2));
+  const ccv = use2 ? t.get(T.cc2) : t.get(T.cc1);
+  const fm = use2 ? t.get(T.fm2) ?? t.get(T.fm1) : t.get(T.fm1) ?? t.get(T.fm2);
+  const AB = t.get(T.analogBalance)?.length === 3 ? diag(t.get(T.analogBalance)!) : I3;
+  const CC = ccv && ccv.length >= 9 ? m3(ccv) : I3;
+  const ABCC = mul(AB, CC);
+  if (!cm || cm.length < 9) return I3; // no colour data: treat as linear Rec.709
+  const xyzToCam = mul(ABCC, m3(cm));
+
+  // Camera neutral: AsShotNeutral, or derived from AsShotWhiteXY, else daylight
+  let neutral = t.get(T.neutral)?.slice(0, 3) as Vec3 | undefined;
+  if (!neutral || neutral.length < 3) {
+    const xy = t.get(T.asShotXY);
+    const [x, y] = xy && xy.length >= 2 ? xy : [0.3127, 0.329];
+    neutral = mv(xyzToCam, [x / y, 1, (1 - x - y) / y]);
   }
-  const cm = pick2 ? t.get(T.cm2)! : t.get(T.cm1) ?? t.get(T.cm2);
-  if (!cm || cm.length < 9) return [[1, 0, 0], [0, 1, 0], [0, 0, 1]]; // no colour data: treat as linear Rec.709
-  const camToXyz = inv(m3(cm));
+  const ng = neutral[1] || 1;
+  neutral = neutral.map(v => Math.max(1e-6, v / ng)) as Vec3;
+
+  if (fm && fm.length >= 9) {
+    const refNeutral = mv(inv(ABCC), neutral);
+    const camToXyzD50 = mul(m3(fm), mul(inv(diag(refNeutral)), inv(ABCC)));
+    return mul(XYZ_TO_709, mul(adapt(D50, D65), camToXyzD50));
+  }
+  const camToXyz = inv(xyzToCam);
   const white = mv(camToXyz, neutral);
   const k = 1 / white[1];
   return mul(XYZ_TO_709, mul(adapt(white.map(v => v * k) as Vec3, D65), camToXyz.map(r => r.map(v => v * k))));
+}
+
+// ---------------------------------------------------------------- opcodes (DNG OpcodeList, big-endian)
+interface GainMap {
+  top: number; left: number; bottom: number; right: number; plane: number; planes: number;
+  rowPitch: number; colPitch: number; ptsV: number; ptsH: number;
+  spV: number; spH: number; orV: number; orH: number; mapPlanes: number; gains: Float32Array;
+}
+
+/** Parse GainMap opcodes (id 9); other opcodes are skipped by their declared size. */
+function parseGainMaps(bytes: number[] | undefined): GainMap[] {
+  if (!bytes || bytes.length < 4) return [];
+  const u8 = Uint8Array.from(bytes), dv = new DataView(u8.buffer);
+  const out: GainMap[] = [];
+  let p = 0;
+  const n = dv.getUint32(p); p += 4;
+  for (let k = 0; k < n && p + 16 <= u8.length; k++) {
+    const id = dv.getUint32(p), size = dv.getUint32(p + 12); p += 16;
+    const end = p + size;
+    if (id === 9 && size >= 76) {
+      const g = (o: number) => dv.getUint32(p + o), f = (o: number) => dv.getFloat64(p + o);
+      const ptsV = g(32), ptsH = g(36), mapPlanes = g(72);
+      const count = ptsV * ptsH * mapPlanes;
+      if (76 + count * 4 <= size) {
+        const gains = new Float32Array(count);
+        for (let i = 0; i < count; i++) gains[i] = dv.getFloat32(p + 76 + i * 4);
+        out.push({ top: g(0), left: g(4), bottom: g(8), right: g(12), plane: g(16), planes: g(20), rowPitch: g(24) || 1, colPitch: g(28) || 1,
+          ptsV, ptsH, spV: f(40), spH: f(48), orV: f(56), orH: f(64), mapPlanes, gains });
+      }
+    }
+    p = end;
+  }
+  return out;
+}
+
+/** Gain at a raw pixel (bilinear in the map), multiplied over every map covering it. */
+function gainAt(maps: GainMap[], x: number, y: number, c: number, areaW: number, areaH: number): number {
+  let gain = 1;
+  for (const m of maps) {
+    if (y < m.top || y >= m.bottom || x < m.left || x >= m.right) continue;
+    if ((y - m.top) % m.rowPitch || (x - m.left) % m.colPitch) continue;
+    if (c < m.plane || c >= m.plane + m.planes) continue;
+    const mp = Math.min(c - m.plane, m.mapPlanes - 1);
+    const fv = Math.min(m.ptsV - 1, Math.max(0, ((y / areaH) - m.orV) / (m.spV || 1)));
+    const fh = Math.min(m.ptsH - 1, Math.max(0, ((x / areaW) - m.orH) / (m.spH || 1)));
+    const v0 = Math.floor(fv), h0 = Math.floor(fh), v1 = Math.min(m.ptsV - 1, v0 + 1), h1 = Math.min(m.ptsH - 1, h0 + 1);
+    const tv = fv - v0, th = fh - h0;
+    const at = (v: number, h: number) => m.gains[(v * m.ptsH + h) * m.mapPlanes + mp];
+    gain *= (at(v0, h0) * (1 - th) + at(v0, h1) * th) * (1 - tv) + (at(v1, h0) * (1 - th) + at(v1, h1) * th) * tv;
+  }
+  return gain;
 }
 
 // ---------------------------------------------------------------- decode
@@ -278,29 +355,56 @@ export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<Dec
       samples[((y0 + y) * W + x0 + x) * spp + c] = vals[(y * cw + x) * cc + c];
   }
 
-  // Linearization, black and white levels
+  // Valid image area: ActiveArea (top, left, bottom, right) then DefaultCrop
+  // (origin x, y and size w, h, relative to the active area). Masked columns
+  // outside it (e.g. on Leica sensors) would otherwise show as coloured bars.
+  const aa = t.get(T.activeArea);
+  const aTop = aa && aa.length >= 4 ? aa[0] : 0, aLeft = aa && aa.length >= 4 ? aa[1] : 0;
+  const aBottom = aa && aa.length >= 4 ? Math.min(H, aa[2]) : H, aRight = aa && aa.length >= 4 ? Math.min(W, aa[3]) : W;
+  const areaW = aRight - aLeft, areaH = aBottom - aTop;
+  const co = t.get(T.cropOrigin), cs = t.get(T.cropSize);
+  let cx0 = Math.round(co?.[0] ?? 0), cy0 = Math.round(co?.[1] ?? 0);
+  let cw0 = Math.round(cs?.[0] ?? areaW), ch0 = Math.round(cs?.[1] ?? areaH);
+  if (cx0 < 0 || cy0 < 0 || cx0 + cw0 > areaW || cy0 + ch0 > areaH) { cx0 = 0; cy0 = 0; cw0 = areaW; ch0 = areaH; }
+
+  // Linearization, black and white levels (relative to the active area)
   const lin = t.get(T.linearization);
   const blackDim = t.get(T.blackDim) ?? [1, 1], blacks = t.get(T.black) ?? [0];
+  const dH = t.get(T.blackDeltaH), dV = t.get(T.blackDeltaV);
   const whites = t.get(T.white) ?? [(1 << bps) - 1];
   const nb = blackDim[0] * blackDim[1];
+  const perPlane = blacks.length >= nb * spp;
+  // Lens-shading gain maps (OpcodeList2, applied to linear values) and any in list 1
+  const gainMaps = [...parseGainMaps(t.get(T.opcodes1)), ...parseGainMaps(t.get(T.opcodes2))];
   const level = (v: number, x: number, y: number, c: number) => {
     if (lin) v = lin[Math.min(lin.length - 1, v)];
-    const bi = ((y % blackDim[0]) * blackDim[1] + (x % blackDim[1])) * (blacks.length >= nb * spp ? spp : 1) + (blacks.length >= nb * spp ? c : 0);
-    const b = blacks[bi % blacks.length] ?? 0, w = whites[c % whites.length];
-    return (v - b) / Math.max(1, w - b);
+    const ax = x - aLeft, ay = y - aTop;
+    const bi = ((ay % blackDim[0]) * blackDim[1] + (ax % blackDim[1])) * (perPlane ? spp : 1) + (perPlane ? c : 0);
+    let b = blacks[bi % blacks.length] ?? 0;
+    if (dH && dH.length > ax) b += dH[ax];
+    if (dV && dV.length > ay) b += dV[ay];
+    const w = whites[c % whites.length];
+    let out = (v - b) / Math.max(1, w - b);
+    if (gainMaps.length) out *= gainAt(gainMaps, ax, ay, c, areaW, areaH);
+    return out;
   };
 
   const M = cameraMatrix(t.size ? new Map([...root, ...t]) : root, 3);
   const ev = 2 ** (root.get(T.baselineExposure)?.[0] ?? t.get(T.baselineExposure)?.[0] ?? 0);
 
-  // Demosaic CFA by 2x2 superpixels (half resolution); LinearRaw is already RGB
-  let outW = W, outH = H, step = 1;
+  // Demosaic CFA by 2x2 superpixels (half resolution); LinearRaw is already RGB.
+  // The CFA pattern is defined from the active area's origin; superpixels stay
+  // on whole 2x2 cells of it.
+  let ox0 = aLeft + cx0, oy0 = aTop + cy0, cropW = cw0, cropH = ch0;
+  let outW = cropW, outH = cropH, step = 1;
   let cfaAt: ((x: number, y: number) => number) | null = null;
   if (cfa) {
     const dim = t.get(T.cfaDim) ?? [2, 2], pat = t.get(T.cfaPattern) ?? [0, 1, 1, 2];
     if (dim[0] !== 2 || dim[1] !== 2) throw new DngError("This DNG's colour filter layout isn't supported (only 2×2 Bayer).");
-    cfaAt = (x, y) => pat[(y & 1) * 2 + (x & 1)];
-    outW = W >> 1; outH = H >> 1;
+    cfaAt = (x, y) => pat[((y - aTop) & 1) * 2 + ((x - aLeft) & 1)];
+    if ((ox0 - aLeft) & 1) { ox0++; cropW--; }
+    if ((oy0 - aTop) & 1) { oy0++; cropH--; }
+    outW = cropW >> 1; outH = cropH >> 1;
   }
   while ((outW / step) * (outH / step) > maxPixels) step++;
   const ow = Math.floor(outW / step), oh = Math.floor(outH / step);
@@ -310,7 +414,7 @@ export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<Dec
   const pixel = (ox: number, oy: number): Vec3 => {
     const cam: Vec3 = [0, 0, 0]; let n = 0;
     for (let sy = 0; sy < step; sy++) for (let sx = 0; sx < step; sx++) {
-      const X = (ox * step + sx) * (cfa ? 2 : 1), Y = (oy * step + sy) * (cfa ? 2 : 1);
+      const X = ox0 + (ox * step + sx) * (cfa ? 2 : 1), Y = oy0 + (oy * step + sy) * (cfa ? 2 : 1);
       if (cfa) {
         const cnt = [0, 0, 0], acc = [0, 0, 0];
         for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
