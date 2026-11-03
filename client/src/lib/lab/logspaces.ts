@@ -95,6 +95,18 @@ export const LOG_SPACES: LogSpace[] = [
     encode: l => (l > LC.cut ? LC.c * Math.log10(LC.a * l + LC.b) + LC.d : LC.e * l + LC.f),
     toRec709: toRec709({ r: [0.684, 0.313], g: [0.221, 0.848], b: [0.0861, -0.102], w: D65 }),
   },
+  {
+    // Camera Rec.709 video: the BT.709 camera curve (OETF) undone back to scene
+    // light, so mid grey (~0.41 code) lands at 0.18. For cameras with no
+    // published log maths (DJI D-Log M): put the maker's own log-to-Rec.709 LUT
+    // first, then this. Also for footage already shot in a Rec.709 / "Normal"
+    // colour mode. Highlights are limited to what the camera's Rec.709 kept.
+    id: "rec709-camera", name: "Rec.709 camera video (DJI, GoPro, phones)",
+    hint: "Footage in Rec.709: a 'Normal' colour mode, or log footage after the camera maker's own log-to-Rec.709 LUT (e.g. DJI's D-Log M to Rec.709 LUT as the node before).",
+    decode: t => (t < 0.081 ? t / 4.5 : Math.pow((t + 0.099) / 1.099, 1 / 0.45)),
+    encode: l => (l < 0.018 ? 4.5 * l : 1.099 * Math.pow(Math.max(0, l), 0.45) - 0.099),
+    toRec709: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  },
 ];
 
 /** Log code values -> scene-linear Rec.709, gamut-fitted. */
