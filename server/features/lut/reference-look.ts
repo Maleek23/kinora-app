@@ -68,6 +68,8 @@ export async function sampleVideoFrames(video: Buffer, count = 24): Promise<{ fr
 export interface LookLabInput {
   images?: { name: string; data: Buffer }[];
   videos?: { name: string; data: Buffer }[];
+  /** Frames already decoded per video (e.g. in a browser); used like `videos`. */
+  videoFrames?: { name: string; frames: Buffer[] }[];
   /** Optional photo the look should be matched to (otherwise: any footage). */
   target?: Buffer;
   gridSize: number;
@@ -94,8 +96,10 @@ export async function buildLookFromReferences(o: LookLabInput): Promise<LookLabR
   const refs: ReferenceInput[] = [];
   const sampleBufs: Buffer[] = [];
   for (const img of o.images ?? []) { refs.push({ name: img.name, pixels: await decodePixels(img.data) }); sampleBufs.push(img.data); }
-  for (const v of o.videos ?? []) {
-    const { frames } = await sampleVideoFrames(v.data, o.framesPerVideo ?? 24);
+  const clips: { name: string; frames: Buffer[] }[] = [...(o.videoFrames ?? [])];
+  for (const v of o.videos ?? []) clips.push({ name: v.name, frames: (await sampleVideoFrames(v.data, o.framesPerVideo ?? 24)).frames });
+  for (const v of clips) {
+    const frames = v.frames;
     // Each clip counts about as much as one still, however many frames it gives
     const w = 1 / Math.max(1, Math.sqrt(frames.length));
     for (let i = 0; i < frames.length; i++) { refs.push({ name: `${v.name} · frame ${i + 1}`, pixels: await decodePixels(frames[i]), weight: w }); sampleBufs.push(frames[i]); }

@@ -38,6 +38,15 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const isVideoFile = (f: File) => f.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi)$/i.test(f.name);
 
 function post(url: string, form: FormData, onUpload: (f: number) => void): Promise<any> {
+  // Where the API runs in this page (the offline preview), nothing is uploaded
+  if ((window as any).__kinoraLocalApi) {
+    onUpload(1);
+    return fetch(url, { method: "POST", body: form }).then(async r => {
+      const body = await r.json().catch(() => null);
+      if (r.ok && body?.lutData) return body;
+      throw new Error(body?.error || "Couldn't build the look. Try again.");
+    });
+  }
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("POST", url); x.withCredentials = true;
