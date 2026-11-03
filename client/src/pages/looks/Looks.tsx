@@ -235,7 +235,9 @@ export default function Looks() {
             <article key={e.key} id={`look-${e.key}`} className={`looks-card ${isSel ? "sel" : ""} ${isNew ? "new" : ""} ${isHidden ? "hidden-look" : ""}`} data-testid={`look-card-${e.key}`}>
               <button type="button" className="looks-card-img" onClick={() => (selecting ? toggleSelect(e.key) : apply(e))}
                 aria-label={selecting ? `${isSel ? "Deselect" : "Select"} ${e.name}` : `Apply ${e.name} to your latest photo in Develop`}>
-                {thumbs[e.key] ? <img src={thumbs[e.key]} alt="" draggable={false} /> : <span className="looks-card-wait" aria-hidden />}
+                {thumbs[e.key]
+                  ? <img src={thumbs[e.key]} alt="" draggable={false} className={!e.saved?.thumb && shownOn === "sample" ? "wide" : undefined} />
+                  : <span className="looks-card-wait" aria-hidden />}
                 {ref && <img src={ref} alt="" className="looks-card-ref" title="Reference it was matched from" draggable={false} />}
                 {selecting && <span className={`looks-card-check ${isSel ? "on" : ""}`} aria-hidden>{isSel && <Check className="h-4 w-4" />}</span>}
                 {isHidden && <span className="looks-card-badge"><EyeOff className="h-3 w-3" aria-hidden /> Hidden</span>}

@@ -1189,3 +1189,4 @@ html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { v
 .looks-shownon button.on{border-color:hsl(var(--primary));opacity:1}
 .looks-shownon button.sample{width:auto;padding:0 12px;border:1px solid hsl(var(--border));border-radius:999px;color:hsl(var(--foreground));opacity:1}
 .looks-shownon button.sample.on{border:2px solid hsl(var(--primary))}
+.looks-card-img>img.wide{object-fit:contain}
