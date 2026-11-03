@@ -62,7 +62,7 @@ export default function HomeDesk() {
   const actions = [
     { href: NAV.develop.href, img: "/media/home/asakusa-k1.jpg", title: "Shoot or develop", body: "Run photos and video through Kinora's film looks, or open the camera.", testId: "home-open-lab" },
     { href: NAV.lookLab.href, img: "/media/home/r34-500t.jpg", title: NAV.lookLab.label, body: "Match a look: give Kinora reference photos, a clip or before/after shots and it learns how they're rendered.", testId: "home-open-studio" },
-    { href: "/lab?view=looks", img: "/media/home/toronto-p400.jpg", title: "Your looks", body: "Every look you've made, ready to apply or export to Resolve, Premiere, CapCut and more.", testId: "home-open-looks" },
+    { href: "/looks", img: "/media/home/toronto-p400.jpg", title: "Your looks", body: "Every look you've made, ready to apply or export to Resolve, Premiere, CapCut and more.", testId: "home-open-looks" },
   ];
 
   return (
@@ -90,7 +90,7 @@ export default function HomeDesk() {
       <section className="home2-section" aria-labelledby="home-recent">
         <div className="home2-section-head">
           <h3 id="home-recent">Recent photos</h3>
-          <Link href="/lab?view=looks" className="home2-link"><Bookmark className="h-4 w-4" aria-hidden /> My looks · {lookCount}</Link>
+          <Link href="/looks" className="home2-link"><Bookmark className="h-4 w-4" aria-hidden /> My looks · {lookCount}</Link>
         </div>
         {photos.length === 0 ? (
           <Link href="/lab" className="home2-empty">

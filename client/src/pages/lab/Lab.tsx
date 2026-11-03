@@ -16,11 +16,11 @@ import {
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
-import JSZip from "jszip";
 import { CameraView } from "./Camera";
 import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
 import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildLook, combine, measure, type Analysis, type LookProfile, type LookStrengths } from "@/lib/lab/analyzer";
 import { dngToImage, isDng } from "@/lib/lab/dng";
+import { arrange, lookKey, renderThumb, useLookPrefs } from "@/lib/lab/looklib";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
@@ -81,16 +81,6 @@ function download(data: Blob, filename: string) {
 const SWATCH_REFS: [number, number, number][] = [[0.12, 0.13, 0.16], [0.82, 0.6, 0.48], [0.34, 0.5, 0.36], [0.4, 0.55, 0.75], [0.93, 0.9, 0.84]];
 const swatchFor = (p: LabParams, custom: CustomLut | null) =>
   SWATCH_REFS.map(r => `rgb(${transform(r, p, custom).map(v => Math.round(v * 255)).join(",")})`);
-
-/** Build a ZIP of .cube files, one per look. */
-async function lutPack(looks: { name: string; params: LabParams; custom?: CustomLut | null }[], packName: string): Promise<Blob> {
-  const zip = new JSZip(), used = new Set<string>();
-  for (const l of looks) {
-    let file = slug(l.name); while (used.has(file)) file += "_"; used.add(file);
-    zip.file(`${slug(packName)}/${file}.cube`, writeCube(bakeLut(l.params, l.custom ?? null, 33), 33, l.name));
-  }
-  return zip.generateAsync({ type: "blob" });
-}
 
 /** What kind of file this is, and what that means for the look. */
 function sourceNote(b: Blob): string {
@@ -212,9 +202,8 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
         ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId}
             onApplied={() => navigate(`/lab?photo=${encodeURIComponent(active.id)}`, { replace: true })} />
         : view === "library"
-          ? <LibraryView inShell={inShell} onBack={back} newId={newLookId} latestPhoto={items[0] ?? null}
-              onUse={l => items[0] ? navigate(`/lab?photo=${encodeURIComponent(items[0].id)}&apply=${encodeURIComponent(l.id)}`) : navigate("/lab")} />
-          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/lab?view=looks")} onCamera={() => navigate("/lab?camera=1")} />}
+          ? <ToLooks newId={newLookId} />
+          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/looks")} onCamera={() => navigate("/lab?camera=1")} />}
     </div>
   );
 }
@@ -562,6 +551,12 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   // Opened from My looks with "use this look": apply it once, then drop it from the URL
   useEffect(() => {
     if (!applyLookId) return;
+    if (applyLookId.startsWith("k:")) { // a Kinora built-in look, from the Looks page
+      const id = applyLookId.slice(2);
+      if (LOOKS.some(l => l.id === id)) { setCustom(null); setParams(pickLook(hist.params, id)); }
+      onApplied?.();
+      return;
+    }
     let alive = true;
     library.list().then(list => {
       const l = list.find(x => x.id === applyLookId);
@@ -816,7 +811,10 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
   // Home's "Analyze a look" card opens straight into the analyzer
   const [analyzing, setAnalyzing] = useState(() => new URLSearchParams(window.location.search).get("analyze") === "1");
   useEffect(() => { library.list().then(setSaved); }, []);
-  const sectionLooks = looksFor(section);
+  // Hidden looks stay out of the strip; favourites come first (managed on the Looks page)
+  const lookPrefs = useLookPrefs();
+  const sectionLooks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
+  const shownSaved = arrange(saved, l => lookKey.saved(l.id), lookPrefs);
   // Thumbnails show this photo through each look's colour only (no texture), on the photo's own base settings
   const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
   const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
@@ -866,18 +864,21 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
 
   return (
     <div className="grid gap-3">
-      {saved.length > 0 && (
+      {shownSaved.length > 0 && (
         <div className="grid gap-2">
-          <p className="text-[13px] font-medium">My looks</p>
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-[13px] font-medium">My looks</p>
+            <Link href="/looks" className="text-xs text-[var(--lab-muted)] underline hover:text-[var(--lab-fg)]" data-testid="lab-manage-looks">Manage looks</Link>
+          </div>
           <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
-            {saved.map(l => (
+            {shownSaved.map(l => (
               <LookTile key={l.id} name={l.name} sub={l.category} title={`${l.name} · ${l.category}`} thumb={thumbs[`saved:${l.id}${bk}`]}
                 swatch={swatchFor(l.params, l.custom ?? null)} on={false} onClick={() => applySaved(l)} />
             ))}
           </div>
         </div>
       )}
-      {saved.length > 0 && <p className="text-[13px] font-medium">Kinora looks</p>}
+      {shownSaved.length > 0 && <p className="text-[13px] font-medium">Kinora looks</p>}
       <SectionChips value={section} onChange={setSection} />
       <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 pt-1">
         {sectionLooks.map(l => (
@@ -898,7 +899,10 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
             defaultName={params.look === "custom" ? custom?.title ?? "My look" : `${LOOKS.find(l => l.id === params.look)?.name ?? "My"} variant`}
             onCancel={() => setSaving(false)}
             onSave={async (name, category) => {
-              const look: SavedLook = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name, category, created: Date.now(), params: lookOnly(params), custom };
+              // Keep a picture of this photo in the look, so the look is recognisable on the Looks page
+              let thumb: string | undefined;
+              try { if (thumbSrc) thumb = renderThumb(thumbSrc, { ...params, grain: 0, halation: 0 }, custom); } catch { /* saved without a picture */ }
+              const look: SavedLook = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name, category, created: Date.now(), params: lookOnly(params), custom, thumb, origin: "develop" };
               await library.put(look);
               setSaved(s => [look, ...s]); setSaving(false); setMsg(`Saved ${name} to ${category}.`);
             }} />
@@ -1161,98 +1165,11 @@ function SaveLookForm({ existing, defaultName, onSave, onCancel }: {
 }
 
 /** Every saved look, grouped by category, plus Kinora's own stocks as a pack. */
-function LibraryView({ inShell, onBack, newId, latestPhoto, onUse }: {
-  inShell: boolean; onBack: () => void;
-  /** Just saved from Look Lab: highlighted and scrolled into view. */
-  newId?: string | null;
-  latestPhoto: GalleryItem | null;
-  onUse: (l: SavedLook) => void;
-}) {
-  const [looks, setLooks] = useState<SavedLook[]>([]);
-  const [status, setStatus] = useState<string | null>(null);
-  useEffect(() => { library.list().then(setLooks); }, []);
-  const fresh = newId ? looks.find(l => l.id === newId) : undefined;
-  useEffect(() => {
-    if (!fresh) return;
-    setStatus(latestPhoto
-      ? `“${fresh.name}” is saved. Tap it to try it on your latest photo.`
-      : `“${fresh.name}” is saved. Import a photo in Develop to try it.`);
-    document.getElementById(`look-${fresh.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [fresh?.id, !!latestPhoto]); // eslint-disable-line react-hooks/exhaustive-deps
-  const categories = useMemo(() => {
-    const map = new Map<string, SavedLook[]>();
-    for (const l of looks) map.set(l.category, [...(map.get(l.category) ?? []), l]);
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [looks]);
-  const originals = useMemo(() => LOOKS.map(l => ({ name: l.name, params: { ...DEFAULT_PARAMS, look: l.id } })), []);
-
-  const exportPack = async (name: string, list: { name: string; params: LabParams; custom?: CustomLut | null }[]) => {
-    try { setStatus(`Building ${name}…`); await download(await lutPack(list, name), `${slug(name)}_luts.zip`); setStatus(`${name}: ${list.length} LUTs exported.`); }
-    catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
-  };
-
-  const Card = ({ id, name, sub, sw, onDelete, onOpen, isNew }: { id?: string; name: string; sub?: string; sw: string[]; onDelete?: () => void; onOpen?: () => void; isNew?: boolean }) => (
-    <div id={id ? `look-${id}` : undefined} className={`relative rounded-[10px] border bg-[var(--lab-panel)] p-2 ${isNew ? "border-[var(--lab-accent)] ring-2 ring-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
-      {onOpen
-        ? <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`Use ${name} on ${latestPhoto ? "your latest photo" : "a photo"}`} data-testid={id ? `mylook-${id}` : undefined}>
-            <div className="flex h-12 overflow-hidden rounded-[10px]">{sw.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
-            <div className="mt-1.5 truncate text-sm font-medium">{name}</div>
-            <div className="truncate text-xs text-[var(--lab-muted)]">{isNew ? "New from Look Lab · tap to use" : sub}</div>
-          </button>
-        : <>
-            <div className="flex h-12 overflow-hidden rounded-[10px]">{sw.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
-            <div className="mt-1.5 truncate text-sm font-medium">{name}</div>
-            {sub && <div className="truncate text-xs text-[var(--lab-muted)]">{sub}</div>}
-          </>}
-      {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} className="absolute right-1 top-1 rounded-[10px] bg-black/50 p-1 text-white"><Trash2 className="h-3 w-3" /></button>}
-    </div>
-  );
-
-  return (
-    <>
-      <header className="flex items-center gap-2 border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-3 pt-[max(12px,env(safe-area-inset-top))]">
-        <button type="button" onClick={onBack} aria-label="Back to your photos" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><ArrowLeft className="h-5 w-5" /></button>
-        <div className="flex min-w-0 items-baseline gap-3">
-          {!inShell && <span className="studio-mark hidden sm:inline">Kinora</span>}
-          <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Develop · My looks</h1>
-        </div>
-      </header>
-      <main className={`${inShell ? "" : "with-bottom-tabs "}flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]`}>
-        {status && <p className="mt-3 text-xs text-[var(--lab-muted)]" role="status">{status}</p>}
-        {categories.length === 0 && (
-          <p className="mt-6 max-w-md text-sm text-[var(--lab-muted)]">
-            No saved looks yet. Make one in <Link href="/studio" className="underline">Look Lab</Link>, or open a photo, shape a look and tap <b>Save this look to My looks</b> in the Looks tab.
-          </p>
-        )}
-        {categories.map(([cat, list]) => (
-          <section key={cat} className="mt-6">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className=" text-xs font-medium text-[var(--lab-muted)]">{cat} · {list.length}</h2>
-              <button type="button" onClick={() => exportPack(cat, list)} className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)]">
-                <Download className="h-3.5 w-3.5" /> Export pack (.zip)
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-              {list.map(l => <Card key={l.id} id={l.id} name={l.name} sub={new Date(l.created).toLocaleDateString()} sw={swatchFor(l.params, l.custom ?? null)}
-                isNew={l.id === newId} onOpen={() => onUse(l)}
-                onDelete={() => { library.remove(l.id); setLooks(x => x.filter(y => y.id !== l.id)); }} />)}
-            </div>
-          </section>
-        ))}
-        <section className="mt-8">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className=" text-xs font-medium text-[var(--lab-muted)]">Kinora Originals · {originals.length}</h2>
-            <button type="button" onClick={() => exportPack("Kinora Originals", originals)} className="flex items-center gap-1 text-xs text-[var(--lab-fg)] hover:text-[var(--lab-accent)]">
-              <Download className="h-3.5 w-3.5" /> Export pack (.zip)
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {LOOKS.map(l => <Card key={l.id} name={l.name} sub={l.note} sw={swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)} />)}
-          </div>
-        </section>
-      </main>
-    </>
-  );
+/** My looks moved to the Looks page (/looks); old links land there. */
+function ToLooks({ newId }: { newId?: string | null }) {
+  const [, navigate] = useLocation();
+  useEffect(() => { navigate(newId ? `/looks?new=${encodeURIComponent(newId)}` : "/looks", { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 function ExportSheet({ video, defaultName, onExport, onLogExport, onClose }: {

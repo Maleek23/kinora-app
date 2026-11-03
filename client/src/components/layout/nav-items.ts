@@ -9,6 +9,7 @@ import {
   Clapperboard,
   BookOpen,
   Crown,
+  Library,
   Home as HomeIcon,
 } from "lucide-react";
 
@@ -33,8 +34,9 @@ export const NAV = {
   convert: { key: "convert", href: "/convert", label: "Convert LUT", hint: "Change a LUT's file format", icon: RefreshCw },
   check: { key: "check", href: "/analyze", label: "Check LUT", hint: "Find banding & clipping", icon: BarChart3 },
   repair: { key: "repair", href: "/optimize", label: "Repair LUT", hint: "Smooth & fix bad points", icon: Zap },
-  guides: { key: "guides", href: "/workflows", label: "Editor guides", hint: "Resolve, Premiere, CapCut…", icon: Clapperboard },
-  learn: { key: "learn", href: "/learn", label: "Learn", hint: "How Kinora's colour works", icon: BookOpen },
+  looks: { key: "looks", href: "/looks", label: "Looks", hint: "Your saved looks · export · LUT tools", icon: Library },
+  guides: { key: "guides", href: "/guides", label: "Guides", hint: "Editor guides & how Kinora works", icon: Clapperboard },
+  learn: { key: "learn", href: "/guides?tab=learn", label: "How Kinora works", hint: "The colour science, in plain words", icon: BookOpen },
   plans: { key: "plans", href: "/upgrade", label: "Plans", hint: "Plans & limits", icon: Crown },
 } satisfies Record<string, NavEntry>;
 

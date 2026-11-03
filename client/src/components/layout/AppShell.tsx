@@ -7,8 +7,7 @@ import { NAV, type NavEntry } from "@/components/layout/nav-items";
 import { BackButton } from "@/components/layout/BackButton";
 
 /** Top-level sections (tabs) have no back arrow; every page inside them does. */
-const SECTION_ROOTS = ["/", "/studio", "/lab"];
-import { canUseAnalyzer, canUseOptimizer } from "@shared/tiers";
+const SECTION_ROOTS = ["/", "/studio", "/lab", "/looks", "/guides"];
 import type { TierType } from "@shared/tiers";
 
 interface NavItem extends NavEntry {
@@ -57,22 +56,8 @@ export function AppShell({ title, description, flush = false, children }: AppShe
         { ...NAV.shoot, testid: "appnav-shoot" },
         { ...NAV.develop, testid: "appnav-lab" },
         { ...NAV.lookLab, testid: "appnav-studio" },
-      ],
-    },
-    {
-      title: "LUT tools",
-      items: [
-        { ...NAV.convert, testid: "appnav-convert" },
-        { ...NAV.check, testid: "appnav-analyze", locked: !canUseAnalyzer(tier) },
-        { ...NAV.repair, testid: "appnav-optimize", locked: !canUseOptimizer(tier) },
-      ],
-    },
-    {
-      title: "Guides",
-      items: [
-        { ...NAV.guides, testid: "appnav-workflows" },
-        { ...NAV.learn, testid: "appnav-learn" },
-        { ...NAV.plans, testid: "appnav-pricing" },
+        { ...NAV.looks, testid: "appnav-looks" },
+        { ...NAV.guides, testid: "appnav-guides" },
       ],
     },
   ];
@@ -131,7 +116,10 @@ export function AppShell({ title, description, flush = false, children }: AppShe
                   <span className="truncate" title={user.email}>{user.email}</span>
                   <span className="uppercase tracking-[0.12em]">{tier}</span>
                 </div>
-                <div className="mt-2 flex items-center gap-4">
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <Link href="/upgrade" className="nav-text" data-testid="appnav-pricing">
+                    Plans
+                  </Link>
                   <Link href="/settings" className="nav-text" data-testid="appnav-settings-side">
                     Settings
                   </Link>

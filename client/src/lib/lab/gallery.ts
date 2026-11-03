@@ -88,6 +88,12 @@ export interface SavedLook {
   created: number;
   params: LabParams;          // color + texture settings (crop is per-photo and ignored)
   custom?: CustomLut | null;  // imported or reference-matched LUT the look builds on
+  /** A photo rendered through the look when it was saved (small JPEG data URL). */
+  thumb?: string;
+  /** The reference image(s) the look was built from, when it came from Look Lab. */
+  refThumbs?: string[];
+  /** Where the look was made. */
+  origin?: "looklab" | "develop" | "copy";
 }
 
 export const DEFAULT_CATEGORIES = ["Cinematic", "Film", "Portrait", "Moody", "Black & white", "Client work"];

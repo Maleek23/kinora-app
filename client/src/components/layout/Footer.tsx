@@ -10,8 +10,8 @@ export function Footer() {
         <nav aria-label="Footer">
           <Link href="/lab">Develop</Link>
           <Link href="/studio">Look Lab</Link>
-          <Link href="/workflows">Editor guides</Link>
-          <Link href="/learn">Learn</Link>
+          <Link href="/looks">Looks</Link>
+          <Link href="/guides">Guides</Link>
           <Link href="/upgrade">Plans</Link>
           <Link href="/about" data-testid="link-about">
             About

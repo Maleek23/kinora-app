@@ -16,7 +16,7 @@ interface Tab {
 }
 
 /** Paths reached from the You sheet, so the You tab reads as current there. */
-const YOU_PATHS = ["/settings", "/upgrade", "/convert", "/analyze", "/optimize", "/workflows", "/learn"];
+const YOU_PATHS = ["/settings", "/upgrade", "/convert", "/analyze", "/optimize", "/workflows", "/learn", "/looks", "/guides"];
 
 function under(location: string, href: string) {
   return location === href || location.startsWith(href + "/");
@@ -123,7 +123,11 @@ function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boo
         </SheetHeader>
 
         <div className="px-4">
-          <p className="dash-label" style={{ marginTop: 16 }}>Account</p>
+          <p className="dash-label" style={{ marginTop: 16 }}>Library</p>
+          <Row item={NAV.looks} testid="you-looks" />
+          <Row item={NAV.guides} testid="you-guides" />
+
+          <p className="dash-label" style={{ marginTop: 20 }}>Account</p>
           <Row item={NAV.plans} testid="you-plans" />
           {user && (
             <Link href="/settings" onClick={close} className="you-row" data-testid="you-settings">
@@ -134,15 +138,6 @@ function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boo
               </span>
             </Link>
           )}
-
-          <p className="dash-label" style={{ marginTop: 20 }}>LUT tools</p>
-          <Row item={NAV.convert} testid="you-convert" />
-          <Row item={NAV.check} testid="you-check" />
-          <Row item={NAV.repair} testid="you-repair" />
-
-          <p className="dash-label" style={{ marginTop: 20 }}>Guides</p>
-          <Row item={NAV.guides} testid="you-guides" />
-          <Row item={NAV.learn} testid="you-learn" />
 
           <div className="mt-5 flex items-center gap-3 border-t border-border pt-4">
             <button

@@ -11,8 +11,8 @@ import { BackButton } from "@/components/layout/BackButton";
 const NAV_ITEMS = [
   { href: NAV.develop.href, label: NAV.develop.label, testid: "nav-lab" },
   { href: NAV.lookLab.href, label: NAV.lookLab.label, testid: "nav-studio" },
+  { href: NAV.looks.href, label: NAV.looks.label, testid: "nav-looks" },
   { href: NAV.guides.href, label: NAV.guides.label, testid: "nav-workflows" },
-  { href: NAV.learn.href, label: NAV.learn.label, testid: "nav-learn" },
   { href: NAV.plans.href, label: NAV.plans.label, testid: "nav-pricing" },
 ];
 

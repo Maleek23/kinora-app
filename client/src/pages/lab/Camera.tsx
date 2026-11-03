@@ -6,6 +6,7 @@ import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame } from "@/lib/lab/video";
 import { isNativeCamera } from "@/lib/native/camera";
 import { NativeCameraView } from "./NativeCamera";
+import { arrange, builtinParams, lookKey, useLookImageThumbs, useLookPrefs } from "@/lib/lab/looklib";
 
 /**
  * Lab camera. The viewfinder can show the chosen stock live, or stay clean so
@@ -28,6 +29,10 @@ function WebCameraView({ onCapture, onClose }: CameraProps) {
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [look, setLook] = useState(DEFAULT_PARAMS.look);
   const [section, setSection] = useState<LookFilter>("All");
+  // Hidden looks stay out of the viewfinder strip, favourites first; each shows a photo through the look
+  const lookPrefs = useLookPrefs();
+  const strip = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
+  const stripThumbs = useLookImageThumbs(strip.map(l => ({ key: lookKey.builtin(l.id), params: builtinParams(l.id, {}) })));
   const [liveLook, setLiveLook] = useState(true);
   const [merge, setMerge] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -139,9 +144,12 @@ function WebCameraView({ onCapture, onClose }: CameraProps) {
         <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
           <SectionChips value={section} onChange={setSection} dark />
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1">
-            {looksFor(section).map(l => (
+            {strip.map(l => (
               <button key={l.id} type="button" onClick={() => setLook(l.id)} aria-pressed={look === l.id}
-                className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-sm transition-colors duration-150 ${look === l.id ? "bg-white text-black" : "text-white/85 hover:bg-white/10"}`}>
+                className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3.5 text-sm transition-colors duration-150 ${look === l.id ? "bg-white text-black" : "text-white/85 hover:bg-white/10"}`}>
+                {stripThumbs[lookKey.builtin(l.id)]
+                  ? <img src={stripThumbs[lookKey.builtin(l.id)]} alt="" className="h-8 w-8 rounded-full object-cover" draggable={false} />
+                  : <span className="h-8 w-8 rounded-full bg-white/15" aria-hidden />}
                 {l.name}
               </button>
             ))}

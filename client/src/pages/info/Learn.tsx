@@ -37,7 +37,7 @@ const TOPICS = [
     body: "How to pick a reference image so the generated LUT actually matches your intent.",
   },
   {
-    href: "/workflows",
+    href: "/guides",
     icon: Clapperboard,
     title: "Editor Workflows",
     body: "Step-by-step recipes for using a Kinora LUT in each editor.",

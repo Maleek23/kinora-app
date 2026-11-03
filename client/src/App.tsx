@@ -19,10 +19,10 @@ import Home from "@/pages/Home";
 import Convert from "@/pages/tools/Convert";
 import Analyze from "@/pages/tools/Analyze";
 import Optimize from "@/pages/tools/Optimize";
-import Workflows from "@/pages/tools/Workflows";
 import Studio from "@/pages/studio/Studio";
 import Lab from "@/pages/lab/Lab";
-import Learn from "@/pages/info/Learn";
+import Guides from "@/pages/info/Guides";
+import Looks from "@/pages/looks/Looks";
 import AuthPage from "@/pages/auth/AuthPage";
 import ForgotPassword from "@/pages/auth/ForgotPassword";
 import ResetPassword from "@/pages/auth/ResetPassword";
@@ -111,8 +111,15 @@ function Router() {
           title={NAV.repair.label}
           description={NAV.repair.hint}
         />
-        <ShellRoute path="/workflows" component={Workflows} title={NAV.guides.label} description={NAV.guides.hint} />
-        <ShellRoute path="/learn" component={Learn} title={NAV.learn.label} description={NAV.learn.hint} />
+        <ShellRoute path="/guides" component={Guides} title={NAV.guides.label} description={NAV.guides.hint} />
+        {/* Editor guides and Learn are now the two tabs of Guides */}
+        <Route path="/workflows">
+          <Redirect to="/guides" replace />
+        </Route>
+        <Route path="/learn">
+          <Redirect to="/guides?tab=learn" replace />
+        </Route>
+        <Route path="/looks" component={LooksRoute} />
         {/* Legacy routes -> Studio (client-side, so auth state is preserved) */}
         <Route path="/generate">
           <Redirect to="/studio" />
@@ -151,6 +158,15 @@ function LabRoute() {
   return (
     <AppShell title={NAV.develop.label} description={NAV.develop.hint} flush>
       <Lab inShell />
+    </AppShell>
+  );
+}
+
+/** Looks (/looks): saved looks live on this device, so the page works signed in or out. */
+function LooksRoute() {
+  return (
+    <AppShell title={NAV.looks.label} description={NAV.looks.hint}>
+      <Looks />
     </AppShell>
   );
 }

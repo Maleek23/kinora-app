@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { getUserTier, isGridSizeAllowed } from "@/lib/tier-utils";
 import { queryClient } from "@/lib/queryClient";
 import { library } from "@/lib/lab/gallery";
+import { shrink } from "@/lib/lab/looklib";
 import { DEFAULT_PARAMS } from "@/lib/lab/pipeline";
 import { applyLut, bakeStrength, cubeToLut, decodeImage, toDataUrl, writeCube, type CustomLut } from "@/components/lut/lookPreview";
 
@@ -172,13 +173,21 @@ export default function LookLab() {
     if (!result) return;
     const tx = result.texture;
     const id = `looklab-${Date.now()}`;
+    // Pictures that make the look recognisable on the Looks page: the photo you were
+    // testing on, through the look, and the references it was matched from
+    let thumb: string | undefined, refThumbs: string[] | undefined;
+    try { const t = tests.find(x => x.id === active) ?? tests[0]; if (t?.after) thumb = await shrink(t.after); } catch { /* saved without a picture */ }
+    try {
+      const imgs = mode === "refs" ? refs.filter(r => r.kind === "image").slice(0, 3).map(r => r.file as Blob) : pair.after ? [pair.after] : [];
+      if (imgs.length) refThumbs = await Promise.all(imgs.map(b => shrink(b, 160)));
+    } catch { /* fine without references */ }
     await library.put({
-      id, name: result.title, category: "Cinematic", created: Date.now(),
+      id, name: result.title, category: "Cinematic", created: Date.now(), thumb, refThumbs, origin: "looklab",
       params: { ...DEFAULT_PARAMS, look: "custom", lookStrength: 1, grain: tx?.grain ?? 0, grainSize: tx?.grainSize ?? 1, halation: 0, vignette: tx?.vignette ?? 0, softness: tx?.softness ?? 0 },
       custom: bakeStrength(result.lut, strength),
     });
     setSaved(true);
-    navigate(`/lab?view=looks&new=${encodeURIComponent(id)}`);
+    navigate(`/looks?new=${encodeURIComponent(id)}`);
   };
 
   const reset = () => { setPhase("setup"); setResult(null); setError(null); setSaved(false); };
