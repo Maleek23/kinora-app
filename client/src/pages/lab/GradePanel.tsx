@@ -1,11 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import type { LabParams } from "@/lib/lab/pipeline";
 import {
-  HSL_VECTORS, LOG_MID, WHEEL_RING_CSS, wheelsToCdl,
-  type Grade, type HslVector, type Wheel,
+  HSL_VECTORS, LOG_MID, WHEEL_RING_CSS, curveFunction, wheelsToCdl,
+  type Curves, type Grade, type HslVector, type Pt, type Wheel,
 } from "@/lib/lab/grade";
-import { More, Slider } from "./controls";
+import { Chip, More, Slider } from "./controls";
 
 /**
  * Develop's Grade tab: Grade → Film → Texture.
@@ -29,7 +29,7 @@ export function GradePanel({ params, setParams, lightNotes }: {
 
   return (
     <div className="grid gap-2" data-testid="lab-grade">
-      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Grade → Film → Texture. Light, wheels, tone and HSL shape the scene before the film stock; finish shapes the print.</p>
+      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Grade → Film → Texture. Light, wheels, tone and HSL shape the scene before the film stock; finish and curves shape the print.</p>
 
       <Section title="Light" open onReset={() => setParams({ exposure: 0, temperature: 0, tint: 0, filmBalance: 0 })} testId="grade-light">
         <Slider label="Exposure" unit=" EV" min={-2} max={2} step={0.05} value={params.exposure} onChange={v => setParams({ exposure: v })} />
@@ -88,6 +88,9 @@ export function GradePanel({ params, setParams, lightNotes }: {
         <Slider label="Tint balance" min={-1} max={1} value={g.splitBalance ?? 0} onChange={v => setGrade({ splitBalance: v })} />
       </Section>
 
+      <Section title="Curves" onReset={() => clearGrade(["curves"])} testId="grade-curves">
+        <CurvesEditor curves={g.curves} onChange={c => setGrade({ curves: c })} />
+      </Section>
     </div>
   );
 }
@@ -243,3 +246,113 @@ function HslControls({ grade, setGrade }: { grade: Grade; setGrade: (p: Partial<
   );
 }
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+// ---------- curves ----------
+
+type Channel = keyof Curves;
+const CHANNELS: { id: Channel; label: string; hue?: boolean; colour: string }[] = [
+  { id: "master", label: "Master", colour: "#e4e4e7" },
+  { id: "r", label: "Red", colour: "#ef5350" },
+  { id: "g", label: "Green", colour: "#5cc56a" },
+  { id: "b", label: "Blue", colour: "#5b8def" },
+  { id: "hueSat", label: "Hue vs Sat", hue: true, colour: "#e4e4e7" },
+  { id: "hueHue", label: "Hue vs Hue", hue: true, colour: "#e4e4e7" },
+];
+const DEFAULT_TONE: Pt[] = [[0, 0], [1, 1]];
+/** Hue curves start flat, anchored at the six colours, so a new point bends only its neighbourhood. */
+const DEFAULT_HUE: Pt[] = [0, 1, 2, 3, 4, 5].map(i => [i / 6, 0.5] as Pt);
+
+export function CurvesEditor({ curves, onChange }: { curves?: Curves; onChange: (c: Curves) => void }) {
+  const [ch, setCh] = useState<Channel>("master");
+  const info = CHANNELS.find(c => c.id === ch)!;
+  const pts: Pt[] = curves?.[ch] ?? (info.hue ? DEFAULT_HUE : DEFAULT_TONE);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<number | null>(null);
+  const lastTap = useRef({ t: 0, i: -1 });
+
+  const write = (next: Pt[]) => onChange({ ...(curves ?? {}), [ch]: next });
+
+  // Draw
+  useEffect(() => {
+    const el = canvas.current; if (!el) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = el.clientWidth, H = el.clientHeight;
+    el.width = W * dpr; el.height = H * dpr;
+    const c = el.getContext("2d")!; c.scale(dpr, dpr); c.clearRect(0, 0, W, H);
+    if (info.hue) {
+      const gr = c.createLinearGradient(0, 0, W, 0);
+      ["#e04848", "#d8c040", "#40c050", "#40c0c8", "#4060e0", "#c048c0", "#e04848"].forEach((col, i, a) => gr.addColorStop(i / (a.length - 1), col));
+      c.globalAlpha = 0.18; c.fillStyle = gr; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+    }
+    c.strokeStyle = "rgba(255,255,255,0.08)"; c.lineWidth = 1;
+    for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo((W * i) / 4, 0); c.lineTo((W * i) / 4, H); c.moveTo(0, (H * i) / 4); c.lineTo(W, (H * i) / 4); c.stroke(); }
+    c.strokeStyle = "rgba(255,255,255,0.18)"; c.beginPath();
+    if (info.hue) { c.moveTo(0, H / 2); c.lineTo(W, H / 2); } else { c.moveTo(0, H); c.lineTo(W, 0); }
+    c.stroke();
+    const f = pts.length ? curveFunction(pts, !!info.hue) : (info.hue ? () => 0.5 : (x: number) => x);
+    c.strokeStyle = info.colour; c.lineWidth = 2; c.beginPath();
+    for (let i = 0; i <= 200; i++) { const x = i / 200, y = Math.max(0, Math.min(1, f(x))); const px = x * W, py = (1 - y) * H; if (i) c.lineTo(px, py); else c.moveTo(px, py); }
+    c.stroke();
+    for (const p of pts) { c.fillStyle = "#0f0f10"; c.strokeStyle = info.colour; c.lineWidth = 2; c.beginPath(); c.arc(p[0] * W, (1 - p[1]) * H, 6, 0, Math.PI * 2); c.fill(); c.stroke(); }
+  }, [pts, ch, info]);
+
+  const toUnit = (e: React.PointerEvent): Pt => {
+    const r = canvas.current!.getBoundingClientRect();
+    return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))];
+  };
+  const hit = (u: Pt) => {
+    const r = canvas.current!.getBoundingClientRect();
+    let best = -1, bd = 22;
+    pts.forEach((p, i) => { const d = Math.hypot((p[0] - u[0]) * r.width, (p[1] - u[1]) * r.height); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  const isEnd = (i: number) => !info.hue && (i === 0 || i === pts.length - 1) && (pts[i][0] === 0 || pts[i][0] === 1);
+
+  return (
+    <div className="grid gap-3" data-testid="curves-editor">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Curve">
+        {CHANNELS.map(c => <Chip key={c.id} on={ch === c.id} onClick={() => setCh(c.id)}>{c.label}</Chip>)}
+      </div>
+      <canvas
+        ref={canvas}
+        className="h-[220px] w-full touch-none rounded-[12px] border border-[var(--lab-line)] bg-black/30"
+        role="img"
+        aria-label={`${info.label} curve. Tap to add a point, drag to move, double-tap a point to remove it.`}
+        data-testid="curves-canvas"
+        onPointerDown={e => {
+          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+          const u = toUnit(e); let i = hit(u);
+          const now = Date.now();
+          if (i >= 0 && lastTap.current.i === i && now - lastTap.current.t < 320 && !isEnd(i)) {
+            write(pts.filter((_, k) => k !== i)); drag.current = null; lastTap.current = { t: 0, i: -1 }; return;
+          }
+          lastTap.current = { t: now, i };
+          if (i < 0) {
+            const base: Pt[] = pts;
+            const next = [...base, u].sort((a, b) => a[0] - b[0]);
+            i = next.findIndex(p => p === u);
+            write(next);
+          }
+          drag.current = i;
+        }}
+        onPointerMove={e => {
+          const i = drag.current; if (i === null || !e.buttons) return;
+          const u = toUnit(e);
+          const next = pts.map(p => [p[0], p[1]] as Pt);
+          if (!next[i]) return;
+          if (isEnd(i)) next[i] = [next[i][0], u[1]];
+          else {
+            const lo = !info.hue && i > 0 ? next[i - 1][0] + 0.01 : 0, hi = !info.hue && i < next.length - 1 ? next[i + 1][0] - 0.01 : 1;
+            next[i] = [Math.max(lo, Math.min(hi, u[0])), u[1]];
+          }
+          write(next);
+        }}
+        onPointerUp={() => { drag.current = null; }}
+      />
+      <div className="flex items-center justify-between text-xs text-[var(--lab-muted)]">
+        <span>{info.hue ? "Middle line = no change. Up: more saturation / hue shifts forward." : "Tap to add a point, drag to shape, double-tap to remove."}</span>
+        <button type="button" onClick={() => { const n = { ...(curves ?? {}) }; delete n[ch]; onChange(n); }}
+          className="min-h-9 rounded-full px-2 hover:bg-[var(--lab-raised)] hover:text-[var(--lab-fg)]">Reset {info.label}</button>
+      </div>
+    </div>
+  );
+}
