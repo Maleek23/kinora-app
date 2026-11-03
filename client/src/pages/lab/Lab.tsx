@@ -7,6 +7,7 @@ import {
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, HDR_VIDEO_NOTE } from "@/lib/lab/video";
+import { LOG_SPACES, bakeLogLut, lastLogSpace, rememberLogSpace, shortName, writeLogCube } from "@/lib/lab/logexport";
 import {
   ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
@@ -462,6 +463,15 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   const toggleMute = () => { const v = videoRef.current; if (!v) return; v.muted = !v.muted; setMuted(v.muted); };
   const seek = (t: number) => { const v = videoRef.current; if (v) { v.currentTime = t; setTime(x => ({ ...x, t })); } };
 
+  // A LUT for camera log footage (Resolve etc.): log in, this look, Rec.709 Gamma 2.4 out
+  const exportLogLut = async (spaceId: string, size: number, name: string, onProgress?: (f: number) => void) => {
+    const space = LOG_SPACES.find(x => x.id === spaceId) ?? LOG_SPACES[0];
+    rememberLogSpace(space.id);
+    const lut = await bakeLogLut(params, custom, space, size, onProgress);
+    const file = `${slug(name)}_${slug(shortName(space))}_to_rec709${size === 65 ? "_65" : ""}.cube`;
+    return download(new Blob([writeLogCube(lut, size, name, space)]), file);
+  };
+
   const exportFile = async (t: ExportTarget, name: string, onProgress?: (f: number) => void) => {
     const base = slug(name);
     if (t.id === "video") {
@@ -658,7 +668,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
           </div>
         </Sheet>
       )}
-      {sheet === "export" && <ExportSheet video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
+      {sheet === "export" && <ExportSheet onLogExport={exportLogLut} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
     </div>
   );
 }
@@ -1153,7 +1163,14 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
   );
 }
 
-function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean; defaultName: string; onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void; onClose: () => void }) {
+function ExportSheet({ video, defaultName, onExport, onLogExport, onClose }: {
+  video: boolean; defaultName: string;
+  onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
+  onLogExport: (spaceId: string, size: number, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
+  onClose: () => void;
+}) {
+  const [logSpace, setLogSpace] = useState(() => lastLogSpace().id);
+  const [logSize, setLogSize] = useState(65);
   const [name, setName] = useState(defaultName);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -1185,8 +1202,39 @@ function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean
           </button>
         ))}
       </div>
+      <div className="mt-3 grid gap-2 rounded-[10px] border border-[var(--lab-line)] p-3" data-testid="lab-resolve-export">
+        <div className="text-sm font-medium">DaVinci Resolve (camera log)</div>
+        <p className="text-xs text-[var(--lab-muted)]">This look as a LUT for log footage: camera log in, Rec.709 Gamma 2.4 out. Colour only; add grain and halation in Resolve.</p>
+        <label className="grid gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-log-camera">
+          Footage
+          <select id="lab-log-camera" value={logSpace} onChange={e => setLogSpace(e.target.value)} data-testid="lab-log-camera"
+            className="min-h-[44px] rounded-lg border border-[var(--lab-line)] bg-[var(--lab-raised)] px-3 text-sm text-[var(--lab-fg)]">
+            {LOG_SPACES.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
+        <p className="text-xs text-[var(--lab-muted)]">{LOG_SPACES.find(x => x.id === logSpace)?.hint}</p>
+        <div className="flex items-center gap-2">
+          {[33, 65].map(n => (
+            <button key={n} type="button" aria-pressed={logSize === n} onClick={() => setLogSize(n)}
+              className={`min-h-[44px] rounded-full border px-4 text-xs ${logSize === n ? "border-[var(--lab-accent)] text-[var(--lab-fg)]" : "border-[var(--lab-line)] text-[var(--lab-muted)]"}`}>
+              {n === 65 ? "65-point (mastering)" : "33-point"}
+            </button>
+          ))}
+          <button type="button" disabled={!!busy} data-testid="lab-resolve-export-go"
+            onClick={async () => {
+              setBusy("resolve"); setStatus(null); setProgress(0);
+              try { await onLogExport(logSpace, logSize, name, setProgress); setStatus("Resolve LUT ready."); }
+              catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
+              finally { setBusy(null); }
+            }}
+            className="ml-auto min-h-[44px] rounded-full bg-[var(--lab-accent)] px-4 text-sm font-medium text-[var(--lab-accent-fg)] disabled:opacity-50">
+            {busy === "resolve" ? `Baking ${Math.round(progress * 100)}%` : "Export .cube"}
+          </button>
+        </div>
+        <p className="text-xs text-[var(--lab-muted)]">For log footage in DaVinci Resolve: DaVinci YRGB, Rec.709 Gamma 2.4 timeline; balance before the LUT.</p>
+      </div>
       <p className="mt-3 text-xs text-[var(--lab-muted)]">
-        LUTs expect Rec.709 / sRGB footage. For log footage, convert to Rec.709 first. Lightroom can't load LUT files directly; use the photo export or Photoshop's Color Lookup.
+        The LUTs above expect Rec.709 / sRGB footage; for log footage use the Resolve export. Lightroom can't load LUT files directly; use the photo export or Photoshop's Color Lookup.
       </p>
       {video && fmt !== undefined && <p className="mt-2 text-xs text-[var(--lab-muted)]">{
         fmt?.frameAccurate
