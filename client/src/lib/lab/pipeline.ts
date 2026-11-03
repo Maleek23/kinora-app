@@ -452,7 +452,16 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
   const wb: Vec3 = [1 + 0.18 * p.temperature + 0.04 * p.tint, 1 - 0.08 * p.tint, 1 - 0.18 * p.temperature + 0.04 * p.tint];
   c = unbakePhone(c, p.unbake ?? 0);
   const lin = [toLinear(c[0]), toLinear(c[1]), toLinear(c[2])].map((v, i) => v * ev * wb[i]) as Vec3;
+  return transformScene(lin, p, custom);
+}
 
+/**
+ * The look applied to scene-linear Rec.709 light (0.18 = mid grey, values above 1
+ * are highlights). This is the entry point for camera log footage: decode the log
+ * curve and gamut to scene-linear Rec.709, then develop here. Returns sRGB-encoded
+ * display values.
+ */
+export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Development: the stock forms the image (custom LUTs develop on the neutral base first)
   const picked = LOOKS.find(x => x.id === p.look) ?? NEUTRAL;
   const stock = scaleStock(picked, p.boldness ?? 1);
