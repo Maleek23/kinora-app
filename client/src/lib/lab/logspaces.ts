@@ -66,6 +66,12 @@ const G5_LOG_CUT = G5.D * G5.LIN_CUT + G5.E;
 // ARRI LogC3, EI 800
 const LC = { cut: 0.010591, a: 5.555556, b: 0.052272, c: 0.24719, d: 0.385537, e: 5.367655, f: 0.092809 };
 
+// ARRI LogC4
+const LC4 = (() => { const a = (2 ** 18 - 16) / 117.45, b = (1023 - 95) / 1023, c = 95 / 1023;
+  return { a, b, c, s: (7 * Math.log(2) * 2 ** (7 - (14 * c) / b)) / (a * b), t: (2 ** (14 * (-c / b) + 6) - 64) / a }; })();
+// Apple Log profile
+const AL = { R0: -0.05641088, Rt: 0.01, sigma: 47.28711236, beta: 0.00964052, gamma: 0.08550479, delta: 0.69336945 };
+
 export const LOG_SPACES: LogSpace[] = [
   {
     id: "davinci-intermediate", name: "DaVinci Wide Gamut / Intermediate",
@@ -94,6 +100,44 @@ export const LOG_SPACES: LogSpace[] = [
     decode: t => (t > LC.e * LC.cut + LC.f ? (Math.pow(10, (t - LC.d) / LC.c) - LC.b) / LC.a : (t - LC.f) / LC.e),
     encode: l => (l > LC.cut ? LC.c * Math.log10(LC.a * l + LC.b) + LC.d : LC.e * l + LC.f),
     toRec709: toRec709({ r: [0.684, 0.313], g: [0.221, 0.848], b: [0.0861, -0.102], w: D65 }),
+  },
+  {
+    id: "logc4", name: "ARRI LogC4 / Wide Gamut 4",
+    hint: "ARRI ALEXA 35 and later, LogC4 with ARRI Wide Gamut 4.",
+    decode: t => (t >= 0 ? (Math.pow(2, (14 * (t - LC4.c)) / LC4.b + 6) - 64) / LC4.a : t * LC4.s + LC4.t),
+    encode: l => (l >= LC4.t ? ((Math.log2(LC4.a * l + 64) - 6) / 14) * LC4.b + LC4.c : (l - LC4.t) / LC4.s),
+    toRec709: toRec709({ r: [0.7347, 0.2653], g: [0.1424, 0.8576], b: [0.0991, -0.0308], w: D65 }),
+  },
+  {
+    id: "vlog", name: "Panasonic V-Log / V-Gamut",
+    hint: "Panasonic Lumix and Varicam footage in V-Log with V-Gamut.",
+    decode: t => (t < 0.181 ? (t - 0.125) / 5.6 : Math.pow(10, (t - 0.598206) / 0.241514) - 0.00873),
+    encode: l => (l < 0.01 ? 5.6 * l + 0.125 : 0.241514 * Math.log10(l + 0.00873) + 0.598206),
+    toRec709: toRec709({ r: [0.73, 0.28], g: [0.165, 0.84], b: [0.1, -0.03], w: D65 }),
+  },
+  {
+    id: "log3g10", name: "RED Log3G10 / RED Wide Gamut",
+    hint: "RED cameras (IPP2): Log3G10 with REDWideGamutRGB.",
+    decode: t => (t < 0 ? t / 15.1927 - 0.01 : (Math.pow(10, t / 0.224282) - 1) / 155.975327 - 0.01),
+    encode: l => { const x = l + 0.01; return x < 0 ? x * 15.1927 : 0.224282 * Math.log10(x * 155.975327 + 1); },
+    toRec709: toRec709({ r: [0.780308, 0.304253], g: [0.121595, 1.493994], b: [0.095612, -0.084589], w: D65 }),
+  },
+  {
+    id: "clog3", name: "Canon Log 3 / Cinema Gamut",
+    hint: "Canon Cinema EOS and EOS R footage in Canon Log 3 with Cinema Gamut.",
+    decode: t => 0.9 * (t < 0.097465473 ? -(Math.pow(10, (0.12783901 - t) / 0.36726845) - 1) / 14.98325
+      : t <= 0.15277891 ? (t - 0.12512219) / 1.9754798 : (Math.pow(10, (t - 0.12240537) / 0.36726845) - 1) / 14.98325),
+    encode: l => { const x = l / 0.9; return x < -0.014 ? -0.36726845 * Math.log10(-x * 14.98325 + 1) + 0.12783901
+      : x <= 0.014 ? 1.9754798 * x + 0.12512219 : 0.36726845 * Math.log10(x * 14.98325 + 1) + 0.12240537; },
+    toRec709: toRec709({ r: [0.74, 0.27], g: [0.17, 1.14], b: [0.08, -0.1], w: D65 }),
+  },
+  {
+    id: "applelog", name: "Apple Log (iPhone)",
+    hint: "iPhone 15 Pro and later recording in Apple Log (ProRes Log), Rec.2020 primaries.",
+    decode: t => (t >= AL.gamma * Math.log2(AL.Rt + AL.beta) + AL.delta ? Math.pow(2, (t - AL.delta) / AL.gamma) - AL.beta
+      : t > 0 ? Math.sqrt(t / AL.sigma) + AL.R0 : AL.R0),
+    encode: l => (l >= AL.Rt ? AL.gamma * Math.log2(l + AL.beta) + AL.delta : l >= AL.R0 ? AL.sigma * (l - AL.R0) ** 2 : 0),
+    toRec709: toRec709({ r: [0.708, 0.292], g: [0.17, 0.797], b: [0.131, 0.046], w: D65 }),
   },
   {
     // Camera Rec.709 video: the BT.709 camera curve (OETF) undone back to scene
