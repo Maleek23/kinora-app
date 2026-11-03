@@ -8,6 +8,7 @@
  */
 
 import { DEFAULT_SCENE_K, applyMatrix, filmBalanceMatrix, stockBalanceK } from "./filmbalance";
+import { fitToGamut } from "./logspaces";
 import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId, type FilmOptions } from "./filmsim/sim";
 
 export type Vec3 = [number, number, number];
@@ -30,6 +31,8 @@ export interface LabParams {
   filmBalance?: number;
   /** Hidden: colour temperature (K) of the light the photo was balanced for (metadata or estimate). Never part of a look. */
   sceneKelvin?: number;
+  /** Hidden: the source pixels are Display P3 (decoded without the browser's clip to sRGB). Never part of a look. */
+  sourceGamut?: "p3";
   grain: number;       // 0..1
   grainSize: number;   // 0.5..3
   halation: number;    // 0..1
@@ -456,7 +459,11 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
   const ev = Math.pow(2, p.exposure) * (p.sourceGain ?? 1);
   const wb: Vec3 = [1 + 0.18 * p.temperature + 0.04 * p.tint, 1 - 0.08 * p.tint, 1 - 0.18 * p.temperature + 0.04 * p.tint];
   c = unbakePhone(c, p.unbake ?? 0);
-  const lin = [toLinear(c[0]), toLinear(c[1]), toLinear(c[2])].map((v, i) => v * ev * wb[i]) as Vec3;
+  let lin = [toLinear(c[0]), toLinear(c[1]), toLinear(c[2])] as Vec3;
+  // Display P3 sources: convert to Rec.709 light, bringing colours sRGB can't hold
+  // back by desaturating toward their own luminance (hue kept) instead of clipping
+  if (p.sourceGamut === "p3") lin = fitToGamut(applyMatrix(P3_TO_REC709, lin));
+  lin = lin.map((v, i) => v * ev * wb[i]) as Vec3;
   return transformScene(lin, p, custom);
 }
 
@@ -466,6 +473,9 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
  * curve and gamut to scene-linear Rec.709, then develop here. Returns sRGB-encoded
  * display values.
  */
+/** Linear Display P3 (D65) -> linear Rec.709. */
+const P3_TO_REC709 = [[1.2249401, -0.2249404, 0], [-0.0420569, 1.0420571, 0], [-0.0196376, -0.0786361, 1.0982735]];
+
 export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Film white balance: the stock sees the scene light, not the camera's correction of it
   if (p.filmBalance) {
@@ -515,7 +525,7 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
 }
 
 /** Params for a LUT meant for other footage: drops anything that belongs to this one source. */
-export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined, sceneKelvin: undefined });
+export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined, sceneKelvin: undefined, sourceGamut: undefined });
 
 /** A LUT that leaves colour untouched (used to show the original). */
 export function identityLut(size = 17): Float32Array {

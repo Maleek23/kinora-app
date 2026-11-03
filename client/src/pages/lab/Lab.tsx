@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, HDR_VIDEO_NOTE } from "@/lib/lab/video";
 import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
+import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, bakeLogLut, lastLogSpace, rememberLogSpace, shortName, writeLogCube } from "@/lib/lab/logexport";
 import {
   ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
@@ -51,11 +52,16 @@ const darkroom = {
   colorScheme: "dark",
 } as React.CSSProperties;
 
-async function decode(blob: Blob, max: number): Promise<ImageBitmap> {
-  const full = await createImageBitmap(blob);
+/**
+ * Decode an image. `raw` keeps the file's own colour encoding (no conversion to
+ * sRGB), used for Display P3 photos so their widest colours aren't clipped before
+ * the pipeline converts them; browsers that ignore the option fall back to sRGB.
+ */
+async function decode(blob: Blob, max: number, raw = false): Promise<ImageBitmap> {
+  const full = await createImageBitmap(blob, raw ? { colorSpaceConversion: "none" } : undefined);
   const s = Math.min(1, max / Math.max(full.width, full.height));
   if (s === 1) return full;
-  const bmp = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: "high" });
+  const bmp = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: "high", ...(raw ? { colorSpaceConversion: "none" as const } : {}) });
   full.close();
   return bmp;
 }
@@ -148,13 +154,22 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
         // RAW: develop from untouched sensor light, so no phone unbake; keep the highlight headroom
         try {
           setImportMsg(`Reading ${name}…`);
+          const info = await readSourceInfo(f);
           const raw = await dngToImage(f);
-          added.push({ id, name, created: now - i, blob: raw.blob, params: { ...params, unbake: 0, sourceGain: raw.gain } });
+          added.push({ id, name, created: now - i, blob: raw.blob, info, params: { ...params, unbake: 0, sourceGain: raw.gain, ...(info?.kelvin ? { sceneKelvin: info.kelvin } : {}) } });
         } catch (e) { setImportMsg((e as Error).message || `${name} couldn't be read.`); return; }
         continue;
       }
       // Phone JPEG/HEIC files have the phone's processing baked in; ease it back by default
-      added.push({ id, name, created: now - i, blob: f, params: { ...params, unbake: params.unbake || (/image\/(jpe?g|heic|heif)/.test(f.type) ? 0.5 : 0) } });
+      const info = f.type.startsWith("image/") ? await readSourceInfo(f) : null;
+      added.push({
+        id, name, created: now - i, blob: f, info,
+        params: {
+          ...params, unbake: params.unbake || (/image\/(jpe?g|heic|heif)/.test(f.type) ? 0.5 : 0),
+          ...(info?.gamut === "p3" ? { sourceGamut: "p3" as const } : {}),
+          ...(info?.kelvin ? { sceneKelvin: info.kelvin } : {}),
+        },
+      });
     }
     setImportMsg(null);
     for (const it of added) await gallery.put(it);
@@ -393,7 +408,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
       });
       return () => { alive = false; stop(); v.pause(); v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); };
     }
-    decode(item.blob, PREVIEW_MAX).then(bmp => {
+    decode(item.blob, PREVIEW_MAX, item.params.sourceGamut === "p3").then(bmp => {
       if (!alive) return;
       bitmapRef.current = bmp;
       rendererRef.current!.setImage(bmp);
@@ -514,7 +529,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     const c = document.createElement("canvas");
     const r = new LabRenderer(c);
     // Phones often cap textures at 4096 px; a larger upload fails and renders black
-    const full = await decode(item.blob, Math.min(8192, r.gl.getParameter(r.gl.MAX_TEXTURE_SIZE) as number));
+    const full = await decode(item.blob, Math.min(8192, r.gl.getParameter(r.gl.MAX_TEXTURE_SIZE) as number), item.params.sourceGamut === "p3");
     r.setImage(full); r.setLut(bakeLut(eff, custom, 33), 33);
     const fc = cropFor(ratio, full.width, full.height);
     const w = Math.round(full.width * fc[2]), h = Math.round(full.height * fc[3]);
@@ -636,6 +651,13 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
               <Slider label="Shadows" min={-1} max={1} value={params.shadows} onChange={v => setParams({ shadows: v })} />
               <Slider label="Undo phone processing" min={0} max={1} value={params.unbake ?? 0} onChange={v => setParams({ unbake: v })} percent />
               <p className="text-xs leading-relaxed text-[var(--lab-muted)]">{sourceNote(item.blob)}</p>
+              {item.info && describeSource(item.info) && (
+                <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-source-info">
+                  <span className="text-[var(--lab-fg)]">Info</span> · {describeSource(item.info)}
+                  {item.info.gamut === "p3" && " · wide colour kept for the film"}
+                  {item.info.gainMap && ". The HDR highlight data in this photo isn't used on the web yet (the iPhone app will)."}
+                </p>
+              )}
             </div>
           )}
           {tab === "color" && (

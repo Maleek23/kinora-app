@@ -5,6 +5,7 @@
  */
 
 import type { CustomLut, LabParams } from "./pipeline";
+import type { SourceInfo } from "./meta";
 
 export interface GalleryItem {
   id: string;
@@ -13,6 +14,8 @@ export interface GalleryItem {
   blob: Blob;
   params: LabParams;
   custom?: CustomLut | null; // imported or reference-matched look, so it survives reopening
+  /** What the file said about itself on import (camera, exposure, colour profile, scene light). */
+  info?: SourceInfo | null;
 }
 
 const DB = "chroma-lab", STORE = "photos", EDITS = "edits", LOOKS = "looks";
