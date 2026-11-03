@@ -7,6 +7,7 @@ import {
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, HDR_VIDEO_NOTE } from "@/lib/lab/video";
+import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { LOG_SPACES, bakeLogLut, lastLogSpace, rememberLogSpace, shortName, writeLogCube } from "@/lib/lab/logexport";
 import {
   ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
@@ -409,13 +410,24 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     return () => ro.disconnect();
   }, []);
 
+  // The light this photo was balanced for (metadata when present, else a rough estimate), for film white balance
+  const [estK, setEstK] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (!srcSize.w || params.sceneKelvin) return;
+    const src = getSource(160); if (!src) return;
+    const lin = new Float32Array((src.data.length / 4) * 3);
+    for (let i = 0, j = 0; i < src.data.length; i += 4, j += 3) for (let k = 0; k < 3; k++) { const c = src.data[i + k] / 255; lin[j + k] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    setEstK(estimateSceneKelvin(lin));
+  }, [srcSize.w, srcSize.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  const eff = useMemo(() => ({ ...params, sceneKelvin: params.sceneKelvin ?? estK }), [params, estK]);
+
   // Re-bake the LUT whenever color settings change
-  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, custom?.title]);
+  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, eff.sceneKelvin, custom?.title]);
   const neutralLut = useMemo(() => identityLut(17), []); // the untouched source
   useEffect(() => {
     const r = rendererRef.current; if (!r) return;
     if (showOriginal) r.setLut(neutralLut, 17);
-    else r.setLut(bakeLut(params, custom, 33), 33);
+    else r.setLut(bakeLut(eff, custom, 33), 33);
   }, [colorKey, showOriginal, custom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ratio = ASPECTS.find(a => a.id === params.aspect)?.ratio ?? null;
@@ -477,7 +489,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     if (t.id === "video") {
       videoRef.current?.pause();
       const { blob, ext, notice } = await exportVideo({
-        src: item.blob, lut: bakeLut(params, custom, 33), lutSize: 33,
+        src: item.blob, lut: bakeLut(eff, custom, 33), lutSize: 33,
         state: { grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, softness: params.softness ?? 0, vignette: params.vignette ?? 0, crop: [0, 0, 1, 1], seed },
         cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
       });
@@ -503,7 +515,7 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     const r = new LabRenderer(c);
     // Phones often cap textures at 4096 px; a larger upload fails and renders black
     const full = await decode(item.blob, Math.min(8192, r.gl.getParameter(r.gl.MAX_TEXTURE_SIZE) as number));
-    r.setImage(full); r.setLut(bakeLut(params, custom, 33), 33);
+    r.setImage(full); r.setLut(bakeLut(eff, custom, 33), 33);
     const fc = cropFor(ratio, full.width, full.height);
     const w = Math.round(full.width * fc[2]), h = Math.round(full.height * fc[3]);
     r.render({ grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, softness: params.softness ?? 0, vignette: params.vignette ?? 0, crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
@@ -631,6 +643,12 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
               <Slider label="Temperature" min={-1} max={1} value={params.temperature} onChange={v => setParams({ temperature: v })} track="linear-gradient(90deg,#5b8fd6,#9a9a9a,#e0a04a)" />
               <Slider label="Tint" min={-1} max={1} value={params.tint} onChange={v => setParams({ tint: v })} track="linear-gradient(90deg,#4fa86a,#9a9a9a,#c460b4)" />
               <Slider label="Saturation" min={-1} max={1} value={params.saturation} onChange={v => setParams({ saturation: v })} />
+              <Slider label="Film white balance" min={0} max={1} value={params.filmBalance ?? 0} onChange={v => setParams({ filmBalance: v })} percent />
+              <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-film-balance-note">{
+                LOOKS.find(l => l.id === params.look)?.sim
+                  ? `Film can't white-balance: tungsten stocks shot in daylight go teal, daylight stocks under lamps go orange. 100% renders it as the film and a lab scan would${eff.sceneKelvin ? ` (light here: about ${Math.round(eff.sceneKelvin / 100) * 100} K${params.sceneKelvin ? ", from the photo's metadata" : ", estimated"})` : ""}.`
+                  : "Film white balance works with the Film looks."
+              }</p>
             </div>
           )}
           {tab === "texture" && (

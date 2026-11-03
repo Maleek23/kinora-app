@@ -7,6 +7,7 @@
  * crop are spatial, so they live in the shader and photo export only.
  */
 
+import { DEFAULT_SCENE_K, applyMatrix, filmBalanceMatrix, stockBalanceK } from "./filmbalance";
 import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId, type FilmOptions } from "./filmsim/sim";
 
 export type Vec3 = [number, number, number];
@@ -25,6 +26,10 @@ export interface LabParams {
   unbake?: number;     // 0..1: undo the contrast/saturation a phone bakes into JPEG/HEIC
   /** Hidden: linear gain restoring a source stored with highlight headroom (RAW/DNG). Never part of a look. */
   sourceGain?: number;
+  /** 0..1: film white balance, 0 = neutral (camera-balanced), 1 = as shot on the stock's own balance. Film looks only. */
+  filmBalance?: number;
+  /** Hidden: colour temperature (K) of the light the photo was balanced for (metadata or estimate). Never part of a look. */
+  sceneKelvin?: number;
   grain: number;       // 0..1
   grainSize: number;   // 0.5..3
   halation: number;    // 0..1
@@ -462,6 +467,12 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
  * display values.
  */
 export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
+  // Film white balance: the stock sees the scene light, not the camera's correction of it
+  if (p.filmBalance) {
+    const st = LOOKS.find(x => x.id === p.look);
+    const m = st?.sim ? filmBalanceMatrix(p.sceneKelvin ?? DEFAULT_SCENE_K, stockBalanceK(st.sim), p.filmBalance) : null;
+    if (m) lin = applyMatrix(m, lin).map(v => Math.max(0, v)) as Vec3;
+  }
   // Development: the stock forms the image (custom LUTs develop on the neutral base first)
   const picked = LOOKS.find(x => x.id === p.look) ?? NEUTRAL;
   const stock = scaleStock(picked, p.boldness ?? 1);
@@ -504,7 +515,7 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
 }
 
 /** Params for a LUT meant for other footage: drops anything that belongs to this one source. */
-export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined });
+export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined, sceneKelvin: undefined });
 
 /** A LUT that leaves colour untouched (used to show the original). */
 export function identityLut(size = 17): Float32Array {
