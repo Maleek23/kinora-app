@@ -1011,3 +1011,79 @@ body[data-focus-tool] .bottom-tabs{display:none}
 html.native-camera, html.native-camera body, html.native-camera #root { background: transparent !important; }
 html.native-camera body * { visibility: hidden; }
 html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { visibility: visible; }
+
+/* ---------------------------------------------------------------- Look Lab (/studio) */
+.looklab { --ll-bg: var(--dr-bg, #0f0f10); --ll-panel: var(--dr-panel, #17171a); --ll-raised: var(--dr-raised, #222226); --ll-line: var(--dr-line, rgba(255,255,255,.1)); --ll-fg: var(--dr-fg, #ededee); --ll-muted: var(--dr-muted, #a6a6ad); --ll-accent: var(--dr-accent, #6cc2a8); --lab-fg: var(--ll-fg); --lab-panel: var(--ll-panel); --lab-line: var(--ll-line); --lab-accent: var(--ll-accent);
+  background: var(--ll-bg); color: var(--ll-fg); min-height: 100%; padding: 24px 16px 96px; }
+@media (min-width: 900px) { .looklab { padding: 40px 40px 64px; } }
+.looklab :focus-visible { outline: 2px solid var(--ll-accent); outline-offset: 3px; }
+.looklab-head { max-width: 1180px; margin: 0 auto 20px; }
+.looklab-eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ll-accent); font-weight: 600; }
+.looklab h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 600; letter-spacing: -.02em; margin: 6px 0 8px; }
+.looklab h2 { font-size: 22px; font-weight: 600; margin: 4px 0; }
+.looklab-sub { color: var(--ll-muted); font-size: 15px; line-height: 1.5; max-width: 720px; }
+.looklab-card { max-width: 1180px; margin: 0 auto; background: var(--ll-panel); border: 1px solid var(--ll-line); border-radius: 16px; padding: 16px; display: grid; gap: 16px; }
+@media (min-width: 900px) { .looklab-card { padding: 24px; } }
+.looklab-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.looklab-tabs button { display: grid; gap: 4px; text-align: left; padding: 14px 16px; min-height: 64px; border-radius: 12px; border: 1px solid var(--ll-line); background: transparent; color: var(--ll-fg); font-weight: 600; font-size: 15px; }
+.looklab-tabs button svg { display: inline; margin-right: 6px; vertical-align: -2px; }
+.looklab-tabs button span { font-weight: 400; font-size: 13px; color: var(--ll-muted); }
+.looklab-tabs button.on { border-color: var(--ll-accent); background: color-mix(in srgb, var(--ll-accent) 12%, transparent); }
+.looklab-drop { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 28px 16px; border: 1.5px dashed var(--ll-line); border-radius: 14px; cursor: pointer; color: var(--ll-fg); transition: border-color var(--dur-1, .15s) var(--ease-out, ease-out); }
+.looklab-drop:hover, .looklab-drop:focus-within { border-color: var(--ll-accent); }
+.looklab-drop span { color: var(--ll-muted); font-size: 13px; max-width: 520px; line-height: 1.5; }
+.looklab-drop.small { padding: 16px; min-height: 160px; align-content: center; }
+.looklab-drop.small img { max-height: 140px; border-radius: 8px; }
+.looklab-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.looklab-refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.looklab-refs li { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--ll-raised); }
+.looklab-refs img, .looklab-refs video { width: 100%; height: 100%; object-fit: cover; }
+.looklab-refs button { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 999px; background: rgba(15,15,16,.75); color: #fff; }
+.looklab-refs .tag { position: absolute; left: 4px; right: 4px; bottom: 4px; display: flex; gap: 4px; align-items: center; font-size: 11px; line-height: 1.3; padding: 2px 6px; border-radius: 6px; background: rgba(15,15,16,.75); }
+.looklab-refs .tag .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.looklab-row { display: grid; gap: 12px; }
+@media (min-width: 700px) { .looklab-row { grid-template-columns: 1fr auto; align-items: end; } }
+.looklab-field { display: grid; gap: 6px; font-size: 13px; color: var(--ll-muted); }
+.looklab-field span { display: flex; justify-content: space-between; }
+.looklab-field b { color: var(--ll-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.looklab-field input:not([type=range]) { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ll-line); background: var(--ll-bg); color: var(--ll-fg); font-size: 15px; }
+.looklab-primary, .looklab-secondary, .looklab-ghost { min-height: 44px; padding: 0 20px; border-radius: 999px; font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.looklab-primary { background: var(--ll-accent); color: #0f0f10; }
+.looklab-primary:disabled, .looklab-secondary:disabled { opacity: .45; cursor: not-allowed; }
+.looklab-secondary { border: 1px solid var(--ll-line); color: var(--ll-fg); background: var(--ll-raised); }
+.looklab-secondary.wide { width: 100%; }
+.looklab-ghost { color: var(--ll-muted); padding: 0 8px; }
+.looklab-note { color: var(--ll-muted); font-size: 13px; line-height: 1.5; }
+.looklab-error { color: #ff9b8a; font-size: 14px; }
+.looklab-progress .bar { height: 6px; border-radius: 999px; background: var(--ll-raised); overflow: hidden; }
+.looklab-progress .bar span { display: block; height: 100%; background: var(--ll-accent); transition: width .4s var(--ease-out, ease-out); }
+.looklab-progress p { margin-top: 8px; font-size: 14px; color: var(--ll-fg); display: flex; justify-content: space-between; }
+.looklab-progress p span { color: var(--ll-muted); font-variant-numeric: tabular-nums; }
+.looklab-result { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+@media (min-width: 1000px) { .looklab-result { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+.looklab-viewer { display: grid; gap: 10px; }
+.looklab-stage { border-radius: 14px; background: #000; min-height: 240px; display: grid; place-items: center; overflow: hidden; }
+.looklab-compare { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; line-height: 0; }
+.looklab-compare img { display: block; max-width: 100%; max-height: 70vh; }
+.looklab-compare img.before { position: absolute; inset: 0; margin: auto; clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.looklab-compare .lbl { position: absolute; top: 10px; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(15,15,16,.7); color: #fff; pointer-events: none; }
+.looklab-compare .lbl.l { left: 10px; } .looklab-compare .lbl.r { right: 10px; }
+.looklab-compare .divider { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+.looklab-compare::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; background: #fff; box-shadow: 0 0 8px rgba(0,0,0,.6); pointer-events: none; }
+.looklab-loading { display: flex; gap: 8px; align-items: center; color: var(--ll-muted); padding: 40px; }
+.looklab-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.looklab-strip > * { flex: 0 0 auto; width: 88px; height: 88px; border-radius: 10px; overflow: hidden; border: 2px solid transparent; background: var(--ll-raised); }
+.looklab-strip > button.on { border-color: var(--ll-accent); }
+.looklab-strip img { width: 100%; height: 100%; object-fit: cover; }
+.looklab-strip .ph { display: grid; place-items: center; height: 100%; color: var(--ll-muted); }
+.looklab-add { display: grid; place-items: center; align-content: center; gap: 4px; cursor: pointer; border: 1.5px dashed var(--ll-line) !important; font-size: 12px; color: var(--ll-muted); text-align: center; }
+.looklab-side { background: var(--ll-panel); border: 1px solid var(--ll-line); border-radius: 16px; padding: 18px; display: grid; gap: 18px; }
+.looklab-label { font-size: 13px; color: var(--ll-muted); margin-bottom: 8px; }
+.looklab-traits { display: grid; gap: 6px; font-size: 14px; }
+.looklab-traits li { display: flex; gap: 8px; align-items: center; }
+.looklab-traits svg { color: var(--ll-accent); flex: none; }
+.looklab-skipped summary { cursor: pointer; font-size: 13px; color: var(--ll-muted); min-height: 32px; }
+.looklab-skipped ul { margin-top: 6px; font-size: 12px; color: var(--ll-muted); display: grid; gap: 4px; }
+.looklab-actions { display: grid; gap: 10px; }
+.looklab-actions .pair { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .looklab-progress .bar span, .looklab-drop { transition: none; } }

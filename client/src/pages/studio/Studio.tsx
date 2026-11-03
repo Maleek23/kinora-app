@@ -1,9 +1,9 @@
-import Tool from "@/pages/tools/Tool";
+import LookLab from "@/pages/studio/LookLab";
 
 /**
- * Create LUT (/studio): the pipeline desk (rail / working area / readouts)
- * rendered by Tool, sitting inside the shared app shell.
+ * Look Lab (/studio): build a look from references or a before/after pair,
+ * try it on your own photos, export it as a LUT or open it in Develop.
  */
 export default function Studio() {
-  return <Tool embedded />;
+  return <LookLab />;
 }

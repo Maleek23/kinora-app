@@ -69,8 +69,8 @@ function Router() {
         <AppRoute
           path="/studio"
           component={Studio}
-          title={NAV.create.label}
-          description="Source → read colours → refine → preview → export"
+          title="Look Lab"
+          description="Match a look from references, try it on your photos, export it"
           flush
         />
         {/* Dashboard merged into Home; keep the query (e.g. ?upgrade=success). */}
