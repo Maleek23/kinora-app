@@ -35,6 +35,11 @@ export interface TextureState {
   grainShadows: number; grainMids: number; grainHighs: number; printGrain: number;
   crossover: number; crossoverHue: number; mottle: number; mottleFreeze: boolean;
   halationHue: number; flicker: number; edgeColor: number;
+  /** Camera body: lens, filter, sensor and extras. */
+  cornerSoft: number; distortion: number; lensFalloff: number; flare: number;
+  mist: number; mistSpread: number; glow: number; smear: number; noise: number; flash: number;
+  dateStamp: boolean; dateCorner: "br" | "bl" | "tr" | "tl"; stampDate: string;
+  frame: "none" | "film" | "print" | "instant";
 }
 
 export const NO_TEXTURE: TextureState = {
@@ -42,11 +47,14 @@ export const NO_TEXTURE: TextureState = {
   gauge: "35", bloom: 0, irradiation: 0, acutance: 0, aberration: 0, weave: 0, fog: 0, leak: 0, mono: false,
   grainType: "smooth", clump: 0, grainShadows: 1, grainMids: 1, grainHighs: 1, printGrain: 0,
   crossover: 0, crossoverHue: 220, mottle: 0, mottleFreeze: false, halationHue: 0.35, flicker: 0, edgeColor: 0,
+  cornerSoft: 0, distortion: 0, lensFalloff: 0, flare: 0, mist: 0, mistSpread: 0.5, glow: 0, smear: 0, noise: 0, flash: 0,
+  dateStamp: false, dateCorner: "br", stampDate: "", frame: "none",
 };
 
 /** Is this look black and white (one grain layer)? */
-export const isMonoLook = (id: string) => {
-  const l = LOOKS.find(x => x.id === id) as { section?: string; id: string } | undefined;
+export const isMonoLook = (id: string): boolean => {
+  const l = LOOKS.find(x => x.id === id) as { section?: string; id: string; baseId?: string } | undefined;
+  if (l?.baseId) return isMonoLook(l.baseId);
   return !!l && (l.section === "Black & White" || l.id === "mono");
 };
 
@@ -70,5 +78,8 @@ export function textureState(p: Partial<LabParams>, opts: { video?: boolean; off
     printGrain: p.printGrain ?? 0, crossover: p.crossover ?? 0, crossoverHue: p.crossoverHue ?? 220,
     mottle: p.mottle ?? 0, mottleFreeze: !!p.mottleFreeze, halationHue: p.halationHue ?? 0.35,
     flicker: opts.video ? p.flicker ?? 0 : 0, edgeColor: p.edgeColor ?? 0,
+    cornerSoft: p.cornerSoft ?? 0, distortion: p.distortion ?? 0, lensFalloff: p.lensFalloff ?? 0, flare: p.flare ?? 0,
+    mist: p.mist ?? 0, mistSpread: p.mistSpread ?? 0.5, glow: p.glow ?? 0, smear: p.smear ?? 0, noise: p.noise ?? 0, flash: p.flash ?? 0,
+    dateStamp: !!p.dateStamp, dateCorner: p.dateCorner ?? "br", stampDate: p.stampDate ?? "", frame: p.frame ?? "none",
   };
 }

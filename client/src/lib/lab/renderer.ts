@@ -49,7 +49,7 @@ precision highp float;
 in vec2 vUv; out vec4 outColor;
 uniform sampler2D uImage;
 uniform vec2 uStep;   // source texel * downsample factor / 2
-uniform float uMode;  // 0 = halation (highlights only), 1 = bloom (all light)
+uniform float uMode;  // 0 = halation (highlights only), 1 = bloom (all light), 2 = mist (soft highlights), 3 = smear (blown only)
 ${COMMON}
 void main() {
   vec3 a = texture(uImage, vUv + vec2(-uStep.x, -uStep.y)).rgb;
@@ -57,10 +57,16 @@ void main() {
   vec3 c = texture(uImage, vUv + vec2(-uStep.x,  uStep.y)).rgb;
   vec3 d = texture(uImage, vUv + vec2( uStep.x,  uStep.y)).rgb;
   vec3 lin = (toLin(a) + toLin(b) + toLin(c) + toLin(d)) * 0.25;
+  float l = luma(lin);
   if (uMode < 0.5) {
     // Only light strong enough to reach the base and bounce back
-    float l = luma(lin);
     lin *= smoothstep(0.42, 0.95, l);
+  } else if (uMode > 2.5) {
+    // A digital sensor only streaks where it's fully blown
+    lin = vec3(smoothstep(0.82, 0.99, l));
+  } else if (uMode > 1.5) {
+    // A mist filter is lit up by the brightest things: lights, glare, near-white
+    lin *= smoothstep(0.45, 1.1, l);
   }
   outColor = vec4(lin, 1.0);
 }`;
@@ -101,6 +107,10 @@ uniform vec2 uWeave, uLeakPos;
 uniform float uGrainType, uClump, uPrintGrain, uPrintCell, uCross, uMottle, uMottleSeed, uMottleCell, uFlick, uEdge;
 uniform vec3 uZone, uCrossDir, uHalTint;
 uniform float uVignette;
+uniform sampler2D uMistTex, uGlowTex, uSmearTex;
+uniform float uCornerSoft, uDist, uFalloff, uFlare, uMist, uGlow, uSmear, uNoise, uFlash;
+uniform float uFrame, uFrameR; uniform vec4 uFrameRect, uFrameSrc; uniform vec2 uImgPx;
+uniform float uStamp, uStampN, uStampH; uniform float uStampD[9]; uniform vec2 uStampAt;
 uniform float uDevGamma, uDevBlack, uDevWhite, uDevSat;
 uniform vec3 uDevWb;
 ${COMMON}
@@ -150,7 +160,38 @@ float crystal(vec2 px, float D, float r, float salt) {
   return F / max(E, 1e-3);
 }
 
+// Lens: gentle barrel distortion around the frame centre. Corners stay put, the
+// middle swells a little, so no black edges appear.
+vec2 distortUv(vec2 uv) {
+  if (uDist <= 0.0) return uv;
+  vec2 c = uCrop.xy + uCrop.zw * 0.5;
+  vec2 d = (uv - c) / uCrop.zw;
+  float asp = uImgPx.x / max(uImgPx.y, 1.0);
+  vec2 dn = d * vec2(asp, 1.0);
+  float rc = dot(vec2(asp, 1.0) * 0.5, vec2(asp, 1.0) * 0.5);
+  float k = uDist * 0.14;
+  return c + d * uCrop.zw * (1.0 + k * dot(dn, dn) / rc) / (1.0 + k);
+}
+
+// Seven-segment LED digits for the date stamp (our own drawing). Cell: x 0..1, y 0..1 (down).
+float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+float sevenSeg(vec2 p, int d) {
+  if (d == 10) return 1e3;
+  if (d == 11) return segD(p, vec2(0.55, 0.02), vec2(0.45, 0.28));
+  int m = d == 0 ? 63 : d == 1 ? 6 : d == 2 ? 91 : d == 3 ? 79 : d == 4 ? 102 : d == 5 ? 109 : d == 6 ? 125 : d == 7 ? 7 : d == 8 ? 127 : 111;
+  float r = 1e3;
+  if ((m & 1) != 0) r = min(r, segD(p, vec2(0.14, 0.05), vec2(0.86, 0.05)));
+  if ((m & 2) != 0) r = min(r, segD(p, vec2(0.9, 0.09), vec2(0.9, 0.46)));
+  if ((m & 4) != 0) r = min(r, segD(p, vec2(0.9, 0.54), vec2(0.9, 0.91)));
+  if ((m & 8) != 0) r = min(r, segD(p, vec2(0.14, 0.95), vec2(0.86, 0.95)));
+  if ((m & 16) != 0) r = min(r, segD(p, vec2(0.1, 0.54), vec2(0.1, 0.91)));
+  if ((m & 32) != 0) r = min(r, segD(p, vec2(0.1, 0.09), vec2(0.1, 0.46)));
+  if ((m & 64) != 0) r = min(r, segD(p, vec2(0.14, 0.5), vec2(0.86, 0.5)));
+  return r;
+}
+
 vec3 sampleSrc(vec2 uv) {
+  uv = distortUv(uv);
   // Lateral chromatic aberration: red slightly larger, blue slightly smaller toward the corners
   if (uAber > 0.0) {
     vec2 c = uCrop.xy + uCrop.zw * 0.5;
@@ -162,7 +203,19 @@ vec3 sampleSrc(vec2 uv) {
 }
 
 void main() {
-  vec2 uv = vUv + uWeave;
+  // Frame: the picture sits inside a border, cropped to the border's window
+  vec2 q = (vUv - uCrop.xy) / uCrop.zw;
+  vec2 Q = q; bool inside = true;
+  vec2 U = vUv;
+  if (uFrame > 0.5) {
+    Q = (q - uFrameRect.xy) / uFrameRect.zw;
+    vec2 qpx = abs(Q - 0.5) * uFrameRect.zw * uImgPx;           // distance from the window centre, output pixels
+    vec2 half_ = 0.5 * uFrameRect.zw * uImgPx - vec2(uFrameR);
+    float dc = length(max(qpx - half_, 0.0)) - uFrameR;
+    inside = dc <= 0.0;
+    U = uCrop.xy + (uFrameSrc.xy + clamp(Q, 0.0, 1.0) * uFrameSrc.zw) * uCrop.zw;
+  }
+  vec2 uv = U + uWeave;
   vec3 srcLin = toLin(sampleSrc(uv));
 
   // Resolution: lens + emulsion MTF (and the user's softness), in linear light.
@@ -185,19 +238,62 @@ void main() {
     srcLin = mix(srcLin, blur, clamp(uMtfMix + uIrr * 0.55, 0.0, 1.0));
   }
 
+  // Lens character: radius from the centre, 1 at the corners
+  float asp = uImgPx.x / max(uImgPx.y, 1.0);
+  float rn = length((Q - 0.5) * vec2(asp, 1.0)) / length(vec2(asp, 1.0) * 0.5);
+  // Corner softness: a cheap lens loses sharpness (and focus, with field curvature) toward the edges
+  if (uCornerSoft > 0.0) {
+    float rad = uCornerSoft * 0.0065 * uLongEdge * rn * rn;
+    if (rad > 0.4) {
+      vec3 acc = vec3(0.0);
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7854 + 0.2;
+        vec2 o = vec2(cos(a), sin(a)) * uTexel * rad;
+        acc += toLin(sampleSrc(uv + o)) + toLin(sampleSrc(uv + o * 0.5));
+      }
+      srcLin = mix(srcLin, acc / 16.0, clamp(rn * rn * 1.3, 0.0, 1.0) * min(1.0, uCornerSoft * 1.6));
+    }
+  }
+  // Natural light falloff (cos^4 of the field angle)
+  if (uFalloff > 0.0) { float ct = cos(atan(rn * 0.95)); srcLin *= mix(1.0, ct * ct * ct * ct, uFalloff); }
+  // On-camera flash: a bright centre falling off into dark, with slightly cool light
+  if (uFlash > 0.0) {
+    srcLin *= mix(1.0, 1.55 * exp(-2.1 * rn * rn) + 0.12, uFlash);
+    srcLin *= mix(vec3(1.0), vec3(0.94, 1.0, 1.08), uFlash);
+  }
+  // Veiling flare: scene light scattered inside the lens lifts the blacks
+  if (uFlare > 0.0) {
+    float veil = 0.6 * luma(texture(uBloomTex, vec2(0.5)).rgb) + 0.4 * luma(texture(uBloomTex, U).rgb);
+    srcLin = srcLin * (1.0 - 0.04 * uFlare) + uFlare * 0.07 * veil * vec3(1.0, 0.98, 0.95);
+  }
+  // Diffusion filters: mist lets bright things bleed into nearby darks (detail stays sharp);
+  // soft glow is broader and lowers contrast in the highlights. Both neutral, unlike halation.
+  if (uMist > 0.0) {
+    // Only where the surroundings are darker than the glow: lights bleed into shadow,
+    // bright areas keep their contrast, so a daylight frame isn't fogged over
+    vec3 m = texture(uMistTex, U).rgb;
+    srcLin += max(m * 1.6 - srcLin, 0.0) * uMist * 0.8;
+  }
+  if (uGlow > 0.0) {
+    vec3 g = texture(uGlowTex, U).rgb;
+    srcLin = mix(srcLin, max(srcLin, g * 1.1), uGlow * 0.45) + g * uGlow * 0.08;
+  }
+  // Digital sensor smear: blown highlights leak a vertical streak down the column
+  if (uSmear > 0.0) srcLin += texture(uSmearTex, U).rgb * uSmear * 4.0;
+
   // Vignette: optical falloff toward the corners
   if (uVignette > 0.0) {
-    vec2 q = (vUv - uCrop.xy) / uCrop.zw * 2.0 - 1.0;
-    float rr = length(q * vec2(1.0, 0.92)) / 1.3;
+    vec2 qv = Q * 2.0 - 1.0;
+    float rr = length(qv * vec2(1.0, 0.92)) / 1.3;
     srcLin *= 1.0 - uVignette * 0.85 * smoothstep(0.35, 1.0, rr);
   }
 
   // Scatter before the film forms the image: bloom (veiling glare) and
   // halation (red-orange, from light reflected off the base back into the red layer)
-  if (uBloom > 0.0) srcLin = srcLin * (1.0 - 0.12 * uBloom) + texture(uBloomTex, vUv).rgb * 0.3 * uBloom;
+  if (uBloom > 0.0) srcLin = srcLin * (1.0 - 0.12 * uBloom) + texture(uBloomTex, U).rgb * 0.3 * uBloom;
   if (uHalation > 0.0) {
     // Red reaches the base first and spreads widest; green and blue stay tighter
-    float hw = luma(texture(uHalTex, vUv).rgb), hn = luma(texture(uHalTexN, vUv).rgb);
+    float hw = luma(texture(uHalTex, U).rgb), hn = luma(texture(uHalTexN, U).rgb);
     // Spill shows where light lands on darker surroundings; bright areas stay as they are
     float spill = 1.0 - 0.8 * smoothstep(0.35, 0.9, luma(srcLin));
     srcLin += vec3(hw * uHalTint.r, hn * uHalTint.g, hn * uHalTint.b) * uHalation * 2.6 * spill * uFlick;
@@ -209,8 +305,7 @@ void main() {
   vec3 cl = toLin(c);
   if (uFog > 0.0) cl += uFog * 0.03 * vec3(1.0, 0.82, 0.62) * (1.0 - cl);
   if (uLeak > 0.0) {
-    vec2 q = (vUv - uCrop.xy) / uCrop.zw;
-    float d = length((q - uLeakPos) * vec2(1.0, 1.3));
+    float d = length((Q - uLeakPos) * vec2(1.0, 1.3));
     float w = exp(-d * d * 3.5);
     cl = 1.0 - (1.0 - cl) * (1.0 - uLeak * 0.55 * uFlick * w * vec3(1.0, 0.45, 0.12)); // screen
   }
@@ -274,6 +369,46 @@ void main() {
     cl = pow(vec3(10.0), -D);
   }
   c = clamp(toSrgb(cl), 0.0, 1.0);
+
+  // Digital sensor noise: fine, per pixel, some colour, strongest in the shadows (not film grain)
+  if (uNoise > 0.0) {
+    vec2 np = floor(px) + fract(uSeed * 0.137) * 113.0;
+    float nl = hash(np) + hash(np + 7.3) - 1.0;
+    vec3 nc = vec3(hash(np + 1.7), hash(np + 3.1), hash(np + 5.9)) - 0.5;
+    float ll = luma(c);
+    c = clamp(c + uNoise * (0.05 * nl + 0.035 * nc) * (1.0 - 0.7 * ll), 0.0, 1.0);
+  }
+
+  // Date stamp: orange LED digits printed into the corner
+  if (uStamp > 0.5) {
+    vec2 P = Q * uImgPx * uFrameRect.zw;                 // picture pixels
+    vec2 sz = uImgPx * uFrameRect.zw;
+    float H = uStampH, cw = H * 0.62, adv = H * 0.78;
+    float W = adv * uStampN;
+    vec2 org = vec2(uStampAt.x < 0.5 ? sz.x * 0.045 : sz.x - sz.x * 0.045 - W, uStampAt.y < 0.5 ? sz.y * 0.045 : sz.y - sz.y * 0.045 - H);
+    vec2 lp = P - org;
+    if (lp.x > -H && lp.y > -H && lp.x < W + H && lp.y < H * 2.0) {
+      float dmin = 1e3;
+      for (int i = 0; i < 9; i++) {
+        if (float(i) >= uStampN) break;
+        vec2 cp = (lp - vec2(float(i) * adv, 0.0)) / vec2(cw, H);
+        cp.x += 0.12 * (1.0 - cp.y);                           // slight lean
+        dmin = min(dmin, sevenSeg(cp, int(uStampD[i])) * H);
+      }
+      float th = H * 0.075;
+      float core = 1.0 - smoothstep(th * 0.6, th * 1.25, dmin);
+      float halo = exp(-dmin * dmin / (2.0 * (H * 0.18) * (H * 0.18))) * 0.45;
+      vec3 led = vec3(1.0, 0.5, 0.14);
+      c = mix(c, vec3(1.0, 0.72, 0.42), core * 0.92);
+      c = 1.0 - (1.0 - c) * (1.0 - led * halo * 0.6);
+    }
+  }
+
+  // The border, drawn over everything outside the picture window
+  if (uFrame > 0.5 && !inside) {
+    float pn = hash(floor((vUv - uCrop.xy) / uTexel)) - 0.5;
+    c = uFrame < 1.5 ? vec3(0.055 + pn * 0.01) : vec3(0.95, 0.94, 0.915) + pn * 0.012;
+  }
 
   // Device emulation (display-referred approximation)
   c = pow(c, vec3(uDevGamma));
@@ -340,7 +475,9 @@ export class LabRenderer {
     this.progBlur = link(VERT_FS, FRAG_BLUR);
     const names = ["uImage", "uHalTex", "uHalTexN", "uBloomTex", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uHalTint", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
       "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
-      "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb"];
+      "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
+      "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
+      "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt"];
     for (const n of names) this.loc[n] = gl.getUniformLocation(this.prog, n);
     for (const n of ["uImage", "uStep", "uMode"]) this.locSrc[n] = gl.getUniformLocation(this.progSrc, n);
     for (const n of ["uTex", "uDir", "uSigma"]) this.locBlur[n] = gl.getUniformLocation(this.progBlur, n);
@@ -415,7 +552,7 @@ export class LabRenderer {
   }
 
   /** Blurred scatter source: downsample (highlights or whole frame) then a separable Gaussian. */
-  private scatter(kind: "hal" | "halN" | "bloom", factor: number, sigmaFrac: number): WebGLTexture {
+  private scatter(kind: "hal" | "halN" | "bloom" | "mist" | "glow" | "smear", factor: number, sigmaFrac: number): WebGLTexture {
     const gl = this.gl;
     const w = Math.max(8, Math.round(this.imgW / factor)), h = Math.max(8, Math.round(this.imgH / factor));
     const a = this.target(kind + "A", w, h), b = this.target(kind + "B", w, h);
@@ -425,13 +562,26 @@ export class LabRenderer {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
     gl.uniform1i(this.locSrc.uImage, 0);
     gl.uniform2f(this.locSrc.uStep, factor * 0.25 / this.imgW, factor * 0.25 / this.imgH);
-    gl.uniform1f(this.locSrc.uMode, kind === "bloom" ? 1 : 0);
+    gl.uniform1f(this.locSrc.uMode, kind === "bloom" || kind === "glow" ? 1 : kind === "mist" ? 2 : kind === "smear" ? 3 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // Blur: sigma as a fraction of the long edge, in target pixels; taps spaced to cover ±3 sigma
     const sigmaPx = Math.max(0.8, sigmaFrac * Math.max(w, h));
     const stepPx = Math.max(1, sigmaPx * 3 / 12);
     gl.useProgram(this.progBlur);
     gl.uniform1i(this.locBlur.uTex, 0);
+    if (kind === "smear") {
+      // Vertical only: a short pass to widen the source, then a long one down the column
+      const s1 = Math.max(0.8, 0.012 * h), st1 = Math.max(1, s1 * 3 / 12);
+      gl.uniform1f(this.locBlur.uSigma, s1 / st1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb); gl.bindTexture(gl.TEXTURE_2D, a.tex);
+      gl.uniform2f(this.locBlur.uDir, 0, st1 / h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const s2 = Math.max(1, sigmaFrac * h), st2 = Math.max(1, s2 * 3 / 12);
+      gl.uniform1f(this.locBlur.uSigma, s2 / st2);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.bindTexture(gl.TEXTURE_2D, b.tex);
+      gl.uniform2f(this.locBlur.uDir, 0, st2 / h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return a.tex;
+    }
     gl.uniform1f(this.locBlur.uSigma, sigmaPx / stepPx);
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
     gl.bindTexture(gl.TEXTURE_2D, a.tex);
@@ -458,7 +608,11 @@ export class LabRenderer {
       halTex = this.scatter("hal", s.fast ? 8 : 4, 0.004 + 0.016 * s.halationRadius);
       halTexN = this.scatter("halN", s.fast ? 8 : 4, (0.004 + 0.016 * s.halationRadius) * 0.45);
     }
-    if ((s.bloom ?? 0) > 0) bloomTex = this.scatter("bloom", s.fast ? 32 : 16, 0.05);
+    if ((s.bloom ?? 0) > 0 || (s.flare ?? 0) > 0) bloomTex = this.scatter("bloom", s.fast ? 32 : 16, 0.05);
+    let mistTex = this.black, glowTex = this.black, smearTex = this.black;
+    if ((s.mist ?? 0) > 0) mistTex = this.scatter("mist", s.fast ? 8 : 4, 0.004 + 0.02 * (s.mistSpread ?? 0.5));
+    if ((s.glow ?? 0) > 0) glowTex = this.scatter("glow", s.fast ? 16 : 8, 0.022);
+    if ((s.smear ?? 0) > 0) smearTex = this.scatter("smear", s.fast ? 8 : 4, 0.22);
 
     if (this.canvas.width !== outW || this.canvas.height !== outH) { this.canvas.width = outW; this.canvas.height = outH; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -469,7 +623,11 @@ export class LabRenderer {
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, halTex);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, bloomTex);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, halTexN);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, mistTex);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, glowTex);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, smearTex);
     gl.uniform1i(L.uImage, 0); gl.uniform1i(L.uLut, 1); gl.uniform1i(L.uHalTex, 2); gl.uniform1i(L.uBloomTex, 3); gl.uniform1i(L.uHalTexN, 4);
+    gl.uniform1i(L.uMistTex, 5); gl.uniform1i(L.uGlowTex, 6); gl.uniform1i(L.uSmearTex, 7);
     gl.uniform1f(L.uLutSize, this.lutSize);
     gl.uniform2f(L.uTexel, 1 / this.imgW, 1 / this.imgH);
     gl.uniform4fv(L.uCrop, s.crop);
@@ -528,11 +686,61 @@ export class LabRenderer {
     gl.uniform1f(L.uFlick, 1 + fl * 0.3 * (Math.sin(s.seed * 2.3) * 0.5 + Math.sin(s.seed * 5.9 + 1.1) * 0.3 + Math.sin(s.seed * 13.7) * 0.2));
     gl.uniform1f(L.uEdge, s.edgeColor ?? 0);
 
+    // Camera body: lens, filters, sensor, extras
+    gl.uniform1f(L.uCornerSoft, s.cornerSoft ?? 0);
+    gl.uniform1f(L.uDist, s.distortion ?? 0);
+    gl.uniform1f(L.uFalloff, s.lensFalloff ?? 0);
+    gl.uniform1f(L.uFlare, s.flare ?? 0);
+    gl.uniform1f(L.uMist, s.mist ?? 0);
+    gl.uniform1f(L.uGlow, s.glow ?? 0);
+    gl.uniform1f(L.uSmear, s.smear ?? 0);
+    gl.uniform1f(L.uNoise, s.noise ?? 0);
+    gl.uniform1f(L.uFlash, s.flash ?? 0);
+    gl.uniform2f(L.uImgPx, outW, outH);
+    const fr = frameLayout(s.frame ?? "none", outW, outH);
+    gl.uniform1f(L.uFrame, fr.kind);
+    gl.uniform1f(L.uFrameR, fr.radius);
+    gl.uniform4fv(L.uFrameRect, fr.rect);
+    gl.uniform4fv(L.uFrameSrc, fr.src);
+    const digits = stampDigits(s.stampDate);
+    gl.uniform1f(L.uStamp, s.dateStamp ? 1 : 0);
+    gl.uniform1f(L.uStampN, digits.length);
+    gl.uniform1fv(L.uStampD, new Float32Array([...digits, ...Array(9).fill(10)].slice(0, 9)));
+    gl.uniform1f(L.uStampH, Math.max(9, 0.026 * Math.max(outW * fr.rect[2], outH * fr.rect[3])));
+    const corner = s.dateCorner ?? "br";
+    gl.uniform2f(L.uStampAt, corner.endsWith("r") ? 1 : 0, corner.startsWith("b") ? 1 : 0);
+
     gl.uniform1f(L.uDevGamma, d?.gamma ?? 1); gl.uniform1f(L.uDevBlack, d?.black ?? 0);
     gl.uniform1f(L.uDevWhite, d?.white ?? 1); gl.uniform1f(L.uDevSat, d?.sat ?? 1);
     gl.uniform3fv(L.uDevWb, d?.wb ?? [1, 1, 1]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
+}
+
+/**
+ * Where the picture sits inside a border (output fractions) and which part of
+ * the source shows through, so the picture is cropped, never stretched.
+ */
+export function frameLayout(kind: "none" | "film" | "print" | "instant", w: number, h: number) {
+  const none = { kind: 0, radius: 0, rect: [0, 0, 1, 1] as [number, number, number, number], src: [0, 0, 1, 1] as [number, number, number, number] };
+  if (kind === "none") return none;
+  const short = Math.min(w, h);
+  const m = kind === "film" ? { l: 0.035, r: 0.035, t: 0.035, b: 0.035 } : kind === "print" ? { l: 0.05, r: 0.05, t: 0.05, b: 0.05 } : { l: 0.06, r: 0.06, t: 0.06, b: 0.22 };
+  const L = m.l * short, R = m.r * short, T = m.t * short, B = m.b * short;
+  const rect: [number, number, number, number] = [L / w, T / h, (w - L - R) / w, (h - T - B) / h];
+  const rectAsp = (w - L - R) / (h - T - B), srcAsp = w / h;
+  const src: [number, number, number, number] = rectAsp < srcAsp
+    ? [(1 - rectAsp / srcAsp) / 2, 0, rectAsp / srcAsp, 1]
+    : [0, (1 - srcAsp / rectAsp) / 2, 1, srcAsp / rectAsp];
+  return { kind: kind === "film" ? 1 : kind === "print" ? 2 : 3, radius: kind === "film" ? 0.012 * short : kind === "instant" ? 0.004 * short : 0, rect, src };
+}
+
+/** The date stamp's characters: '24 11 03 style (10 = space, 11 = apostrophe). */
+export function stampDigits(date?: string): number[] {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? "");
+  const d = m ? { y: m[1], mo: m[2], da: m[3] } : (() => { const t = new Date(); return { y: String(t.getFullYear()), mo: String(t.getMonth() + 1).padStart(2, "0"), da: String(t.getDate()).padStart(2, "0") }; })();
+  const out = [11, +d.y[2], +d.y[3], 10, +d.mo[0], +d.mo[1], 10, +d.da[0], +d.da[1]];
+  return out;
 }
 
 /** Centered crop rectangle (UV space) for an output aspect ratio. */

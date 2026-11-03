@@ -152,7 +152,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
           setImportMsg(`Reading ${name}…`);
           const info = await readSourceInfo(f);
           const raw = await dngToImage(f);
-          added.push({ id, name, created: now - i, blob: raw.blob, info, params: { ...params, unbake: 0, sourceGain: raw.gain, ...(info?.kelvin ? { sceneKelvin: info.kelvin } : {}) } });
+          added.push({ id, name, created: now - i, blob: raw.blob, info, params: { ...params, unbake: 0, sourceGain: raw.gain, ...(info?.kelvin ? { sceneKelvin: info.kelvin } : {}), ...(info?.taken ? { stampDate: info.taken } : {}) } });
         } catch (e) { setImportMsg((e as Error).message || `${name} couldn't be read.`); return; }
         continue;
       }
@@ -164,6 +164,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
           ...params, unbake: params.unbake || (/image\/(jpe?g|heic|heif)/.test(f.type) ? 0.5 : 0),
           ...(info?.gamut === "p3" ? { sourceGamut: "p3" as const } : {}),
           ...(info?.kelvin ? { sceneKelvin: info.kelvin } : {}),
+          ...(info?.taken ? { stampDate: info.taken } : {}),
         },
       });
     }
@@ -693,6 +694,36 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                 <span>Bypass texture</span>
                 <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.textureBypass} onChange={e => setParams({ textureBypass: e.target.checked })} data-testid="lab-texture-bypass" />
               </label>
+              <Group title="Body">
+                <Slider label="Corner softness" min={0} max={1} value={params.cornerSoft ?? 0} onChange={v => setParams({ cornerSoft: v })} />
+                <Slider label="Lens falloff" min={0} max={1} value={params.lensFalloff ?? 0} onChange={v => setParams({ lensFalloff: v })} />
+                <Slider label="Mist filter" min={0} max={1} value={params.mist ?? 0} onChange={v => setParams({ mist: v })} />
+                <Slider label="Flash" min={0} max={1} value={params.flash ?? 0} onChange={v => setParams({ flash: v })} />
+                <More label="More lens & filter">
+                  <Slider label="Barrel distortion" min={0} max={1} value={params.distortion ?? 0} onChange={v => setParams({ distortion: v })} />
+                  <Slider label="Lens flare" min={0} max={1} value={params.flare ?? 0} onChange={v => setParams({ flare: v })} />
+                  <Slider label="Mist spread" min={0} max={1} value={params.mistSpread ?? 0.5} defaultValue={0.5} onChange={v => setParams({ mistSpread: v })} />
+                  <Slider label="Soft glow filter" min={0} max={1} value={params.glow ?? 0} onChange={v => setParams({ glow: v })} />
+                  <Slider label="Sensor noise" min={0} max={1} value={params.noise ?? 0} onChange={v => setParams({ noise: v })} />
+                  <Slider label="Highlight streaks" min={0} max={1} value={params.smear ?? 0} onChange={v => setParams({ smear: v })} />
+                </More>
+                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                  <span>Date stamp</span>
+                  <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.dateStamp} onChange={e => setParams({ dateStamp: e.target.checked })} data-testid="lab-date-stamp" />
+                </label>
+                {params.dateStamp && (
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Date stamp corner">
+                    {([["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"]] as const).map(([id, name]) => (
+                      <Chip key={id} on={(params.dateCorner ?? "br") === id} onClick={() => setParams({ dateCorner: id })}>{name}</Chip>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Frame">
+                  {([["none", "No frame"], ["film", "Film border"], ["print", "Print border"], ["instant", "Instant frame"]] as const).map(([id, name]) => (
+                    <Chip key={id} on={(params.frame ?? "none") === id} onClick={() => setParams({ frame: id })}>{name}</Chip>
+                  ))}
+                </div>
+              </Group>
               <Group title="Grain">
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Film gauge">
                   {GAUGES.map(g => <Chip key={g.id} on={(params.gauge ?? "35") === g.id} onClick={() => setParams({ gauge: g.id as Gauge })}>{g.name}</Chip>)}
@@ -750,7 +781,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                   <Slider label="Flicker" min={0} max={1} value={params.flicker ?? 0} onChange={v => setParams({ flicker: v })} />
                 </Group>
               )}
-              <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Texture runs in the order it happens on film and is sized to the gauge, so it looks the same at any resolution. It's applied to exported photos and videos; LUT files carry colour only.</p>
+              <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Body and texture run in the order they happen in a camera and on film, sized to the frame, so they look the same at any resolution. They're applied to exported photos and videos; LUT files carry colour only.</p>
             </div>
           )}
           {tab === "crop" && (

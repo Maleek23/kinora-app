@@ -70,6 +70,22 @@ export interface LabParams {
   skinBright?: number;   // -1..1 skin tones only, soft-masked
   skinSat?: number;      // -1..1
   skinTint?: number;     // -1..1 toward magenta (+) or yellow (-)
+  /** Camera body (lens, diffusion filter, sensor, extras). Spatial: photo/video export and preview, not in LUTs. */
+  cornerSoft?: number;   // 0..1 lens: corners grow softer (cheap compact lenses)
+  distortion?: number;   // 0..1 lens: gentle barrel distortion
+  lensFalloff?: number;  // 0..1 lens: natural light falloff toward the corners (cos^4)
+  flare?: number;        // 0..1 lens: veiling flare, lifts the blacks with scene light
+  mist?: number;         // 0..1 black-mist style filter: lights bleed into nearby darks
+  mistSpread?: number;   // 0..1 how far the mist glow reaches
+  glow?: number;         // 0..1 soft-glow filter: broad glow that lowers highlight contrast
+  smear?: number;        // 0..1 digital sensor: vertical streaks from blown highlights
+  noise?: number;        // 0..1 digital sensor noise (instead of film grain)
+  flash?: number;        // 0..1 on-camera flash: bright centre, falling off, slightly cool
+  dateStamp?: boolean;   // LED-style date in the corner
+  dateCorner?: "br" | "bl" | "tr" | "tl";
+  /** Hidden: the date the photo was taken, "YYYY-MM-DD" (metadata), used by the date stamp. Never part of a look. */
+  stampDate?: string;
+  frame?: "none" | "film" | "print" | "instant"; // border drawn around the picture
   /** The colourist's grade: wheels/CDL, log contrast, HSL before the film; finish and curves after. See grade.ts. */
   grade?: Grade;
   aspect: string;      // id from ASPECTS
@@ -95,6 +111,18 @@ export function pickLook(p: LabParams, id: string): Partial<LabParams> {
   const untouched = (v: number, d?: number) => v === 0 || (d !== undefined && Math.abs(v - d) < 1e-6);
   if (untouched(p.grain, prev?.grain)) out.grain = next?.grain ?? 0;
   if (untouched(p.halation, prev?.halation)) out.halation = next?.halation ?? 0;
+  // Bodies and digital looks bring their whole camera; leaving one puts its settings back
+  const prevPreset = LOOKS.find(l => l.id === p.look)?.preset;
+  const nextPreset = LOOKS.find(l => l.id === id)?.preset;
+  if (prevPreset) {
+    const rec = out as Record<string, unknown>;
+    for (const k of BODY_KEYS) if (k in prevPreset) rec[k] = undefined;
+    if ("grain" in prevPreset && !nextPreset) out.grain = next?.grain ?? 0;
+    if ("halation" in prevPreset && !nextPreset) out.halation = next?.halation ?? 0;
+    if ("leak" in prevPreset) out.leak = 0;
+    if ("softness" in prevPreset) out.softness = 0;
+  }
+  if (nextPreset) Object.assign(out, nextPreset);
   return out;
 }
 
@@ -136,6 +164,12 @@ export interface Stock {
   finish?: Finish;
   /** Texture the look is designed with; applied when the look is picked. */
   texture?: { grain: number; halation: number; grainSize?: number; halationRadius?: number };
+  /** Camera body / sensor settings applied when the look is picked (bodies and digital looks). */
+  preset?: Partial<LabParams>;
+  /** For bodies: the look whose colour the body uses. */
+  baseId?: string;
+  /** Shoulder hardness (0 = film's soft tanh shoulder, 1 = close to a digital clip). */
+  knee?: number;
   contrast: number;      // overall slope of the characteristic curve
   channel: Vec3;         // per-channel slope multipliers (color crossover)
   offset: Vec3;          // per-channel balance in stops
@@ -150,7 +184,7 @@ export interface Stock {
 type ClassicStock = Omit<Stock, "group" | "sim">;
 
 /** Look picker sections, in display order. */
-export const LOOK_SECTIONS = ["Signature", "Cinema", "Photo", "Slide & Instant", "Black & White", "Classic"] as const;
+export const LOOK_SECTIONS = ["Signature", "Bodies", "Cinema", "Photo", "Slide & Instant", "Black & White", "Digital", "Classic"] as const;
 export type LookSection = typeof LOOK_SECTIONS[number];
 export const sectionOf = (s: Stock): LookSection => s.section ?? (s.group === "Classic" ? "Classic" : "Cinema");
 
@@ -249,8 +283,50 @@ const CLASSIC: ClassicStock[] = [
     contrast: 1.55, channel: [1, 1, 1], offset: [0, 0, 0], crosstalk: -1, lift: 0.006, peak: 0.985, hiDesat: 0, shadowTone: [0, 0, 0], highlightTone: [0.004, 0.002, -0.002] },
 ];
 
+/**
+ * Digital sensor eras: compact digital cameras, not film. A CCD compact renders
+ * deep, saturated colour with clean, slightly cyan highlights that clip hard;
+ * an early digital camera is cooler and flatter. Both carry sensor noise instead
+ * of grain (set when picked).
+ */
+const DIGITAL: Stock[] = [
+  { ...NEUTRAL, group: "Classic", section: "Digital", id: "dig-ccd", name: "D-12 Pocket CCD",
+    note: "A small CCD compact: deep, saturated colour, clean cyan-leaning highlights that clip hard, crisp and noisy rather than grainy.",
+    contrast: 1.32, channel: [1, 1, 1.02], offset: [-0.02, 0, 0.03], crosstalk: 0.3, lift: 0.004, peak: 0.995, hiDesat: 0.12,
+    shadowTone: [-0.004, 0, 0.007], highlightTone: [-0.012, 0.004, 0.016], knee: 0.85,
+    preset: { grain: 0, halation: 0, noise: 0.35, smear: 0.25, softness: 0, gauge: "35" } },
+  { ...NEUTRAL, group: "Classic", section: "Digital", id: "dig-early", name: "D-03 Early Digital",
+    note: "An early 2000s digital camera: cool, flat and a little noisy, with highlights that give up suddenly.",
+    contrast: 1.18, channel: [1, 1, 1], offset: [-0.04, 0, 0.06], crosstalk: -0.06, lift: 0.02, peak: 0.985, hiDesat: 0.25,
+    shadowTone: [0, 0.004, 0.01], highlightTone: [-0.006, 0, 0.01], knee: 0.6,
+    preset: { grain: 0, halation: 0, noise: 0.55, smear: 0.2, softness: 0.15, gauge: "35" } },
+];
+
+/** Settings a camera body owns; picking a body sets them, leaving one clears them. */
+export const BODY_KEYS = ["cornerSoft", "distortion", "lensFalloff", "flare", "mist", "mistSpread", "glow", "smear", "noise", "flash", "dateStamp", "dateCorner", "frame"] as const;
+
+/** A whole camera: a film or digital look plus lens, filter and extras. Names are Kinora's own. */
+function body(id: string, name: string, baseId: string, note: string, preset: Partial<LabParams>): Stock {
+  const base = [...FILM_LOOKS, ...DIGITAL].find(l => l.id === baseId)!;
+  return { ...base, id, name, note, section: "Bodies", baseId, preset, texture: undefined };
+}
+const BODIES: Stock[] = [
+  body("body-c35-day", "Compact 35 · Day", "film-p400", "A pocket 35mm film compact in daylight: soft corners, a little falloff, portrait film scanned at the lab.",
+    { cornerSoft: 0.45, distortion: 0.25, lensFalloff: 0.45, flare: 0.15, grain: 0.35, grainSize: 1.1, halation: 0.15, gauge: "35", frame: "none" }),
+  body("body-c35-flash", "Compact 35 · Flash night", "film-u400", "The same compact at night with the flash up: bright subject, dark falloff behind, cool flash light, date in the corner.",
+    { cornerSoft: 0.4, distortion: 0.25, lensFalloff: 0.35, flash: 0.75, grain: 0.45, grainSize: 1.15, halation: 0.25, gauge: "35", dateStamp: true, dateCorner: "br" }),
+  body("body-pocket-ccd", "Pocket CCD", "dig-ccd", "A 2000s pocket digital camera: punchy colour, hard highlights with streaks, sensor noise, slightly soft corners.",
+    { cornerSoft: 0.3, lensFalloff: 0.2, smear: 0.25, noise: 0.35, grain: 0, halation: 0, dateStamp: true, dateCorner: "br" }),
+  body("body-mist", "Mist Compact", "kinora-k1", "A compact with a black-mist filter: lights bloom softly into the shadows, contrast eases, detail stays sharp.",
+    { mist: 0.55, mistSpread: 0.5, cornerSoft: 0.2, lensFalloff: 0.3, grain: 0.22, halation: 0.2, gauge: "35" }),
+  body("body-disposable", "Disposable", "film-g200", "A single-use plastic camera: soft wide lens, strong corner falloff, flash, warm consumer film, the odd light leak.",
+    { cornerSoft: 0.75, distortion: 0.5, lensFalloff: 0.7, flash: 0.45, flare: 0.25, leak: 0.12, grain: 0.5, grainSize: 1.3, halation: 0.2, gauge: "35" }),
+  body("body-instant", "Instant Frame", "film-inst", "An instant print in its frame: soft, dreamy colour, gentle glow and the thick white border.",
+    { glow: 0.35, cornerSoft: 0.35, lensFalloff: 0.4, grain: 0.15, halation: 0.1, frame: "instant" }),
+];
+
 /** Every look: film-simulated stocks first (the default group), then the hand-designed Classic set. */
-export const LOOKS: Stock[] = [...FILM_LOOKS, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))];
+export const LOOKS: Stock[] = [...FILM_LOOKS, ...BODIES, ...DIGITAL, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))];
 
 /** Looks grouped by picker section, in display order (empty sections dropped). */
 export const LOOKS_BY_SECTION: { section: LookSection; looks: Stock[] }[] =
@@ -271,7 +347,12 @@ function develop(lin: Vec3, s: Stock, contrastAdj: number): Vec3 {
   c = c.map((v, i) => {
     const a = Math.max(0.4, s.contrast * s.channel[i] * (1 + contrastAdj * 0.6));
     const e = Math.log2(Math.max(v, 1e-7) / MID) + s.offset[i];
-    const g = e >= 0 ? ceil * Math.tanh((a * e) / ceil) : floor * Math.tanh((a * e) / floor);
+    let g: number;
+    if (e >= 0 && s.knee) {
+      // Harder shoulder (digital sensors): x / (1 + x^n)^(1/n), n grows with the knee
+      const x = (a * e) / ceil, n = 1 + s.knee * 5;
+      g = ceil * x / Math.pow(1 + Math.pow(x, n), 1 / n);
+    } else g = e >= 0 ? ceil * Math.tanh((a * e) / ceil) : floor * Math.tanh((a * e) / floor);
     return MID * Math.pow(2, g);
   }) as Vec3;
 
@@ -593,7 +674,7 @@ function skinAdjust(o: Vec3, bright: number, satAmt: number, tint: number): Vec3
 }
 
 /** Params for a LUT meant for other footage: drops anything that belongs to this one source. */
-export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined, sceneKelvin: undefined, sourceGamut: undefined });
+export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined, sceneKelvin: undefined, sourceGamut: undefined, stampDate: undefined });
 
 /** A LUT that leaves colour untouched (used to show the original). */
 export function identityLut(size = 17): Float32Array {

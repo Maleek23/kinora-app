@@ -37,7 +37,9 @@ function WebCameraView({ onCapture, onClose }: CameraProps) {
   const [busy, setBusy] = useState<string | null>(null);
   // Texture the chosen look is designed with, shown live in the viewfinder
   const texRef = useRef(textureState({}, { off: true }));
-  const tex = LOOKS.find(l => l.id === look)?.texture;
+  // Bodies and digital looks bring their whole camera (lens, filter, flash, frame) to the viewfinder too
+  const picked = LOOKS.find(l => l.id === look);
+  const tex = picked?.texture || picked?.preset ? { ...(picked?.texture ?? {}), ...(picked?.preset ?? {}) } : undefined;
   texRef.current = textureState({ ...(tex ?? {}), look }, { off: !liveLook || !tex });
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });

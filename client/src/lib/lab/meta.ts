@@ -19,6 +19,8 @@ export interface SourceInfo {
   kelvin?: number;
   /** HDR gain map present (Apple MakerNote headroom, or XMP gain-map tags). */
   gainMap?: boolean;
+  /** When the photo was taken, "YYYY-MM-DD" (EXIF DateTimeOriginal), for the date stamp. */
+  taken?: string;
 }
 
 function appleMakerNote(b: Uint8Array): { kelvin?: number; headroom?: boolean } {
@@ -52,6 +54,7 @@ export async function readSourceInfo(blob: Blob): Promise<SourceInfo | null> {
       make: str(m.Make), model: str(m.Model), lens: str(m.LensModel), software: str(m.Software),
       iso: num(m.ISO) ?? num(Array.isArray(m.ISO) ? m.ISO[0] : undefined), exposureTime: num(m.ExposureTime), fNumber: num(m.FNumber), brightness: num(m.BrightnessValue),
       profile, gamut, kelvin: mn.kelvin, gainMap: mn.headroom || xmpGain || undefined,
+      taken: takenDate(m.DateTimeOriginal ?? m.CreateDate),
     };
     return Object.values(info).some(v => v !== undefined) ? info : null;
   } catch {
@@ -70,4 +73,10 @@ export function describeSource(i: SourceInfo): string {
   if (i.kelvin) parts.push(`${Math.round(i.kelvin / 100) * 100} K light`);
   if (i.gainMap) parts.push("HDR gain map");
   return parts.join(" · ");
+}
+
+function takenDate(v: unknown): string | undefined {
+  if (v instanceof Date && !isNaN(v.getTime())) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
+  if (typeof v === "string") { const m = /^(\d{4})[:-](\d{2})[:-](\d{2})/.exec(v); if (m) return `${m[1]}-${m[2]}-${m[3]}`; }
+  return undefined;
 }

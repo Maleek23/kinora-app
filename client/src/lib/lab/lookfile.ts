@@ -8,7 +8,7 @@
  * look list is reordered or extended; anything the reader doesn't recognise is
  * kept out and reported, never guessed.
  */
-import { DEFAULT_PARAMS, LOOKS, type CustomLut, type LabParams } from "./pipeline";
+import { BODY_KEYS, DEFAULT_PARAMS, LOOKS, type CustomLut, type LabParams } from "./pipeline";
 import { LOG_SPACES } from "./logspaces";
 import type { SavedLook } from "./gallery";
 import { sanitizeGrade, type Grade } from "./grade";
@@ -17,7 +17,7 @@ export const KINORA_FORMAT = "kinora-look";
 export const KINORA_VERSION = 1;
 
 /** Settings that belong to one photo, never to a look. */
-const SOURCE_ONLY = new Set(["sourceGain", "sceneKelvin", "sourceGamut", "aspect"]);
+const SOURCE_ONLY = new Set(["sourceGain", "sceneKelvin", "sourceGamut", "aspect", "stampDate"]);
 
 export interface KinoraFile {
   format: typeof KINORA_FORMAT;
@@ -82,6 +82,7 @@ export function readKinora(text: string): ReadResult {
     "boldness", "unbake", "filmBalance", "vignette", "softness", "gauge", "bloom", "irradiation", "acutance", "aberration", "weave", "fog", "leak",
     "textureBypass", "grainType", "clump", "grainShadows", "grainMids", "grainHighs", "printGrain", "crossover", "crossoverHue", "mottle",
     "mottleFreeze", "halationHue", "flicker", "edgeColor", "rolloff", "skinBright", "skinSat", "skinTint",
+    ...BODY_KEYS,
   ]));
   for (const [k, v] of Object.entries(raw.settings ?? {})) {
     if (SOURCE_ONLY.has(k) || k === "look") continue;
