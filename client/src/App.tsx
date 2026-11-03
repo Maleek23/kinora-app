@@ -59,6 +59,16 @@ function Router() {
       <Switch>
         <ShellRoute path="/" component={Home} title="Home" description="Your photos, looks and LUTs" />
         <Route path="/lab" component={LabRoute} />
+        {/* Shareable names for the four places; the app keeps /lab and /studio as canonical paths */}
+        <Route path="/develop">
+          {() => <Redirect to={"/lab" + window.location.search} replace />}
+        </Route>
+        <Route path="/shoot">
+          <Redirect to="/lab?camera=1" replace />
+        </Route>
+        <Route path="/look-lab">
+          {() => <Redirect to={"/studio" + window.location.search} replace />}
+        </Route>
         <Route path="/visuals">
           {() => {
             window.location.href = '/';
@@ -131,7 +141,7 @@ function Router() {
 }
 
 /**
- * Edit (/lab). Signed in, its gallery and My looks sit inside the app shell;
+ * Develop (/lab). Signed in, its gallery and My looks sit inside the app shell;
  * signed out it stands alone. Either way the editor and camera go full-screen.
  */
 function LabRoute() {
@@ -139,7 +149,7 @@ function LabRoute() {
   if (isLoading) return null;
   if (!user) return <Lab />;
   return (
-    <AppShell title={NAV.edit.label} description={NAV.edit.hint} flush>
+    <AppShell title={NAV.develop.label} description={NAV.develop.hint} flush>
       <Lab inShell />
     </AppShell>
   );

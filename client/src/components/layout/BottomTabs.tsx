@@ -36,9 +36,9 @@ export function BottomTabs() {
 
   const tabs: Tab[] = [
     { key: "home", label: "Home", href: "/", icon: HomeIcon, active: location === "/" && !youOpen },
-    { key: "create", label: "Create", href: "/studio", icon: Wand2, active: under(location, "/studio") && !youOpen },
-    { key: "camera", label: "Camera", href: "/lab?camera=1", icon: Camera, active: cameraOn && !youOpen },
-    { key: "edit", label: "Edit", href: "/lab", icon: Aperture, active: under(location, "/lab") && !cameraOn && !youOpen },
+    { key: "shoot", label: "Shoot", href: "/lab?camera=1", icon: Camera, active: cameraOn && !youOpen },
+    { key: "develop", label: "Develop", href: "/lab", icon: Aperture, active: under(location, "/lab") && !cameraOn && !youOpen },
+    { key: "looklab", label: "Look Lab", href: "/studio", icon: Wand2, active: under(location, "/studio") && !youOpen },
     { key: "you", label: "You", icon: User, active: youOpen || onYouPath },
   ];
 
@@ -118,7 +118,7 @@ function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boo
         <SheetHeader className="border-b border-border px-4 py-4 text-left">
           <SheetTitle className="text-[15px] font-medium">You</SheetTitle>
           <SheetDescription className="truncate text-xs">
-            {user ? `${user.email} · ${user.tier}` : "Not signed in — Edit works without an account"}
+            {user ? `${user.email} · ${user.tier}` : "Not signed in — Shoot and Develop work without an account"}
           </SheetDescription>
         </SheetHeader>
 
@@ -135,7 +135,7 @@ function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boo
             </Link>
           )}
 
-          <p className="dash-label" style={{ marginTop: 20 }}>Tools</p>
+          <p className="dash-label" style={{ marginTop: 20 }}>LUT tools</p>
           <Row item={NAV.convert} testid="you-convert" />
           <Row item={NAV.check} testid="you-check" />
           <Row item={NAV.repair} testid="you-repair" />

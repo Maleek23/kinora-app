@@ -20,8 +20,8 @@ interface SavedLut {
 
 /**
  * Signed-in Home, built around the creative loop: your recent photos, the
- * three ways to work (edit or shoot, analyze a look, create a LUT), then the
- * LUTs you've saved. Usage is one quiet line. Rendered inside the app shell.
+ * three ways to work (shoot or develop, Look Lab, your looks), then the LUTs
+ * you've exported. Usage is one quiet line. Rendered inside the app shell.
  */
 export default function HomeDesk() {
   const { user } = useAuth();
@@ -59,13 +59,10 @@ export default function HomeDesk() {
   const generated = user.conversionsThisMonth || 0;
   const savedList = Array.isArray(saved) ? saved : [];
   const savedCount = stats?.savedPresets ?? savedList.length;
-  const latest = photos[0];
-  const analyzeHref = latest ? `/lab?photo=${encodeURIComponent(latest.id)}&analyze=1` : "/lab";
-
   const actions = [
-    { href: "/lab", img: "/media/home/asakusa-k1.jpg", title: "Edit or shoot", body: "Develop photos and video through Kinora's film looks, or open the camera.", testId: "home-open-lab" },
-    { href: analyzeHref, img: "/media/home/r34-500t.jpg", title: "Analyze a look", body: "Give Kinora 1–10 photos in a look you love and it rebuilds it for your shots.", testId: "home-open-analyze" },
-    { href: "/studio?source=image", img: "/media/home/toronto-p400.jpg", title: CREATE_CTA, body: "From a reference image, a clip, or a before/after pair. For Resolve, Premiere, CapCut and more.", testId: "home-open-studio" },
+    { href: NAV.develop.href, img: "/media/home/asakusa-k1.jpg", title: "Shoot or develop", body: "Run photos and video through Kinora's film looks, or open the camera.", testId: "home-open-lab" },
+    { href: NAV.lookLab.href, img: "/media/home/r34-500t.jpg", title: NAV.lookLab.label, body: "Match a look: give Kinora reference photos, a clip or before/after shots and it learns how they're rendered.", testId: "home-open-studio" },
+    { href: "/lab?view=looks", img: "/media/home/toronto-p400.jpg", title: "Your looks", body: "Every look you've made, ready to apply or export to Resolve, Premiere, CapCut and more.", testId: "home-open-looks" },
   ];
 
   return (
@@ -73,7 +70,7 @@ export default function HomeDesk() {
       <header className="home2-head">
         <h2 className="home2-title">What are we making today?</h2>
         <p className="home2-usage" data-testid="home-usage">
-          {user.tier} plan · {generated}{isPro ? "" : " of 3"} LUTs this month · {user.previewsToday || 0} previews today · {savedCount} saved
+          {user.tier} plan · {generated}{isPro ? "" : " of 3"} looks this month · {user.previewsToday || 0} previews today · {savedCount} saved
           {!isPro && <> · <Link href="/upgrade" className="auth-inline-link">Compare plans</Link></>}
         </p>
       </header>
@@ -98,12 +95,12 @@ export default function HomeDesk() {
         {photos.length === 0 ? (
           <Link href="/lab" className="home2-empty">
             <ImageIcon className="h-5 w-5" aria-hidden />
-            <span>No photos yet. Import one or try the sample in Edit, they stay on this device.</span>
+            <span>No photos yet. Import one or try the sample in Develop — they stay on this device.</span>
           </Link>
         ) : (
           <div className="home2-strip" data-testid="home-recent">
             {photos.map(p => (
-              <Link key={p.id} href={`/lab?photo=${encodeURIComponent(p.id)}`} className="home2-thumb" aria-label={`Edit ${p.name}`}>
+              <Link key={p.id} href={`/lab?photo=${encodeURIComponent(p.id)}`} className="home2-thumb" aria-label={`Develop ${p.name}`}>
                 {urls.get(p.id) ? <img src={urls.get(p.id)} alt="" draggable={false} /> : <span>Video</span>}
               </Link>
             ))}
@@ -128,7 +125,7 @@ export default function HomeDesk() {
           <p className="home2-note">Loading…</p>
         ) : savedList.length === 0 ? (
           <p className="home2-note" data-testid="home-saved-empty">
-            No saved LUTs yet. LUTs you create show up here.{" "}
+            No saved LUTs yet. Looks you export from Look Lab show up here.{" "}
             <Link href="/studio" className="auth-inline-link">{CREATE_CTA}</Link>
           </p>
         ) : (

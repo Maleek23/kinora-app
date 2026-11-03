@@ -14,10 +14,13 @@ export const APP_ROUTE_PREFIXES = [
   "/learn",
   "/upgrade",
   "/lab",
+  "/develop",
+  "/shoot",
+  "/look-lab",
 ];
 
 /** Routes that are app sections whether or not anyone is signed in. */
-export const PUBLIC_APP_PREFIXES = ["/lab"];
+export const PUBLIC_APP_PREFIXES = ["/lab", "/develop", "/shoot"];
 
 function matches(path: string, prefix: string): boolean {
   if (prefix === "/") return path === "/";
@@ -53,7 +56,7 @@ export function safeNext(raw: string | null | undefined): string | null {
 export function authReason(next: string | null): string | null {
   if (!next) return null;
   const path = next.split("?")[0];
-  if (path.startsWith("/studio")) return "Sign in to create LUTs. Free plan: 3 a month.";
+  if (path.startsWith("/studio") || path.startsWith("/look-lab")) return "Sign in to use Look Lab. Free plan: 3 looks a month.";
   if (path.startsWith("/upgrade")) return "Sign in to choose a plan. You start on Free — no card needed.";
   if (path.startsWith("/settings")) return "Sign in to manage your account.";
   if (path.startsWith("/convert")) return "Sign in to convert LUTs between formats.";

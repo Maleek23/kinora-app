@@ -129,22 +129,22 @@ The free route is enough to test everything.
   **RAW** (Bayer) on the main camera, or HEIF.
 - In the app: **Camera** tab → choose **ProRAW / RAW / HEIF** at the top →
   pick a lens (0.5× / 1× / Tele) → pick a look → shoot.
-- The shot lands in Edit marked **RAW**. Open it: the look is applied to the
+- The shot lands in Develop marked **RAW**. Open it: the look is applied to the
   untouched sensor data, and every slider still works.
 - Export a finished photo: it's saved straight to **Photos**.
 
 ## What to test (checklist)
 
-1. App opens, Home and Edit work with no network (turn on Airplane Mode).
+1. App opens, Home, Shoot and Develop work with no network (turn on Airplane Mode).
 2. Camera tab: live preview shows, lens buttons switch lenses, exposure −/+ works.
-3. ProRAW shot (Pro iPhones): appears in Edit with a RAW badge; looks apply;
+3. ProRAW shot (Pro iPhones): appears in Develop with a RAW badge; looks apply;
    highlights in a bright sky recover when you lower Exposure.
 4. RAW (Bayer) shot and HEIF shot both import.
 5. Compare a ProRAW shot with the same scene from Apple's Camera app: Kinora's
    should look flatter/more natural before a look, filmic after.
 6. Export photo → it appears in Photos. Export a LUT → the share sheet opens.
-7. Video: import a clip from Photos in Edit and export it; it lands in Photos.
-8. Analyze a look from 3–5 reference photos and apply it to a RAW shot.
+7. Video: import a clip from Photos in Develop and export it; it lands in Photos.
+8. Match a look in Look Lab from 3–5 reference photos and apply it to a RAW shot.
 
 ## Updating after code changes
 
@@ -176,7 +176,7 @@ Then press ▶ in Xcode again.
   preview path.
 - Manual ISO / shutter / focus / white balance exist in the native API but
   only exposure compensation has UI so far.
-- The developed image handed to the Lab is 8-bit, long edge 4032 px; the
+- The developed image handed to Develop is 8-bit, long edge 4032 px; the
   full-resolution DNG is kept in the app's Documents/Kinora folder.
 - To browse those DNGs in the Files app, add `UIFileSharingEnabled` and
   `LSSupportsOpeningDocumentsInPlace` (both `YES`) to `ios/App/App/Info.plist`.

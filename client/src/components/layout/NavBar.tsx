@@ -9,8 +9,8 @@ import { NAV } from "@/components/layout/nav-items";
 import { BackButton } from "@/components/layout/BackButton";
 
 const NAV_ITEMS = [
-  { href: NAV.create.href, label: NAV.create.label, testid: "nav-studio" },
-  { href: NAV.edit.href, label: NAV.edit.label, testid: "nav-lab" },
+  { href: NAV.develop.href, label: NAV.develop.label, testid: "nav-lab" },
+  { href: NAV.lookLab.href, label: NAV.lookLab.label, testid: "nav-studio" },
   { href: NAV.guides.href, label: NAV.guides.label, testid: "nav-workflows" },
   { href: NAV.learn.href, label: NAV.learn.label, testid: "nav-learn" },
   { href: NAV.plans.href, label: NAV.plans.label, testid: "nav-pricing" },
@@ -24,7 +24,7 @@ export function NavBar() {
 
   // Signed in, every product page lives in the app shell, so the marketing bar
   // steps aside (also while auth is still loading, to avoid a flash of it).
-  // Edit (/lab) is an app section even signed out, with its own header and
+  // Develop (/lab) is an app section even signed out, with its own header and
   // tab bar. Auth is a focused page and carries its own wordmark.
   if (
     location === "/auth" ||

@@ -36,12 +36,12 @@ export default function Workflows() {
     <PageShell
       icon={<Clapperboard className="w-7 h-7 text-primary" />}
       title="Editor guides"
-      subtitle="Take a Kinora LUT from your reference image into DaVinci Resolve, Premiere Pro, Final Cut Pro, After Effects, Avid, or CapCut — with a step-by-step recipe for each."
+      subtitle="Take a Kinora look from Look Lab or Develop into DaVinci Resolve, Premiere Pro, Final Cut Pro, After Effects, Avid, or CapCut — with a step-by-step recipe for each."
       width="lg"
       actions={
         <Link href="/studio">
           <Button className="bg-primary text-white">
-            Create a LUT <ArrowRight className="w-4 h-4 ml-2" />
+            Match a look <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
         </Link>
       }

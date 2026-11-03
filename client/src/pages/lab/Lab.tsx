@@ -119,6 +119,8 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const q = new URLSearchParams(search);
   const photoId = q.get("photo");
   const view: "gallery" | "library" = q.get("view") === "looks" ? "library" : "gallery";
+  const applyLookId = q.get("apply"); // a saved look to put on the photo being opened (from My looks)
+  const newLookId = q.get("new"); // a look just saved from Look Lab, highlighted in My looks
   const camera = q.get("camera") === "1";
   // Photos just imported can reach the URL a render before they reach `items`.
   const justAdded = useRef(new Set<string>());
@@ -207,9 +209,11 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
         />
       )}
       {active
-        ? <Editor key={active.id} item={active} onSave={save} onClose={back} />
+        ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId}
+            onApplied={() => navigate(`/lab?photo=${encodeURIComponent(active.id)}`, { replace: true })} />
         : view === "library"
-          ? <LibraryView inShell={inShell} onBack={back} />
+          ? <LibraryView inShell={inShell} onBack={back} newId={newLookId} latestPhoto={items[0] ?? null}
+              onUse={l => items[0] ? navigate(`/lab?photo=${encodeURIComponent(items[0].id)}&apply=${encodeURIComponent(l.id)}`) : navigate("/lab")} />
           : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/lab?view=looks")} onCamera={() => navigate("/lab?camera=1")} />}
     </div>
   );
@@ -239,7 +243,7 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
         <Link href="/" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" aria-label="Back to Home" data-testid="lab-back"><ArrowLeft className="h-5 w-5" /></Link>
         <div className="flex min-w-0 items-baseline gap-3">
           {!inShell && <span className="studio-mark hidden sm:inline">Kinora</span>}
-          <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Edit<span className="hidden sm:inline"> · Photos &amp; video</span></h1>
+          <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Develop<span className="hidden sm:inline"> · Photos &amp; video</span></h1>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <button type="button" onClick={onLibrary} className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]" data-testid="lab-library">
@@ -259,7 +263,7 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
           </label>
           <button type="button" onClick={onCamera} aria-label="Open camera" data-testid="lab-camera"
             className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]">
-            <Camera className="h-4 w-4" /><span className="hidden sm:inline">Camera</span>
+            <Camera className="h-4 w-4" /><span className="hidden sm:inline">Shoot</span>
           </button>
         </div>
       </header>
@@ -269,10 +273,10 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
         {loaded && items.length === 0 && (
           <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
             
-            <p className="studio-kicker">Edit · photos &amp; video</p>
+            <p className="studio-kicker">Develop · photos &amp; video</p>
             <h2 className="text-4xl font-normal leading-none tracking-[-0.04em]">Make a look once.<br />Use it everywhere.</h2>
             <p className="text-sm text-[var(--lab-muted)]">
-              Import a photo or video, shape its tone, color and texture, then check how it reads on phones, laptops, TVs and print.
+              Import a photo or video, develop it through a film look, shape its tone, colour and texture, then check how it reads on phones, laptops, TVs and print.
               Export the look as a LUT for Resolve, Premiere, Final Cut, CapCut, Photoshop and more.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
@@ -295,7 +299,7 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
                       ? setPicked(p => { const n = new Set(p); n.has(it.id) ? n.delete(it.id) : n.add(it.id); return n; })
                       : onOpen(it)}
                     className="relative aspect-square overflow-hidden bg-[var(--lab-raised)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--lab-accent)]"
-                    aria-label={`${selecting ? "Select" : "Edit"} ${it.name}`}
+                    aria-label={`${selecting ? "Select" : "Develop"} ${it.name}`}
                   >
                     {isVideo(it.blob)
                       ? <video src={`${urls.get(it.id)}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
@@ -325,7 +329,11 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
 
 // ---------------------------------------------------------------- editor
 
-function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: GalleryItem) => void; onClose: () => void }) {
+function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
+  item: GalleryItem; onSave: (i: GalleryItem) => void; onClose: () => void;
+  /** A saved look (My looks) to apply as the photo opens. */
+  applyLookId?: string | null; onApplied?: () => void;
+}) {
   const [hist, setHist] = useState<{ params: LabParams; past: LabParams[]; future: LabParams[] }>({ params: item.params, past: [], future: [] });
   const params = hist.params;
   const lastEdit = useRef<{ key: string; at: number }>({ key: "", at: 0 });
@@ -551,6 +559,23 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     onPointerLeave: () => setShowOriginal(false),
     onPointerCancel: () => setShowOriginal(false),
   };
+  // Opened from My looks with "use this look": apply it once, then drop it from the URL
+  useEffect(() => {
+    if (!applyLookId) return;
+    let alive = true;
+    library.list().then(list => {
+      const l = list.find(x => x.id === applyLookId);
+      if (!alive) return;
+      if (l) {
+        const { aspect: _keepCrop, sourceGain: _src, ...grade } = l.params; // crop and source gain belong to the photo
+        setCustom(l.custom ?? null);
+        setParams(grade);
+      }
+      onApplied?.();
+    });
+    return () => { alive = false; };
+  }, [applyLookId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const tabs = [["looks", "Looks", Sparkles], ["tone", "Tone", SlidersHorizontal], ["color", "Color", Palette], ["texture", "Texture", Film], ["crop", "Crop", Crop]] as const;
   const tabLabel = tabs.find(t => t[0] === tab)?.[1];
   const sheetDrag = useRef<number | null>(null);
@@ -880,6 +905,10 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
         : <button type="button" onClick={() => setSaving(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-save-look">
             <Bookmark className="h-4 w-4" /> Save this look to My looks
           </button>}
+      <div className="mt-1 flex items-baseline justify-between gap-2">
+        <p className="text-[13px] font-medium">Look Lab</p>
+        <Link href="/studio" className="text-xs text-[var(--lab-muted)] underline hover:text-[var(--lab-fg)]" data-testid="lab-open-looklab">Open Look Lab</Link>
+      </div>
       {analyzing
         ? <AnalyzeForm params={params} getSource={getSource} onCancel={() => setAnalyzing(false)}
             onApply={a => {
@@ -888,19 +917,19 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
               setMsg(`${a.lut.title} applied. Save it to My looks to keep it, colour and texture together.`);
             }} />
         : <button type="button" onClick={() => setAnalyzing(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-analyze">
-            <ScanSearch className="h-4 w-4" /> Analyze a look from photos
+            <ScanSearch className="h-4 w-4" /> Match a look from photos
           </button>}
       {learning
         ? <PairsForm unbake={params.unbake ?? 0} onCancel={() => setLearning(false)}
             onLearned={fit => { setCustom(fit.lut); setParams({ look: "custom", lookStrength: 1 }); setMsg(`${fit.lut.title}: average ΔE00 ${fit.deltaE.toFixed(1)} across ${fit.pairs.length} pairs. Save it to My looks to keep it.`); }} />
         : <button type="button" onClick={() => setLearning(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-learn-pairs">
-            <Layers className="h-4 w-4" /> Learn a look from pairs
+            <Layers className="h-4 w-4" /> Match from before/after shots
           </button>}
       <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-match">
-        <ImageIcon className="h-4 w-4" /> Match a reference image
+        <ImageIcon className="h-4 w-4" /> Quick match to one image
         <input type="file" accept="image/*" className="sr-only" onChange={onReference} />
       </label>
-      <p className="-mt-2 text-xs text-[var(--lab-muted)]">Pick a still whose color you love (a film frame, a movie still, an edit from another app) and Lab moves your photo's color toward it.</p>
+      <p className="-mt-2 text-xs text-[var(--lab-muted)]">A quick colour nudge toward one still. For a full look (tone, colour, texture) from several references or a clip, use <Link href="/studio" className="underline">Look Lab</Link>.</p>
       <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">
         <Upload className="h-4 w-4" /> Import a .cube LUT
         <input type="file" accept=".cube" className="sr-only" onChange={onCube} />
@@ -1132,10 +1161,24 @@ function SaveLookForm({ existing, defaultName, onSave, onCancel }: {
 }
 
 /** Every saved look, grouped by category, plus Kinora's own stocks as a pack. */
-function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void }) {
+function LibraryView({ inShell, onBack, newId, latestPhoto, onUse }: {
+  inShell: boolean; onBack: () => void;
+  /** Just saved from Look Lab: highlighted and scrolled into view. */
+  newId?: string | null;
+  latestPhoto: GalleryItem | null;
+  onUse: (l: SavedLook) => void;
+}) {
   const [looks, setLooks] = useState<SavedLook[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   useEffect(() => { library.list().then(setLooks); }, []);
+  const fresh = newId ? looks.find(l => l.id === newId) : undefined;
+  useEffect(() => {
+    if (!fresh) return;
+    setStatus(latestPhoto
+      ? `“${fresh.name}” is saved. Tap it to try it on your latest photo.`
+      : `“${fresh.name}” is saved. Import a photo in Develop to try it.`);
+    document.getElementById(`look-${fresh.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [fresh?.id, !!latestPhoto]); // eslint-disable-line react-hooks/exhaustive-deps
   const categories = useMemo(() => {
     const map = new Map<string, SavedLook[]>();
     for (const l of looks) map.set(l.category, [...(map.get(l.category) ?? []), l]);
@@ -1148,11 +1191,19 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
     catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
   };
 
-  const Card = ({ name, sub, sw, onDelete }: { name: string; sub?: string; sw: string[]; onDelete?: () => void }) => (
-    <div className="relative rounded-[10px] border border-[var(--lab-line)] bg-[var(--lab-panel)] p-2">
-      <div className="flex h-12 overflow-hidden rounded-[10px]">{sw.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
-      <div className="mt-1.5 truncate text-sm font-medium">{name}</div>
-      {sub && <div className="truncate text-xs text-[var(--lab-muted)]">{sub}</div>}
+  const Card = ({ id, name, sub, sw, onDelete, onOpen, isNew }: { id?: string; name: string; sub?: string; sw: string[]; onDelete?: () => void; onOpen?: () => void; isNew?: boolean }) => (
+    <div id={id ? `look-${id}` : undefined} className={`relative rounded-[10px] border bg-[var(--lab-panel)] p-2 ${isNew ? "border-[var(--lab-accent)] ring-2 ring-[var(--lab-accent)]" : "border-[var(--lab-line)]"}`}>
+      {onOpen
+        ? <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`Use ${name} on ${latestPhoto ? "your latest photo" : "a photo"}`} data-testid={id ? `mylook-${id}` : undefined}>
+            <div className="flex h-12 overflow-hidden rounded-[10px]">{sw.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
+            <div className="mt-1.5 truncate text-sm font-medium">{name}</div>
+            <div className="truncate text-xs text-[var(--lab-muted)]">{isNew ? "New from Look Lab · tap to use" : sub}</div>
+          </button>
+        : <>
+            <div className="flex h-12 overflow-hidden rounded-[10px]">{sw.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>
+            <div className="mt-1.5 truncate text-sm font-medium">{name}</div>
+            {sub && <div className="truncate text-xs text-[var(--lab-muted)]">{sub}</div>}
+          </>}
       {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${name}`} className="absolute right-1 top-1 rounded-[10px] bg-black/50 p-1 text-white"><Trash2 className="h-3 w-3" /></button>}
     </div>
   );
@@ -1163,14 +1214,14 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
         <button type="button" onClick={onBack} aria-label="Back to your photos" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]"><ArrowLeft className="h-5 w-5" /></button>
         <div className="flex min-w-0 items-baseline gap-3">
           {!inShell && <span className="studio-mark hidden sm:inline">Kinora</span>}
-          <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Edit · My looks</h1>
+          <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Develop · My looks</h1>
         </div>
       </header>
       <main className={`${inShell ? "" : "with-bottom-tabs "}flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]`}>
         {status && <p className="mt-3 text-xs text-[var(--lab-muted)]" role="status">{status}</p>}
         {categories.length === 0 && (
           <p className="mt-6 max-w-md text-sm text-[var(--lab-muted)]">
-            No saved looks yet. Open a photo, shape a look, then tap <b>Save this look to My looks</b> in the Looks tab and pick a category.
+            No saved looks yet. Make one in <Link href="/studio" className="underline">Look Lab</Link>, or open a photo, shape a look and tap <b>Save this look to My looks</b> in the Looks tab.
           </p>
         )}
         {categories.map(([cat, list]) => (
@@ -1182,7 +1233,8 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-              {list.map(l => <Card key={l.id} name={l.name} sub={new Date(l.created).toLocaleDateString()} sw={swatchFor(l.params, l.custom ?? null)}
+              {list.map(l => <Card key={l.id} id={l.id} name={l.name} sub={new Date(l.created).toLocaleDateString()} sw={swatchFor(l.params, l.custom ?? null)}
+                isNew={l.id === newId} onOpen={() => onUse(l)}
                 onDelete={() => { library.remove(l.id); setLooks(x => x.filter(y => y.id !== l.id)); }} />)}
             </div>
           </section>

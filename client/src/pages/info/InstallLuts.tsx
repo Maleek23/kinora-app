@@ -53,7 +53,7 @@ export default function InstallLuts() {
                       <div>
                         <h3 className="font-semibold mb-1">Download your LUT file</h3>
                         <p className="text-sm text-muted-foreground">
-                          Create a LUT with Kinora or download from your preferred source. Supported formats: .cube, .3dl, .lut
+                          Export a look from Kinora (Look Lab or Develop) or download one from your preferred source. Supported formats: .cube, .3dl, .lut
                         </p>
                       </div>
                     </div>
@@ -282,7 +282,7 @@ export default function InstallLuts() {
                       <div>
                         <h3 className="font-semibold mb-1">Download your LUT file</h3>
                         <p className="text-sm text-muted-foreground">
-                          Create a LUT with Kinora. .cube format is recommended for maximum compatibility.
+                          Export a look from Kinora as a LUT. .cube format is recommended for maximum compatibility.
                         </p>
                       </div>
                     </div>

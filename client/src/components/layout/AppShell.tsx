@@ -31,6 +31,8 @@ interface AppShellProps {
 
 function isActive(location: string, href: string) {
   if (href === "/") return location === "/";
+  // Shoot opens the camera over Develop; Develop is the page that stays current.
+  if (href.includes("?")) return false;
   return location === href || location.startsWith(href + "/");
 }
 
@@ -52,12 +54,13 @@ export function AppShell({ title, description, flush = false, children }: AppShe
       title: "Workspace",
       items: [
         { ...NAV.home, testid: "appnav-home" },
-        { ...NAV.create, testid: "appnav-studio" },
-        { ...NAV.edit, testid: "appnav-lab" },
+        { ...NAV.shoot, testid: "appnav-shoot" },
+        { ...NAV.develop, testid: "appnav-lab" },
+        { ...NAV.lookLab, testid: "appnav-studio" },
       ],
     },
     {
-      title: "Tools",
+      title: "LUT tools",
       items: [
         { ...NAV.convert, testid: "appnav-convert" },
         { ...NAV.check, testid: "appnav-analyze", locked: !canUseAnalyzer(tier) },

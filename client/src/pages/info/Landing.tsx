@@ -6,18 +6,18 @@ import { Footer } from "@/components/layout/Footer";
 const WAYS_IN = [
   {
     n: "01",
-    title: "A single still",
-    body: "One graded frame. The engine reads its palette and builds a LUT in that direction. An approximation by nature \u2014 one frame cannot show how colours moved.",
+    title: "Reference stills",
+    body: "One or many graded frames. Look Lab reads how they are rendered \u2014 tone, colour, texture \u2014 not what is in them, so a red backdrop does not paint your shot red.",
   },
   {
     n: "02",
     title: "A video clip",
-    body: "Frames are sampled across the whole clip and merged with a trimmed mean, so a single lucky frame does not decide the look.",
+    body: "Frames are sampled across the whole clip; black frames, end cards and near-duplicates are skipped, so no single frame decides the look.",
   },
   {
     n: "03",
     title: "A matched pair",
-    body: "You know both ends. Every source pixel is placed into a LUT cell and its target accumulated, so the transform is solved directly \u2014 and the residual is measured on the frames you supplied.",
+    body: "You know both ends. Every source pixel is placed and its target accumulated, so the look is solved directly \u2014 and the error is measured on the frames you supplied.",
   },
 ];
 
@@ -35,8 +35,8 @@ const TOOLS = [
     body: "Clamp out-of-range values and clear NaN points, so a LUT that trips a validator still gets through.",
   },
   {
-    name: "Presets",
-    body: "Keep finished LUTs in one place, grouped into folders, ready to reapply.",
+    name: "My looks",
+    body: "Keep your looks in one place, grouped by category, ready to reapply or export as LUTs.",
   },
 ];
 
@@ -57,7 +57,7 @@ const SHOTS = [
   {
     title: "Matched pair",
     src: "/media/shots/studio-pair.png",
-    alt: "Studio matched-pair stage with a before frame and an after frame loaded",
+    alt: "Look Lab with a before frame and an after frame loaded",
     body: "Both ends known. The LUT is solved directly and scored in \u0394E00.",
   },
   {
@@ -69,7 +69,7 @@ const SHOTS = [
   {
     title: "Preview",
     src: "/media/shots/studio-image-preview.png",
-    alt: "Studio preview comparing the original frame with the LUT-graded frame",
+    alt: "Look Lab preview comparing the original frame with the graded frame",
     body: "Drag the split to check the fit before exporting.",
   },
 ];
@@ -117,7 +117,7 @@ const PLANS: Array<{
     name: "Free",
     price: "$0",
     cadence: "to start",
-    lines: ["3 LUTs / month", "17\u00b3 grid", ".cube only", "3 saved LUTs"],
+    lines: ["3 looks / month", "17\u00b3 grid", ".cube only", "3 saved LUTs"],
     cta: "Create account",
     href: "/auth",
   },
@@ -125,7 +125,7 @@ const PLANS: Array<{
     name: "Creator",
     price: "$7",
     cadence: "per month",
-    lines: ["Unlimited LUTs", "17\u00b3 \u00b7 33\u00b3", ".cube .3dl .look", "30 saved LUTs"],
+    lines: ["Unlimited looks", "17\u00b3 \u00b7 33\u00b3", ".cube .3dl .look", "30 saved LUTs"],
     cta: "Upgrade",
     href: "/upgrade",
   },
@@ -161,18 +161,18 @@ export default function Landing() {
         {/* ---------- hero ---------- */}
         <section className="studio-hero">
           <div className="studio-hero-main">
-            <p className="studio-kicker">Colour looks for photo &amp; video</p>
-            <h1>Turn any image's colour into a LUT.</h1>
+            <p className="studio-kicker">Film looks for photo &amp; video</p>
+            <h1>Develop your shots through film.</h1>
             <p className="studio-lede">
-              Upload a still you love — or a before/after pair — and get a LUT for Resolve,
-              Premiere, Final Cut and CapCut. We show you exactly how close the match is.
+              Shoot or import, develop through modelled film stocks, or match any look you love in
+              Look Lab. Then take it to Resolve, Premiere, Final Cut and CapCut as a LUT.
             </p>
             <div className="studio-cta">
               <Link href="/studio" className="studio-btn" data-testid="landing-create">
-                Create a LUT
+                Open Look Lab
               </Link>
               <Link href="/lab" className="studio-btn-ghost" data-testid="landing-edit">
-                Edit a photo free
+                Develop a photo free
               </Link>
               <a href="#how-it-works" className="studio-link">
                 How it works
@@ -180,7 +180,7 @@ export default function Landing() {
             </div>
           </div>
           <aside className="studio-hero-note">
-            <span className="studio-kicker">What it will not do</span>
+            <span className="studio-kicker">What a LUT will not do</span>
             <p>
               A 3D LUT maps colour to colour. It cannot see where a pixel sits in the frame, so
               windows, split toning and local tone mapping survive only partly. Measured
@@ -192,7 +192,7 @@ export default function Landing() {
         {/* ---------- screenshots ---------- */}
         <section className="studio-section" id="studio-shots">
           <div className="studio-section-head">
-            <h2>Inside the studio.</h2>
+            <h2>Inside Kinora.</h2>
             <span className="studio-kicker">Source · refine · preview</span>
           </div>
           <div className="studio-shots">
@@ -310,8 +310,8 @@ export default function Landing() {
         {/* ---------- ways in ---------- */}
         <section className="studio-section" id="how-it-works">
           <div className="studio-section-head">
-            <h2>Bring a reference. Take a LUT.</h2>
-            <span className="studio-kicker">Three ways in</span>
+            <h2>Bring a reference. Take the look.</h2>
+            <span className="studio-kicker">Look Lab · three ways in</span>
           </div>
           <div className="studio-cols">
             {WAYS_IN.map((w) => (

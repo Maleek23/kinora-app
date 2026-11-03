@@ -171,13 +171,14 @@ export default function LookLab() {
   const openInDevelop = async () => {
     if (!result) return;
     const tx = result.texture;
+    const id = `looklab-${Date.now()}`;
     await library.put({
-      id: `looklab-${Date.now()}`, name: result.title, category: "Cinematic", created: Date.now(),
+      id, name: result.title, category: "Cinematic", created: Date.now(),
       params: { ...DEFAULT_PARAMS, look: "custom", lookStrength: 1, grain: tx?.grain ?? 0, grainSize: tx?.grainSize ?? 1, halation: 0, vignette: tx?.vignette ?? 0, softness: tx?.softness ?? 0 },
       custom: bakeStrength(result.lut, strength),
     });
     setSaved(true);
-    navigate("/lab?view=looks");
+    navigate(`/lab?view=looks&new=${encodeURIComponent(id)}`);
   };
 
   const reset = () => { setPhase("setup"); setResult(null); setError(null); setSaved(false); };

@@ -1,14 +1,14 @@
-# Chroma Lab
+# Kinora Develop
 
-Chroma Lab (`/lab`) is the mobile-first photo editor in CHROMA. Make a look on any device, check how it reads on other screens, and take it into any editing app.
+Develop (`/lab`, alias `/develop`) is Kinora's mobile-first photo and video editor: develop shots through film looks on any device, check how they read on other screens, and take the look into any editing app. Kinora's four places are **Shoot** (the camera, `/lab?camera=1`, alias `/shoot`), **Develop** (this editor), **Look Lab** (`/studio`, alias `/look-lab`: match a look from reference stills, a clip or before/after shots) and **Home**. "LUT" only appears where a look leaves Kinora: exports and the LUT tools.
 
 <table>
   <tr>
-    <td width="33%"><img src="images/lab-phone.png" alt="Chroma Lab editor on a phone with grain and halation" width="100%" /></td>
-    <td width="33%"><img src="images/lab-phone-export.png" alt="Chroma Lab export sheet listing formats and the apps that use them" width="100%" /></td>
+    <td width="33%"><img src="images/lab-phone.png" alt="Kinora Develop on a phone with grain and halation" width="100%" /></td>
+    <td width="33%"><img src="images/lab-phone-export.png" alt="Kinora Develop export sheet listing formats and the apps that use them" width="100%" /></td>
   </tr>
 </table>
-<img src="images/lab-desktop-device.png" alt="Chroma Lab on desktop simulating an Android phone in Vivid mode" width="100%" />
+<img src="images/lab-desktop-device.png" alt="Kinora Develop on desktop simulating an Android phone in Vivid mode" width="100%" />
 
 ## What it does
 
@@ -77,11 +77,11 @@ Each profile models typical differences (gamma, black level, peak white, saturat
 
 ## Product direction
 
-Research notes on Chromagraph Camera (Oct 2026), which shaped the Lab's UI patterns:
+Research notes on Chromagraph Camera (Oct 2026), which shaped Develop's UI patterns:
 
 - Sources: [App Store listing](https://apps.apple.com/us/app/chromagraph-camera/id6803329435), [Chromatic Applications](https://chromaticapplications.com/chromagraph/chromagraph), [AppleInsider](https://appleinsider.com/articles/26/10/28/rian-johnsons-chromagraph-camera-app-brings-his-cinematic-style-to-your-iphone-photos).
 - Patterns we adopted: a dark, photo-first editor; bottom tool tabs (Tone / Color / Texture / Crop); grain and halation as first-class texture controls; a non-destructive gallery grouped by date.
-- Where Chroma differs: users make their own looks instead of one fixed look; the looks export to every editing app; a device preview shows how a look holds up across screens.
+- Where Kinora differs: users make their own looks instead of one fixed look; the looks export to every editing app; a device preview shows how a look holds up across screens.
 - Gaps users have raised with Chromagraph that are worth covering here: output sharpening for RAW sources, and editing that's easier to learn.
 
 Next steps worth considering:

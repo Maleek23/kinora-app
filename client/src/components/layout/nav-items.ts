@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Aperture,
+  Camera,
   Wand2,
   RefreshCw,
   BarChart3,
@@ -13,7 +14,8 @@ import {
 
 /**
  * One vocabulary for every navigation surface (sidebar, marketing bar,
- * bottom tabs, footer). URL paths stay as they were; only the words changed.
+ * bottom tabs, footer). URL paths stay as they were (/lab, /studio), with
+ * /develop, /shoot and /look-lab as shareable aliases.
  */
 export interface NavEntry {
   href: string;
@@ -24,16 +26,22 @@ export interface NavEntry {
 }
 
 export const NAV = {
-  home: { key: "home", href: "/", label: "Home", hint: "Photos, looks & LUTs", icon: HomeIcon },
-  create: { key: "create", href: "/studio", label: "Create LUT", hint: "From a photo, clip or before/after", icon: Wand2 },
-  edit: { key: "edit", href: "/lab", label: "Edit", hint: "Apply looks to photos & video", icon: Aperture },
-  convert: { key: "convert", href: "/convert", label: "Convert", hint: "Change a LUT's format", icon: RefreshCw },
+  home: { key: "home", href: "/", label: "Home", hint: "Your photos, looks & exports", icon: HomeIcon },
+  shoot: { key: "shoot", href: "/lab?camera=1", label: "Shoot", hint: "Camera with film looks live", icon: Camera },
+  develop: { key: "develop", href: "/lab", label: "Develop", hint: "Film looks on photos & video", icon: Aperture },
+  lookLab: { key: "looklab", href: "/studio", label: "Look Lab", hint: "Match a look from references", icon: Wand2 },
+  convert: { key: "convert", href: "/convert", label: "Convert LUT", hint: "Change a LUT's file format", icon: RefreshCw },
   check: { key: "check", href: "/analyze", label: "Check LUT", hint: "Find banding & clipping", icon: BarChart3 },
   repair: { key: "repair", href: "/optimize", label: "Repair LUT", hint: "Smooth & fix bad points", icon: Zap },
   guides: { key: "guides", href: "/workflows", label: "Editor guides", hint: "Resolve, Premiere, CapCut…", icon: Clapperboard },
-  learn: { key: "learn", href: "/learn", label: "Learn", hint: "How colour matching works", icon: BookOpen },
+  learn: { key: "learn", href: "/learn", label: "Learn", hint: "How Kinora's colour works", icon: BookOpen },
   plans: { key: "plans", href: "/upgrade", label: "Plans", hint: "Plans & limits", icon: Crown },
 } satisfies Record<string, NavEntry>;
 
+/**
+ * Kinora's four places, in the order people work: shoot, develop through a
+ * look, match new looks in Look Lab. "LUT" only appears where files leave
+ * Kinora (exports and the LUT tools).
+ */
 /** The single primary call to action, worded the same everywhere. */
-export const CREATE_CTA = "Create a LUT";
+export const CREATE_CTA = "Match a look";

@@ -172,13 +172,14 @@ export default function Support() {
 
               <Card className="hover-elevate bg-card transition-all duration-300">
                 <CardHeader>
-                  <CardTitle className="text-lg">How does the Image-to-LUT generator work?</CardTitle>
+                  <CardTitle className="text-lg">How does Look Lab match a look?</CardTitle>
                 </CardHeader>
                 <CardContent className="text-sm text-muted-foreground">
                   <p className="mb-2">
-                    Our professional color science pipeline analyzes your reference image using CIE L*a*b* perceptual color space, 
-                    k-means clustering, and filmic tone curves to extract cinema-quality color grades. The process is verified against 
-                    CIE industry standards.
+                    Look Lab measures your references in CIE L*a*b*, the colour space built around human vision: the tone curve,
+                    the tints in shadows, mid-tones and highlights, how each colour family is rendered, and texture (grain, softness,
+                    vignette). It transfers that rendering to your shots without copying what's in the frame, and you can test the
+                    result on your own photos before exporting it as a LUT.
                   </p>
                   <Button asChild variant="ghost" className="mt-2 p-0 h-auto text-primary" data-testid="link-color-science">
                     <a href="/color-science">
@@ -193,8 +194,8 @@ export default function Support() {
                   <CardTitle className="text-lg">What's the difference between Free and paid tiers?</CardTitle>
                 </CardHeader>
                 <CardContent className="text-sm text-muted-foreground">
-                  <p className="mb-2"><strong>Free:</strong> 3 monthly Image-to-LUT generations (25MB limit), then $2.50 per use. .cube format only.</p>
-                  <p className="mb-2"><strong>Creator ($7/mo):</strong> Unlimited generations, 50MB limit, .cube/.3dl/.look formats.</p>
+                  <p className="mb-2"><strong>Free:</strong> 3 Look Lab looks a month (25MB limit), then $2.50 per use. .cube format only.</p>
+                  <p className="mb-2"><strong>Creator ($7/mo):</strong> Unlimited looks, 50MB limit, .cube/.3dl/.look formats.</p>
                   <p className="mb-2"><strong>Pro ($12/mo):</strong> All tools, 100MB limit, all formats including .lut and .xmp.</p>
                   <p><strong>Studio ($25/mo):</strong> Team features, 200MB limit, priority support.</p>
                   <Button asChild variant="ghost" className="mt-2 p-0 h-auto text-primary" data-testid="link-pricing">

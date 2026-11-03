@@ -187,7 +187,7 @@ export default function LearnMore() {
         </div>
 
         <Accordion type="single" collapsible className="space-y-4" defaultValue="generator">
-          {/* Image to LUT Generator */}
+          {/* Look Lab */}
           <AccordionItem value="generator" className="border-0">
             <Card className="bg-card border-primary/30 overflow-hidden">
               <AccordionTrigger className="px-6 py-5 hover:no-underline">
@@ -197,7 +197,7 @@ export default function LearnMore() {
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <h3 className="font-bold text-lg">Image to LUT Generator</h3>
+                      <h3 className="font-bold text-lg">Look Lab</h3>
                       <Badge className="bg-primary text-white text-xs px-2 py-0 border-0">
                         FLAGSHIP
                       </Badge>
