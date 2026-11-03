@@ -11,6 +11,7 @@
 import { DEFAULT_PARAMS, LOOKS, type CustomLut, type LabParams } from "./pipeline";
 import { LOG_SPACES } from "./logspaces";
 import type { SavedLook } from "./gallery";
+import { sanitizeGrade, type Grade } from "./grade";
 
 export const KINORA_FORMAT = "kinora-look";
 export const KINORA_VERSION = 1;
@@ -28,6 +29,8 @@ export interface KinoraFile {
   stock: { id: string; name: string } | null;
   /** Every other setting, by parameter name (colour and texture). */
   settings: Record<string, number | string | boolean>;
+  /** The colourist's grade (wheels, tone, HSL, finish, curves), by field name. */
+  grade?: Grade;
   /** Camera log format the look was last exported for (optional). */
   logSpace?: { id: string; name: string };
   /** A LUT the look builds on (imported, matched in Look Lab or learned from pairs). */
@@ -54,6 +57,7 @@ export function writeKinora(look: { name: string; params: LabParams; custom?: Cu
     format: KINORA_FORMAT, version: KINORA_VERSION, name: look.name, created: new Date().toISOString(), app: "Kinora",
     stock: look.params.look === "custom" ? { id: "custom", name: "Custom LUT" } : stock ? { id: stock.id, name: stock.name } : null,
     settings,
+    ...(look.params.grade ? { grade: look.params.grade } : {}),
     ...(space ? { logSpace: { id: space.id, name: space.name } } : {}),
     ...(look.custom ? { custom: {
       title: look.custom.title, size: look.custom.size, encoding: "float32-le-base64" as const,
@@ -83,6 +87,10 @@ export function readKinora(text: string): ReadResult {
     if (SOURCE_ONLY.has(k) || k === "look") continue;
     if (!known.has(k)) { warnings.push(`Skipped an unknown setting “${k}”.`); continue; }
     (params as unknown as Record<string, unknown>)[k] = v;
+  }
+  if (raw.grade !== undefined) {
+    const g = sanitizeGrade(raw.grade);
+    if (g) params.grade = g; else warnings.push("The grade in this file couldn't be read and was left out.");
   }
   // Stock by id, then by display name; never by position
   const want = raw.stock;

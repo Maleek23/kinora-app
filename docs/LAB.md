@@ -80,7 +80,7 @@ Each profile models typical differences (gamma, black level, peak white, saturat
 Research notes on Chromagraph Camera (Oct 2026), which shaped Develop's UI patterns:
 
 - Sources: [App Store listing](https://apps.apple.com/us/app/chromagraph-camera/id6803329435), [Chromatic Applications](https://chromaticapplications.com/chromagraph/chromagraph), [AppleInsider](https://appleinsider.com/articles/26/10/28/rian-johnsons-chromagraph-camera-app-brings-his-cinematic-style-to-your-iphone-photos).
-- Patterns we adopted: a dark, photo-first editor; bottom tool tabs (Tone / Color / Texture / Crop); grain and halation as first-class texture controls; a non-destructive gallery grouped by date.
+- Patterns we adopted: a dark, photo-first editor; bottom tool tabs (Looks / Grade / Texture / Crop); grain and halation as first-class texture controls; a non-destructive gallery grouped by date.
 - Where Kinora differs: users make their own looks instead of one fixed look; the looks export to every editing app; a device preview shows how a look holds up across screens.
 - Gaps users have raised with Chromagraph that are worth covering here: output sharpening for RAW sources, and editing that's easier to learn.
 
@@ -90,3 +90,13 @@ Next steps worth considering:
 2. Save looks to the account so they sync between phone and desktop.
 3. Live camera with the look applied in the viewfinder (native wrapper, e.g. Capacitor).
 4. Send a look straight to Resolve through the existing Resolve bridge.
+
+
+## Grade → Film → Texture
+
+Develop's **Grade** tab is a colourist's grade around the film stock (see `client/src/lib/lab/grade.ts`):
+
+- **Before the film (scene-referred, on DaVinci Intermediate log codes):** Lift / Gamma / Gain wheels that drive a standard ASC CDL (offset / power / slope per channel + saturation; exact values under *Exact values*), log contrast around a pivot (default mid grey), whites, blacks, and six-vector HSL (red, yellow, green, cyan, blue, magenta × hue / saturation / luminance) with an optional *Protect skin*.
+- **After the film (display-referred):** vibrance, fade (blacks toward grey, white stays), split tone (shadow and highlight hue/amount, balance) and curves (RGB master + per channel, Hue vs Sat, Hue vs Hue).
+- The earlier Tone and Color sliders (exposure, temperature/tint, contrast, highlights/shadows, roll-off, saturation, skin, film white balance) moved into the Grade tab unchanged.
+- Everything colour bakes into the same 3D LUT: the preview, photo/video export, every LUT export (including the camera-log LUTs for Resolve) and `.kinora` look files (stored under `grade`) all carry the grade. A grade at its defaults is skipped, so older edits render exactly as before.

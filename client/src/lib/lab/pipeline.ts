@@ -9,6 +9,7 @@
 
 import { DEFAULT_SCENE_K, applyMatrix, filmBalanceMatrix, stockBalanceK } from "./filmbalance";
 import { fitToGamut } from "./logspaces";
+import { gradePre, gradePost, type Grade } from "./grade";
 import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId, type FilmOptions } from "./filmsim/sim";
 
 export type Vec3 = [number, number, number];
@@ -69,6 +70,8 @@ export interface LabParams {
   skinBright?: number;   // -1..1 skin tones only, soft-masked
   skinSat?: number;      // -1..1
   skinTint?: number;     // -1..1 toward magenta (+) or yellow (-)
+  /** The colourist's grade: wheels/CDL, log contrast, HSL before the film; finish and curves after. See grade.ts. */
+  grade?: Grade;
   aspect: string;      // id from ASPECTS
 }
 
@@ -507,6 +510,8 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
 const P3_TO_REC709 = [[1.2249401, -0.2249404, 0], [-0.0420569, 1.0420571, 0], [-0.0196376, -0.0786361, 1.0982735]];
 
 export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
+  // Grade → Film → Texture: the colourist's pre-film grade comes first, in scene light
+  lin = gradePre(lin, p.grade);
   // Film white balance: the stock sees the scene light, not the camera's correction of it
   if (p.filmBalance) {
     const st = LOOKS.find(x => x.id === p.look);
@@ -553,6 +558,8 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
   if (p.rolloff) o = rolloffHighlights(o, p.rolloff);
   if (p.skinBright || p.skinSat || p.skinTint) o = skinAdjust(o, p.skinBright ?? 0, p.skinSat ?? 0, p.skinTint ?? 0);
   if (p.saturation !== 0) o = sat(o, 1 + p.saturation);
+  // Finishing after the print: vibrance, split tone, fade, curves
+  o = gradePost(o, p.grade);
   return o.map(clamp01) as Vec3;
 }
 

@@ -19,6 +19,8 @@ import { GAUGES, textureState, type Gauge } from "@/lib/lab/texture";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { CameraView } from "./Camera";
+import { Chip, Group, More, Slider } from "./controls";
+import { GradePanel } from "./GradePanel";
 import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
 import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildLook, combine, measure, type Analysis, type LookProfile, type LookStrengths } from "@/lib/lab/analyzer";
 import { dngToImage, isDng } from "@/lib/lab/dng";
@@ -26,7 +28,7 @@ import { arrange, lookKey, renderThumb, useLookPrefs } from "@/lib/lab/looklib";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
-type Tab = "looks" | "tone" | "color" | "texture" | "crop";
+type Tab = "looks" | "grade" | "texture" | "crop";
 type SourcePixels = { data: Uint8ClampedArray; width: number; height: number };
 
 /* Kinora's own design tokens, so Lab follows the platform palette and its light/dark mode */
@@ -437,7 +439,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   const eff = useMemo(() => ({ ...params, sceneKelvin: params.sceneKelvin ?? estK }), [params, estK]);
 
   // Re-bake the LUT whenever color settings change
-  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, eff.sceneKelvin, custom?.title]);
+  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.grade, eff.sceneKelvin, custom?.title]);
   const neutralLut = useMemo(() => identityLut(17), []); // the untouched source
   useEffect(() => {
     const r = rendererRef.current; if (!r) return;
@@ -575,7 +577,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     return () => { alive = false; };
   }, [applyLookId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tabs = [["looks", "Looks", Sparkles], ["tone", "Tone", SlidersHorizontal], ["color", "Color", Palette], ["texture", "Texture", Film], ["crop", "Crop", Crop]] as const;
+  const tabs = [["looks", "Looks", Sparkles], ["grade", "Grade", SlidersHorizontal], ["texture", "Texture", Film], ["crop", "Crop", Crop]] as const;
   const tabLabel = tabs.find(t => t[0] === tab)?.[1];
   const sheetDrag = useRef<number | null>(null);
 
@@ -667,19 +669,13 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
         <h2 className="hidden px-5 pb-1 pt-5 text-sm font-medium lg:block">{tabLabel}</h2>
         <div className={`overflow-y-auto overscroll-contain px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-1 transition-[max-height] duration-200 ease-out lg:max-h-none lg:flex-1 lg:px-5 ${panelOpen ? "max-h-[60dvh]" : "max-h-[32dvh]"}`}>
           {tab === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} thumbSrc={thumbSrc} />}
-          {tab === "tone" && (
-            <div className="grid gap-4">
-              <Slider label="Exposure" unit=" EV" min={-2} max={2} step={0.05} value={params.exposure} onChange={v => setParams({ exposure: v })} />
-              <Slider label="Contrast" min={-1} max={1} value={params.contrast} onChange={v => setParams({ contrast: v })} />
-              <Slider label="Highlights" min={-1} max={1} value={params.highlights} onChange={v => setParams({ highlights: v })} />
-              <Slider label="Shadows" min={-1} max={1} value={params.shadows} onChange={v => setParams({ shadows: v })} />
-              <Slider label="Highlight roll-off" min={-1} max={1} value={params.rolloff ?? 0} onChange={v => setParams({ rolloff: v })} />
-              <More label="Skin">
-                <Slider label="Skin brightness" min={-1} max={1} value={params.skinBright ?? 0} onChange={v => setParams({ skinBright: v })} />
-                <Slider label="Skin saturation" min={-1} max={1} value={params.skinSat ?? 0} onChange={v => setParams({ skinSat: v })} />
-                <Slider label="Skin tint" min={-1} max={1} value={params.skinTint ?? 0} onChange={v => setParams({ skinTint: v })} track="linear-gradient(90deg,#d6b24a,#9a9a9a,#c460a4)" />
-                <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Only skin tones move, softly masked. Tint: left toward golden, right toward rosy.</p>
-              </More>
+          {tab === "grade" && (
+            <GradePanel params={params} setParams={setParams} lightNotes={<>
+              <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-film-balance-note">{
+                LOOKS.find(l => l.id === params.look)?.sim
+                  ? `Film white balance: film can't white-balance, so tungsten stocks shot in daylight go teal and daylight stocks under lamps go orange. 100% renders it as the film and a lab scan would${eff.sceneKelvin ? ` (light here: about ${Math.round(eff.sceneKelvin / 100) * 100} K${params.sceneKelvin ? ", from the photo's metadata" : ", estimated"})` : ""}.`
+                  : "Film white balance works with the Film looks."
+              }</p>
               <Slider label="Undo phone processing" min={0} max={1} value={params.unbake ?? 0} onChange={v => setParams({ unbake: v })} percent />
               <p className="text-xs leading-relaxed text-[var(--lab-muted)]">{sourceNote(item.blob)}</p>
               {item.info && describeSource(item.info) && (
@@ -689,20 +685,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                   {item.info.gainMap && ". The HDR highlight data in this photo isn't used on the web yet (the iPhone app will)."}
                 </p>
               )}
-            </div>
-          )}
-          {tab === "color" && (
-            <div className="grid gap-4">
-              <Slider label="Temperature" min={-1} max={1} value={params.temperature} onChange={v => setParams({ temperature: v })} track="linear-gradient(90deg,#5b8fd6,#9a9a9a,#e0a04a)" />
-              <Slider label="Tint" min={-1} max={1} value={params.tint} onChange={v => setParams({ tint: v })} track="linear-gradient(90deg,#4fa86a,#9a9a9a,#c460b4)" />
-              <Slider label="Saturation" min={-1} max={1} value={params.saturation} onChange={v => setParams({ saturation: v })} />
-              <Slider label="Film white balance" min={0} max={1} value={params.filmBalance ?? 0} onChange={v => setParams({ filmBalance: v })} percent />
-              <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-film-balance-note">{
-                LOOKS.find(l => l.id === params.look)?.sim
-                  ? `Film can't white-balance: tungsten stocks shot in daylight go teal, daylight stocks under lamps go orange. 100% renders it as the film and a lab scan would${eff.sceneKelvin ? ` (light here: about ${Math.round(eff.sceneKelvin / 100) * 100} K${params.sceneKelvin ? ", from the photo's metadata" : ", estimated"})` : ""}.`
-                  : "Film white balance works with the Film looks."
-              }</p>
-            </div>
+            </>} />
           )}
           {tab === "texture" && (
             <div className="grid gap-5" data-testid="lab-texture">
@@ -1346,57 +1329,7 @@ function DeviceFrame({ frame, w, h, children }: { frame: DeviceProfile["frame"];
   return <div className={`overflow-hidden ${styles[frame]}`} style={{ width: w, height: h, boxSizing: "content-box" }}>{children}</div>;
 }
 
-function Slider({ label, value, onChange, min, max, step = 0.01, unit = "", defaultValue = 0, track, percent }: {
-  label: string; value: number; onChange: (v: number) => void; min: number; max: number; step?: number;
-  unit?: string; defaultValue?: number; track?: string; percent?: boolean;
-}) {
-  const id = `lab-${label.toLowerCase().replace(/\W+/g, "-")}`;
-  const shown = percent ? `${Math.round(value * 100)}%` : `${value > 0 && min < 0 ? "+" : ""}${value.toFixed(2)}${unit}`;
-  const [dragging, setDragging] = useState(false);
-  const tap = useRef({ x: 0, last: 0 });
-  // Filled track: from the slider's rest point to the value (centre-out for two-sided sliders)
-  const pct = ((value - min) / (max - min)) * 100;
-  const rest = ((Math.min(max, Math.max(min, defaultValue)) - min) / (max - min)) * 100;
-  const fill = { "--from": `${Math.min(pct, rest)}%`, "--to": `${Math.max(pct, rest)}%` } as React.CSSProperties;
-  return (
-    <div className="grid gap-1">
-      <div className="flex items-center justify-between">
-        <label htmlFor={id} className="text-[13px] font-medium text-[var(--lab-fg)]">{label}</label>
-        <button type="button" onClick={() => onChange(defaultValue)} aria-label={`Reset ${label}`} title="Reset"
-          className="-mr-2 min-h-[32px] rounded-full px-2 font-mono text-xs tabular-nums text-[var(--lab-muted)] transition-colors duration-150 hover:bg-[var(--lab-raised)] hover:text-[var(--lab-fg)]">{shown}</button>
-      </div>
-      <div className="relative">
-        {dragging && (
-          <span aria-hidden className="pointer-events-none absolute -top-7 z-10 -translate-x-1/2 rounded-full bg-[var(--lab-fg)] px-2 py-0.5 font-mono text-xs tabular-nums text-[var(--lab-bg)] shadow"
-            style={{ left: `calc(${pct}% + ${(0.5 - pct / 100) * 26}px)` }}>{shown}</span>
-        )}
-        <input id={id} type="range" min={min} max={max} step={step} value={value}
-          onChange={e => onChange(Number(e.target.value))}
-          onPointerDown={e => { setDragging(true); tap.current.x = e.clientX; }}
-          onPointerUp={e => {
-            setDragging(false);
-            // Double-tap (or double-click) resets; a drag doesn't count as a tap
-            if (Math.abs(e.clientX - tap.current.x) > 6) { tap.current.last = 0; return; }
-            const now = Date.now();
-            if (now - tap.current.last < 320) { onChange(defaultValue); tap.current.last = 0; } else tap.current.last = now;
-          }}
-          onPointerCancel={() => setDragging(false)}
-          onBlur={() => setDragging(false)}
-          className="lab-range w-full"
-          style={track ? ({ ...fill, "--lab-track": track } as React.CSSProperties) : fill} />
-      </div>
-    </div>
-  );
-}
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={on}
-      className={`min-h-[44px] rounded-full border px-4 text-sm transition-colors duration-150 ${on ? "border-[var(--lab-accent)] bg-[var(--lab-accent)] text-[var(--lab-accent-fg)]" : "border-[var(--lab-line)] text-[var(--lab-fg)] hover:border-[var(--lab-muted)]"}`}>
-      {children}
-    </button>
-  );
-}
 
 function PillButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return <button type="button" onClick={onClick} className="min-h-[44px] rounded-full border border-[var(--lab-line)] bg-[var(--lab-panel)] px-5 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]">{children}</button>;
@@ -1431,22 +1364,4 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="grid gap-3" aria-label={title}>
-      <h3 className="text-xs font-medium uppercase tracking-[0.08em] text-[var(--lab-muted)]">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
-function More({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <details className="group grid gap-3">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm text-[var(--lab-muted)] hover:text-[var(--lab-fg)]">
-        <span aria-hidden className="transition-transform group-open:rotate-90">›</span>{label}
-      </summary>
-      <div className="grid gap-4 pt-1">{children}</div>
-    </details>
-  );
-}
