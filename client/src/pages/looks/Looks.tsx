@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
-  Aperture, BarChart3, Check, Copy, Download, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Star, Trash2, Wand2, X, Zap,
+  Aperture, BarChart3, Check, Copy, Download, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Star, Trash2, Upload, Wand2, X, Zap,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { NAV } from "@/components/layout/nav-items";
 import { canUseAnalyzer, canUseOptimizer, type TierType } from "@shared/tiers";
 import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, sectionOf, type CustomLut, type LabParams, type LookSection } from "@/lib/lab/pipeline";
 import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
+import { readKinora, writeKinora } from "@/lib/lab/lookfile";
 import { LOG_SPACES, lastLogSpace, rememberLogSpace } from "@/lib/lab/logexport";
 import {
   allCategories, builtinParams, cubeFor, download, duplicateLook, haldFor, logCubeFor, lookKey, lutPack, prefs, previewPick, refreshPreviewSource, slug,
@@ -193,6 +194,21 @@ export default function Looks() {
         <button type="button" className="looks-btn" onClick={() => setCategoriesOpen(true)} data-testid="looks-categories">
           <FolderInput className="h-4 w-4" aria-hidden /> Categories
         </button>
+        <label className="looks-btn" data-testid="looks-import" title="Open a .kinora look file">
+          <Upload className="h-4 w-4" aria-hidden /> Import
+          <input type="file" accept=".kinora,application/json" multiple className="sr-only" data-testid="looks-import-input" onChange={async e => {
+            const files = Array.from(e.target.files ?? []); e.target.value = "";
+            const notes: string[] = []; let added = 0;
+            for (const f of files) {
+              try {
+                const { look, warnings } = readKinora(await f.text());
+                await library.put(look); setSaved(s => [look, ...s]); added++;
+                notes.push(...warnings);
+              } catch (err) { notes.push(`${f.name}: ${(err as Error).message}`); }
+            }
+            setStatus(`${added ? `Imported ${added} look${added === 1 ? "" : "s"}.` : "Nothing imported."}${notes.length ? " " + notes.join(" ") : ""}`);
+          }} />
+        </label>
       </div>
 
       <div className="looks-shownon" role="radiogroup" aria-label="Show Kinora looks on">
@@ -306,6 +322,7 @@ export default function Looks() {
             try {
               if (kind === "cube33" || kind === "cube65") await download(cubeFor(l, kind === "cube33" ? 33 : 65), `${slug(l.name)}${kind === "cube65" ? "_65" : ""}.cube`);
               else if (kind === "hald") await download(await haldFor(l), `${slug(l.name)}_hald.png`);
+              else if (kind === "kinora") await download(new Blob([writeKinora({ ...l, category: menu.saved?.category, origin: menu.saved?.origin }, lastLogSpace().id)], { type: "application/json" }), `${slug(l.name)}.kinora`);
               setStatus(`Exported ${l.name}.`);
             } catch (err) { setStatus((err as Error).message || "Export failed."); }
           }}
@@ -364,7 +381,7 @@ export default function Looks() {
 function LookMenu({ entry, thumb, fav, hidden, onClose, onApply, onRename, onMove, onFav, onHide, onDuplicate, onDelete, onExport, onLogExport }: {
   entry: Entry; thumb?: string; fav: boolean; hidden: boolean; onClose: () => void;
   onApply: () => void; onRename: (name: string) => void; onMove: () => void; onFav: () => void; onHide: () => void;
-  onDuplicate: () => void; onDelete: () => void; onExport: (k: "cube33" | "cube65" | "hald") => void;
+  onDuplicate: () => void; onDelete: () => void; onExport: (k: "cube33" | "cube65" | "hald" | "kinora") => void;
   onLogExport: (spaceId: string, size: 33 | 65, onProgress: (f: number) => void) => Promise<void>;
 }) {
   const [renaming, setRenaming] = useState(false);
@@ -407,6 +424,7 @@ function LookMenu({ entry, thumb, fav, hidden, onClose, onApply, onRename, onMov
         <button type="button" className="looks-btn" onClick={() => onExport("cube33")} data-testid="look-export-cube33"><Download className="h-4 w-4" aria-hidden /> .cube</button>
         <button type="button" className="looks-btn" onClick={() => onExport("cube65")}>.cube 65</button>
         <button type="button" className="looks-btn" onClick={() => onExport("hald")}>HALD</button>
+        <button type="button" className="looks-btn" onClick={() => onExport("kinora")} data-testid="look-export-kinora">.kinora</button>
       </div>
       <p className="looks-panel-note">.cube and HALD expect Rec.709 / sRGB footage: Premiere, Final Cut, CapCut, LumaFusion, Photoshop.</p>
       <div className="looks-log">

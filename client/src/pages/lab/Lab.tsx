@@ -16,6 +16,7 @@ import {
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { GAUGES, textureState, type Gauge } from "@/lib/lab/texture";
+import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { CameraView } from "./Camera";
 import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
@@ -793,7 +794,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
           </div>
         </Sheet>
       )}
-      {sheet === "export" && <ExportSheet onLogExport={exportLogLut} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
+      {sheet === "export" && <ExportSheet onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
     </div>
   );
 }
@@ -1237,8 +1238,9 @@ function ToLooks({ newId }: { newId?: string | null }) {
   return null;
 }
 
-function ExportSheet({ video, defaultName, onExport, onLogExport, onClose }: {
+function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onClose }: {
   video: boolean; defaultName: string;
+  onKinora: (name: string) => Promise<unknown> | void;
   onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
   onLogExport: (spaceId: string, size: number, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
   onClose: () => void;
@@ -1273,6 +1275,14 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onClose }: {
               {t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? (t.id === "video" ? `${fmt?.frameAccurate ? "Rendering" : "Recording"} ${Math.round(progress * 100)}%` : "Working…") : `.${t.id === "video" ? fmt?.ext ?? "mp4" : t.ext}`}</span>
             </div>
             <div className="text-xs text-[var(--lab-muted)]">{t.apps}</div>
+          </button>
+        ))}
+        {[0].map(k => (
+          <button key={"kinora" + k} type="button" disabled={!!busy} data-testid="lab-export-kinora"
+            onClick={async () => { setStatus(null); try { await onKinora(name); setStatus("Kinora look file ready."); } catch (e) { setStatus((e as Error).message || "Export failed."); } }}
+            className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
+            <div className="flex items-center justify-between text-sm font-medium">Kinora look file<span className="text-xs text-[var(--lab-muted)]">.kinora</span></div>
+            <div className="text-xs text-[var(--lab-muted)]">Every setting, colour and texture, as plain text: share it, keep it with a project, open it on another device</div>
           </button>
         ))}
       </div>
