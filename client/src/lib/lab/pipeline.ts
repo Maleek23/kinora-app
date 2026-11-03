@@ -194,7 +194,17 @@ export const sectionOf = (s: Stock): LookSection => s.section ?? (s.group === "C
  * saturation; toe lifts the deepest blacks just enough to keep detail; shoulder
  * eases the brightest values into white.
  */
-export interface Finish { greenBend: number; blueBend: number; chroma: number; toe: number; shoulder: number; warmMid?: number; midContrast?: number }
+export interface Finish {
+  greenBend: number; blueBend: number; chroma: number; toe: number; shoulder: number; warmMid?: number; midContrast?: number;
+  /** Print colour in the shadows / highlights as an OkLab [a, b] push; both fade to zero at mid grey, so grey stays neutral. */
+  shadowTint?: [number, number]; highlightTint?: [number, number];
+  /** Matte black: raises the floor of the print (OkLab L). */
+  fade?: number;
+  /** Extra chroma where colours are already strong (>1) or calmer there (<1): slide punch vs. pastel. */
+  chromaHi?: number;
+  /** Red/orange hues bent toward magenta (−) or yellow (+), degrees. */
+  redBend?: number;
+}
 
 /** The neutral base every look mixes against (look strength / boldness). */
 const NEUTRAL: Stock = { id: "neutral", group: "Classic", name: "Kinora Neutral", note: "Filmic roll-off with true color. A clean base for everything else.",
@@ -217,7 +227,6 @@ export const SIGNATURE: Stock = {
   ...NEUTRAL, id: "kinora-k1", group: "Film", section: "Signature", name: "K-1 Kinora Print", sim: "kodak5207-2383",
   note: "The Kinora house look: dense print blacks with detail, soft highlights, even warm skin, quiet cyan-leaning greens and blues.",
   simOpts: { crossover: 0.15, saturation: 0.92 },
-  finish: { greenBend: 14, blueBend: 10, chroma: 0.92, toe: 0.02, shoulder: 0.35, warmMid: 0.25, midContrast: 0.12 },
   texture: { grain: 0.2, halation: 0.25, grainSize: 1, halationRadius: 0.5 },
 };
 
@@ -261,6 +270,44 @@ export const FILM_LOOKS: Stock[] = [
   film("film-m400", "M-400 Grit", "kodakTriX400-2302", "Classic 400-speed black and white negative printed on B&W print film: gritty mids, bright whites.", "Black & White"),
   film("film-m250", "M-250 Cine Mono", "kodak5222-2302", "Black and white cinema negative on B&W print film: smooth tones, deep blacks, silvery highlights.", "Black & White"),
 ];
+
+/**
+ * Per-look character on top of the simulation: what makes each stock read as
+ * itself at a glance. The simulator gets the physics right, but several stocks
+ * land close together once printed; these finishes push each toward its
+ * identity (print tints fade out at mid grey, so grey stays neutral).
+ */
+const CHARACTER: Record<string, Pick<Stock, "finish" | "simOpts" | "texture">> = {
+  "kinora-k1": {
+    finish: { greenBend: 30, blueBend: 18, chroma: 0.86, toe: 0.012, shoulder: 0.4, warmMid: 0.45, midContrast: 0.34, shadowTint: [-0.022, -0.012], highlightTint: [0.008, 0.016] },
+  },
+  "film-250d": {
+    finish: { greenBend: -6, blueBend: -2, chroma: 1.14, chromaHi: 1.05, toe: 0.01, shoulder: 0.25, midContrast: 0.06, highlightTint: [0.004, 0.012] },
+  },
+  "film-500t": {
+    simOpts: { crossover: 0.35 },
+    finish: { greenBend: 0, blueBend: 0, chroma: 0.76, toe: 0.025, shoulder: 0.5, midContrast: -0.08, fade: 0.04, shadowTint: [-0.012, 0.01], highlightTint: [0.02, 0.04] },
+    texture: { grain: 0.32, halation: 0.55, grainSize: 1.15, halationRadius: 0.6 },
+  },
+  "film-p400": {
+    finish: { greenBend: 6, blueBend: 6, chroma: 0.84, chromaHi: 0.85, toe: 0.05, shoulder: 0.55, midContrast: -0.18, warmMid: 0.2, fade: 0.025, shadowTint: [0.004, -0.008], highlightTint: [0.01, 0.016] },
+    texture: { grain: 0.18, halation: 0.12, grainSize: 0.95, halationRadius: 0.5 },
+  },
+  "film-e100": {
+    finish: { greenBend: -6, blueBend: -5, chroma: 1.22, chromaHi: 1.12, toe: 0, shoulder: 0.25, midContrast: 0.24, shadowTint: [-0.004, -0.012] },
+    texture: { grain: 0.1, halation: 0.1, grainSize: 0.85, halationRadius: 0.4 },
+  },
+  "film-v50": {
+    finish: { greenBend: -10, blueBend: -6, chroma: 1.3, chromaHi: 1.2, toe: -0.01, shoulder: 0.15, midContrast: 0.34, redBend: -6, shadowTint: [0.012, -0.016] },
+    texture: { grain: 0.08, halation: 0.05, grainSize: 0.8, halationRadius: 0.4 },
+  },
+};
+for (const s of FILM_LOOKS) {
+  const c = CHARACTER[s.id]; if (!c) continue;
+  if (c.finish) s.finish = c.finish;
+  if (c.simOpts) s.simOpts = { ...s.simOpts, ...c.simOpts };
+  if (c.texture) s.texture = c.texture;
+}
 
 const CLASSIC: ClassicStock[] = [
   { id: "cine-day", name: "Cine Daylight", note: "Cinema negative printed warm: rich skin, cyan-leaning shadows, creamy highlights.",
@@ -547,10 +594,16 @@ export function applyFinish(c: Vec3, f: Finish): Vec3 {
   L = L + f.toe * (1 - smooth(0, 0.35, L));
   // Shoulder: same value at the join and at white, flatter slope into white
   if (f.shoulder) { const k = 0.7; if (L > k) { const x = Math.min(1, (L - k) / (1 - k)); L = k + (1 - k) * (x + f.shoulder * 0.5 * x * x * (1 - x)); } }
-  let a = C * Math.cos(h), b = C * Math.sin(h);
   // Even out skin: pull orange-ish hues (OkLab ~30..80°) toward a warm-neutral 55°
   // and calm their chroma a touch. Greys have no hue, so they stay neutral.
   if (f.warmMid) { const d = (h / deg - 55 + 540) % 360 - 180, w = Math.max(0, 1 - Math.abs(d) / 35); h -= d * f.warmMid * w * deg; }
+  if (f.chromaHi && f.chromaHi !== 1) C *= 1 + (f.chromaHi - 1) * smooth(0.04, 0.16, C);
+  if (f.redBend) h = bendHue(h, 30, 40, f.redBend > 0 ? 90 : -30, Math.abs(f.redBend));
+  let a = C * Math.cos(h), b = C * Math.sin(h);
+  // Print tints: shadows and highlights only, nothing at mid grey
+  if (f.shadowTint) { const w = 1 - smooth(0.12, 0.52, L); a += f.shadowTint[0] * w; b += f.shadowTint[1] * w; }
+  if (f.highlightTint) { const w = smooth(0.62, 0.92, L); a += f.highlightTint[0] * w; b += f.highlightTint[1] * w; }
+  if (f.fade) L = f.fade + (1 - f.fade) * L;
   const L2 = L + 0.3963377774 * a + 0.2158037573 * b, M2 = L - 0.1055613458 * a - 0.0638541728 * b, S2 = L - 0.0894841775 * a - 1.2914855480 * b;
   const l3 = L2 ** 3, m3 = M2 ** 3, s3 = S2 ** 3;
   const out: Vec3 = [
