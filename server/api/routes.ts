@@ -10,6 +10,7 @@ import { analyzeImage } from "../features/lut/analyzer";
 import { generateLUT, applyLUTToImage } from "../features/lut/generator";
 import { generateVideoLUT, lutPointsToMap } from "../features/lut/video";
 import { generatePairedLUT } from "../features/lut/paired";
+import { buildLookFromReferences } from "../features/lut/reference-look";
 import { DEFAULT_SEED } from "../features/lut/color-science";
 import { parseLUT, convertLUT, type ParsedLUT } from "../features/lut/parser";
 import { lutGenerationSchema, extendedLutGenerationSchema, batchLutRequestSchema } from "@shared/schema";
@@ -613,7 +614,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const parsedSeed = parseInt((req.body as any)?.seed, 10);
       const seed = Number.isFinite(parsedSeed) ? parsedSeed : DEFAULT_SEED;
 
-      const lutData = await generateLUT(
+      // Look Lab engine (shared with Develop's "Analyze a look"): transfers the
+      // reference's rendering, not its content. engine=legacy keeps the old
+      // cluster-based generator for API callers that rely on it.
+      const useLegacy = (req.body as any)?.engine === "legacy";
+      const look = useLegacy ? null : await buildLookFromReferences({
+        images: [{ name: "reference", data: imageBuffer }],
+        gridSize: parseInt(gridSize), format: requestedFormat, precision, intensity,
+      });
+      const lutData = look ? look.lutData : await generateLUT(
         imageBuffer,
         parseInt(gridSize),
         intensity,
@@ -633,10 +642,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Generate preview image if requested
       let previewData: string | undefined;
       if (exportPreview) {
-        const { getLUTMap } = await import("../features/lut/generator");
-        const lutMap = await getLUTMap(imageBuffer, parseInt(gridSize));
-        const previewBuffer = await applyLUTToImage(imageBuffer, lutMap, parseInt(gridSize), intensity);
-        previewData = `data:image/jpeg;base64,${previewBuffer.toString("base64")}`;
+        if (look) {
+          // Intensity is already baked into the look's map
+          const previewBuffer = await applyLUTToImage(imageBuffer, lutPointsToMap(look.lutMap, parseInt(gridSize)), parseInt(gridSize), 100);
+          previewData = `data:image/jpeg;base64,${previewBuffer.toString("base64")}`;
+        } else {
+          const { getLUTMap } = await import("../features/lut/generator");
+          const lutMap = await getLUTMap(imageBuffer, parseInt(gridSize));
+          const previewBuffer = await applyLUTToImage(imageBuffer, lutMap, parseInt(gridSize), intensity);
+          previewData = `data:image/jpeg;base64,${previewBuffer.toString("base64")}`;
+        }
       }
 
       // Increment usage counter only after successful generation
@@ -661,6 +676,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         format,
         gridSize,
         previewData,
+        ...(look ? { traits: look.traits, texture: look.texture, report: look.report } : {}),
       });
     } catch (error) {
       console.error("LUT generation error:", error);
@@ -741,6 +757,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const parsedVideoSeed = parseInt(req.body.seed, 10);
       const videoSeed = Number.isFinite(parsedVideoSeed) ? parsedVideoSeed : DEFAULT_SEED;
 
+      if (req.body.engine !== "legacy") {
+        const look = await buildLookFromReferences({
+          videos: [{ name: file.originalname || "clip", data: file.buffer }],
+          gridSize: parseInt(gridSize), format, precision, intensity,
+          framesPerVideo: Math.max(8, Math.min(48, Number.isFinite(frameCount) ? frameCount * 3 : 24)),
+        });
+        await incrementUsage(req.user!.id);
+        const ts = new Date().toISOString().split("T")[0];
+        return res.json({
+          lutData: look.lutData,
+          filename: `video_grade_${ts}_${gridSize}x${gridSize}x${gridSize}.${format.replace(/^\./, "")}`,
+          format, gridSize,
+          previewData: look.samples[0],
+          frameCount: look.used,
+          traits: look.traits, texture: look.texture, report: look.report, samples: look.samples,
+        });
+      }
+
       const result = await generateVideoLUT(
         file.buffer,
         parseInt(gridSize),
@@ -784,6 +818,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: "Failed to generate LUT from video" });
     }
   });
+
+  // Look Lab: several reference images and/or videos -> one look (and LUT).
+  // Optional "target" photo matches the look to that shot; otherwise the LUT is
+  // built for any footage.
+  app.post(
+    "/api/look-lab",
+    requireAuth,
+    upload.fields([{ name: "references", maxCount: 30 }, { name: "target", maxCount: 1 }]),
+    async (req, res) => {
+      try {
+        const files = req.files as { references?: Express.Multer.File[]; target?: Express.Multer.File[] } | undefined;
+        const refs = files?.references ?? [];
+        if (!refs.length) return res.status(400).json({ error: "Add at least one reference image or video." });
+        const gridSize = String(req.body.gridSize || "33");
+        if (!["17", "33", "65"].includes(gridSize)) return res.status(400).json({ error: "Invalid grid size" });
+        const rawFormat = String(req.body.format || ".cube");
+        const format = (rawFormat.startsWith(".") ? rawFormat : `.${rawFormat}`) as ".cube" | ".3dl" | ".lut" | ".look" | ".xmp" | ".dctl";
+        const intensity = parseInt(req.body.intensity ?? "100", 10);
+        if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) return res.status(400).json({ error: "Invalid intensity" });
+        const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";
+        const isVideo = (f: Express.Multer.File) => f.mimetype.startsWith("video/") || /\.(mp4|mov|avi|webm|mkv)$/i.test(f.originalname);
+        const videos = refs.filter(isVideo);
+        const images = refs.filter(f => !isVideo(f));
+        if (videos.length && userTier === "free") {
+          return res.status(403).json({ error: "Reference videos need the Creator plan or higher. Reference images are free.", upgradeRequired: true, requiredTier: "creator" });
+        }
+        if (!hasFeature(userTier, "gridSize", gridSize)) {
+          return res.status(403).json({ error: `Grid size ${gridSize} requires a higher tier.`, upgradeRequired: true, requiredTier: "pro" });
+        }
+        if (!hasFeature(userTier, "outputFormat", format)) {
+          return res.status(403).json({ error: `Export format ${format} requires a higher tier.`, upgradeRequired: true, requiredTier: "pro" });
+        }
+        const usageCheck = await checkUsageLimit(req.user!);
+        if (!usageCheck.allowed) {
+          return res.status(403).json({ error: usageCheck.reason, upgradeRequired: true, requiredTier: "creator", requiresPayment: usageCheck.requiresPayment || false });
+        }
+        const look = await buildLookFromReferences({
+          images: images.map(f => ({ name: f.originalname, data: f.buffer })),
+          videos: videos.map(f => ({ name: f.originalname, data: f.buffer })),
+          target: files?.target?.[0]?.buffer,
+          gridSize: parseInt(gridSize), format, precision: String(req.body.precision || "10"), intensity,
+          title: typeof req.body.title === "string" && req.body.title.trim() ? req.body.title.trim().slice(0, 80) : "Kinora Look",
+        });
+        await incrementUsage(req.user!.id);
+        const ts = new Date().toISOString().split("T")[0];
+        res.json({
+          lutData: look.lutData,
+          filename: `kinora_look_${ts}_${gridSize}.${format.replace(/^\./, "")}`,
+          format, gridSize,
+          traits: look.traits, texture: look.texture, report: look.report, used: look.used, samples: look.samples,
+        });
+      } catch (error) {
+        console.error("Look Lab error:", error);
+        const msg = error instanceof Error ? error.message : "";
+        res.status(/references|reference/.test(msg) ? 400 : 500).json({ error: /references|reference/.test(msg) ? msg : "Couldn't build the look. Try other references." });
+      }
+    },
+  );
 
   // Generate a LUT from a before/after frame pair: solve the exact mapping
   // between the ungraded frame and the graded grade of the same frame.

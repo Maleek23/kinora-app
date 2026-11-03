@@ -80,6 +80,8 @@ export function measure(img: Pixels, map?: (c: Vec3) => Vec3): LookProfile {
   let chromaSum = 0, k = 0;
   const memo = new Map<number, Vec3>();
   for (let i = 0; i < n; i += step) {
+    // alpha 0 marks pixels to ignore (letterbox bars, film borders, overlays)
+    if (data[i * 4 + 3] === 0) continue;
     const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
     const key = (r << 16) | (g << 8) | b;
     let lab = memo.get(key);
@@ -261,8 +263,20 @@ export function toneCurve(src: LookProfile, ref: LookProfile): (L: number) => nu
   const xs: number[] = [], ys: number[] = [];
   for (let q = 0; q <= 100; q++) {
     const x = src.lq[q];
-    if (xs.length && x <= xs[xs.length - 1] + 0.05) { ys[ys.length - 1] = (ys[ys.length - 1] + ref.lq[q]) / 2; continue; }
-    xs.push(x); ys.push(ref.lq[q]);
+    // Black and white points, toe and shoulder are the rendering: transfer them
+    // fully. The middle of a histogram is mostly what's in the frame (a dark
+    // backdrop, a bright sky), so it moves only part of the way.
+    let w = q <= 5 || q >= 95 ? 1 : 0.6 + 0.4 * Math.max(smoothstep(25, 5, q), smoothstep(75, 95, q));
+    // References with no bright highlights (low-key scenes) say nothing about how
+    // whites render, so the top end follows them only as far as they reach
+    if (q > 80) w *= smoothstep(72, 92, ref.lq[99]);
+    let y = x + (ref.lq[q] - x) * w;
+    // A look reshapes tone; it shouldn't relight the scene: bounded change, and
+    // shadows never crushed below 75% of where they were
+    y = clamp(y, x - 10, x + 10);
+    if (x < 35) y = Math.max(y, x * 0.75);
+    if (xs.length && x <= xs[xs.length - 1] + 0.05) { ys[ys.length - 1] = (ys[ys.length - 1] + y) / 2; continue; }
+    xs.push(x); ys.push(y);
   }
   // Anchor the ends: pure black stays near the reference's black, white goes to its white ceiling
   if (xs[0] > 0) { xs.unshift(0); ys.unshift(Math.max(0, ref.lq[0] - 1)); }
@@ -291,18 +305,40 @@ export function buildLook(src: LookProfile, ref: LookProfile, title: string, st:
   // Keep the overall brightness from swinging too far: references shot at night
   // shouldn't turn a daylight photo into night (and vice versa)
   const medShift = tone(src.lq[50]) - src.lq[50];
-  const limit = 12, toneFix = Math.abs(medShift) > limit ? (Math.sign(medShift) * limit - medShift) : 0;
+  const limit = 8, toneFix = Math.abs(medShift) > limit ? (Math.sign(medShift) * limit - medShift) : 0;
 
   // Family anchors: hue shift and chroma ratio from source to reference
-  const globalRatio = clamp(ref.chroma / Math.max(1, src.chroma), 0.4, 1.6);
+  // Rendering, not content: a family only teaches its hue and saturation in
+  // proportion to how much it appears in BOTH the references and the source, and
+  // a family that dominates the references (a red backdrop, a blue wall) is
+  // capped so its saturation isn't pushed onto every photo.
+  const presence = (f: typeof FAMILIES[number]) => {
+    const s = src.families[f.id], r = ref.families[f.id];
+    return s && r ? smoothstep(0.004, 0.04, Math.min(s.share, r.share)) : 0;
+  };
+  const dominance = (f: typeof FAMILIES[number]) => smoothstep(0.08, 0.25, ref.families[f.id]?.share ?? 0);
+  // Very saturated colours in a reference are objects (paint, backdrops, neon),
+  // whose hue is their own; rendering shows in moderately saturated colours
+  const objectLike = (f: typeof FAMILIES[number]) => smoothstep(38, 58, ref.families[f.id]?.chroma ?? 0);
+  // Global saturation response from the families both sides share (geometric
+  // mean, weighted), not from the references' overall chroma, which mostly
+  // reflects how colourful the scene was.
+  let lr = 0, lw = 0;
+  for (const f of FAMILIES) {
+    const s = src.families[f.id], r = ref.families[f.id]; if (!s || !r) continue;
+    const w = presence(f) * (1 - 0.7 * dominance(f)); if (w <= 0) continue;
+    lr += Math.log(clamp(r.chroma / Math.max(4, s.chroma), 0.4, 1.6)) * w * (1 - 0.8 * objectLike(f)); lw += w * (1 - 0.8 * objectLike(f));
+  }
+  const chromaRatio = clamp(ref.chroma / Math.max(1, src.chroma), 0.6, 1.25);
+  const globalRatio = lw > 0.3 ? clamp(Math.exp(lr / lw), 0.5, 1.25) : chromaRatio;
   const anchors = FAMILIES.map(f => {
     const s = src.families[f.id] ?? TYPICAL_SOURCE.families[f.id]!, r = ref.families[f.id];
     if (!r) return { hue: s.hue, shift: 0, ratio: globalRatio };
-    return {
-      hue: s.hue,
-      shift: clamp(hueDiff(r.hue, s.hue), -f.maxShift, f.maxShift),
-      ratio: clamp(r.chroma / Math.max(4, s.chroma), f.minRatio, f.maxRatio),
-    };
+    const pw = presence(f), dom = dominance(f), obj = objectLike(f);
+    const raw = Math.min(clamp(r.chroma / Math.max(4, s.chroma), f.minRatio, f.maxRatio), 1.25);
+    const capped = Math.min(raw, 1 + (raw - 1) * (1 - Math.max(dom, obj)));
+    const ratio = globalRatio + (capped - globalRatio) * pw;
+    return { hue: s.hue, shift: clamp(hueDiff(r.hue, s.hue), -f.maxShift, f.maxShift) * pw * (1 - dom) * (1 - obj), ratio };
   });
   const atHue = (h: number) => {
     let ws = 0, sh = 0, ra = 0;
@@ -336,7 +372,7 @@ export function buildLook(src: LookProfile, ref: LookProfile, title: string, st:
     const wc = smoothstep(3, 14, C) * st.color;
     const fam = atHue(h);
     h = wrap(h + fam.shift * wc);
-    C = C * cTone * (1 + (fam.ratio * bandAt(L2) - 1) * wc);
+    C = C * cTone * clamp(1 + (fam.ratio * bandAt(L2) - 1) * wc, 0.4, 1.35);
     let a = C * Math.cos((h * Math.PI) / 180), bb = C * Math.sin((h * Math.PI) / 180);
     // Split tone, slightly weaker on strong colours
     const tint = tintAt(L2), wt = st.split * 0.85 * (1 - 0.5 * smoothstep(15, 45, C));
