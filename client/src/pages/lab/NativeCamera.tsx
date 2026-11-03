@@ -1,17 +1,23 @@
-import { useEffect, useState } from "react";
-import { X, RefreshCw, Minus, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { X, RefreshCw, Minus, Plus, Eye, EyeOff } from "lucide-react";
 import { DEFAULT_PARAMS, pickLook, type LabParams } from "@/lib/lab/pipeline";
-import { SectionChips, looksFor, type LookFilter } from "./SectionChips";
+import { SectionChips, type LookFilter } from "./SectionChips";
+import { useCameraLookStrip } from "./cameraLooks";
 import { KinoraCamera, readNativeFile, type CameraCapabilities, type CaptureFormat, type Lens } from "@/lib/native/camera";
+import { bakeLiveCube, bakeStillCube, floatsToBase64, LIVE_CUBE_SIZE, type LiveInputSpace } from "@/lib/native/livelut";
 
 const LENS_LABEL: Record<Lens, string> = { ultraWide: "0.5×", wide: "1×", tele: "Tele" };
 const FORMAT_LABEL: Record<CaptureFormat, string> = { proraw: "ProRAW", bayer: "RAW", heif: "HEIF" };
+/** Exposure the native RAW development pulls down by (one stop); Develop restores it. */
+const RAW_GAIN = 2;
 
 /**
- * The iPhone app's camera. The live preview is drawn natively behind a
- * transparent web view; this component only draws the controls on top. RAW
- * shots are developed on the phone from untouched sensor data and land in the
- * gallery as RAW originals with the chosen look attached ("see it after").
+ * The iPhone app's camera (Shoot v2). The feed is drawn natively behind a
+ * transparent web view, through a colour cube that carries the chosen look, so
+ * the viewfinder shows the finished picture ("Look live"), or the plain feed
+ * ("See it after"). On iPhones that record Apple Log the feed is log and the cube
+ * decodes it; elsewhere it's Rec.709 video. Each shot keeps the RAW (re-editable
+ * in Develop) and also saves a graded copy to Photos.
  */
 export function NativeCameraView({ onCapture, onClose }: {
   onCapture: (blob: Blob, params: LabParams) => void;
@@ -21,11 +27,22 @@ export function NativeCameraView({ onCapture, onClose }: {
   const [lens, setLens] = useState<Lens>("wide");
   const [position, setPosition] = useState<"back" | "front">("back");
   const [format, setFormat] = useState<CaptureFormat>("proraw");
+  const [mode, setMode] = useState<"photo" | "video">("photo");
   const [look, setLook] = useState(DEFAULT_PARAMS.look);
+  const [strength, setStrength] = useState(1);
   const [section, setSection] = useState<LookFilter>("All");
+  const { strip, thumbFor } = useCameraLookStrip(section);
+  const [liveLook, setLiveLook] = useState(true);
+  const [cubeReady, setCubeReady] = useState(false);
   const [bias, setBias] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const bakeRun = useRef(0);
+
+  const lookParams = (): LabParams => ({ ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, look), lookStrength: strength });
+  const inputSpace: LiveInputSpace = caps?.liveInputSpace ?? "rec709";
 
   // Let the native preview show through: hide everything but these controls
   useEffect(() => {
@@ -35,7 +52,8 @@ export function NativeCameraView({ onCapture, onClose }: {
 
   useEffect(() => {
     let alive = true;
-    KinoraCamera.start({ lens, position })
+    setCubeReady(false);
+    KinoraCamera.start({ lens, position, appleLog: true })
       .then(c => {
         if (!alive) return;
         setCaps(c); setError(null);
@@ -47,48 +65,101 @@ export function NativeCameraView({ onCapture, onClose }: {
   }, [lens, position]);
   useEffect(() => () => { KinoraCamera.stop().catch(() => {}); }, []);
 
+  // Bake and send the cubes whenever the look, its strength or the camera's input changes
+  useEffect(() => {
+    if (!caps) return;
+    const run = ++bakeRun.current;
+    const t = setTimeout(async () => {
+      try {
+        const p = lookParams();
+        const live = await bakeLiveCube(p, null, inputSpace);
+        if (run !== bakeRun.current) return; // a newer look is on its way
+        await KinoraCamera.setLiveLut({ size: LIVE_CUBE_SIZE, data: floatsToBase64(live), inputSpace });
+        setCubeReady(true);
+        const raw = bakeStillCube(p, null, true, RAW_GAIN), heif = bakeStillCube(p, null, false, 1);
+        if (run !== bakeRun.current) return;
+        await KinoraCamera.setStillLut({ size: LIVE_CUBE_SIZE, data: floatsToBase64(raw), kind: "raw" });
+        await KinoraCamera.setStillLut({ size: LIVE_CUBE_SIZE, data: floatsToBase64(heif), kind: "heif" });
+      } catch { /* an older app build without live looks: the plain feed stays */ }
+    }, 120);
+    return () => clearTimeout(t);
+  }, [caps, look, strength, inputSpace]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (caps) KinoraCamera.setLiveLookEnabled({ enabled: liveLook }).catch(() => {});
+  }, [caps, liveLook]);
+
   const changeBias = (d: number) => {
     const next = Math.max(caps?.exposureBias.min ?? -2, Math.min(caps?.exposureBias.max ?? 2, Math.round((bias + d) * 3) / 3));
     setBias(next);
     KinoraCamera.setControls({ exposureBias: next }).catch(() => {});
   };
 
+  const flash = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(n => (n === msg ? null : n)), 2600); };
+
   const shoot = async () => {
     if (busy) return;
     setBusy(format === "heif" ? "Saving…" : "Developing RAW…");
     try {
-      const r = await KinoraCamera.capture({ format });
+      const r = await KinoraCamera.capture({ format, saveGraded: true });
       const blob = await readNativeFile(r.developedPath);
-      const params: LabParams = { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, look) };
+      const params = lookParams();
       onCapture(blob, r.raw ? { ...params, unbake: 0, sourceGain: r.gain } : params);
+      if (r.gradedSaved) flash("Graded copy saved to Photos · RAW kept in Develop");
     } catch (e) { setError((e as Error).message || "The photo couldn't be taken."); }
+    finally { setBusy(null); }
+  };
+
+  const record = async () => {
+    try {
+      if (!recording) {
+        await KinoraCamera.startRecording();
+        setRecording(true);
+      } else {
+        setBusy("Finishing video…");
+        const r = await KinoraCamera.stopRecording();
+        setRecording(false);
+        flash(`Video saved to Photos · ${Math.round(r.duration)} s`);
+      }
+    } catch (e) { setRecording(false); setError((e as Error).message || "Recording didn't work."); }
     finally { setBusy(null); }
   };
 
   const formats = (["proraw", "bayer", "heif"] as CaptureFormat[]).filter(f =>
     f === "heif" || (f === "proraw" ? caps?.proRaw : caps?.bayerRaw));
+  const badge = liveLook && cubeReady ? (inputSpace === "apple-log" ? "Live look · Apple Log" : "Live look") : null;
 
   return (
     <div className="native-camera-ui darkroom fixed inset-0 z-[70] text-[#ededee]" style={{ colorScheme: "dark" }}>
       {error && <p className="glass absolute inset-x-6 top-1/3 rounded-[12px] p-4 text-center text-sm" role="alert">{error}</p>}
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
-        <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
-        <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1" role="radiogroup" aria-label="Capture format">
-          {formats.map(f => (
-            <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => setFormat(f)}
-              className={`min-h-[44px] rounded-full px-3.5 text-sm ${format === f ? "bg-white text-black" : "hover:bg-white/10"}`}>{FORMAT_LABEL[f]}</button>
-          ))}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={() => setLiveLook(x => !x)} aria-pressed={liveLook}
+            className="glass pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm">
+            {liveLook ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}{liveLook ? "Look live" : "See it after"}
+          </button>
+          {mode === "photo" && (
+            <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1" role="radiogroup" aria-label="Capture format">
+              {formats.map(f => (
+                <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => setFormat(f)}
+                  className={`min-h-[44px] rounded-full px-3.5 text-sm ${format === f ? "bg-white text-black" : "hover:bg-white/10"}`}>{FORMAT_LABEL[f]}</button>
+              ))}
+            </div>
+          )}
         </div>
+        {badge && <span className="glass self-start rounded-full px-3 py-1 text-xs" data-testid="live-look-badge">{badge}</span>}
+        {recording && <span className="glass self-start rounded-full px-3 py-1 text-xs text-red-300" role="status">● Recording with the look</span>}
       </div>
 
       <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))]">
-        {busy && <span className="glass self-center rounded-full px-3 py-1 text-xs">{busy}</span>}
+        {(busy || notice) && <span className="glass self-center rounded-full px-3 py-1 text-xs" role="status">{busy ?? notice}</span>}
         <div className="flex items-center justify-center gap-2">
           {position === "back" && (caps?.lenses ?? ["wide"]).length > 1 && (
             <div className="glass flex rounded-full p-1" role="radiogroup" aria-label="Lens">
               {(caps?.lenses ?? []).map(l => (
-                <button key={l} type="button" role="radio" aria-checked={lens === l} onClick={() => setLens(l)}
+                <button key={l} type="button" role="radio" aria-checked={lens === l} onClick={() => setLens(l)} disabled={recording}
                   className={`min-h-[44px] min-w-[44px] rounded-full px-2 text-sm ${lens === l ? "bg-white text-black" : "hover:bg-white/10"}`}>{LENS_LABEL[l]}</button>
               ))}
             </div>
@@ -102,20 +173,47 @@ export function NativeCameraView({ onCapture, onClose }: {
         <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
           <SectionChips value={section} onChange={setSection} dark />
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1">
-            {looksFor(section).map(l => (
+            {strip.map(l => (
               <button key={l.id} type="button" onClick={() => setLook(l.id)} aria-pressed={look === l.id}
-                className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-sm ${look === l.id ? "bg-white text-black" : "text-white/85 hover:bg-white/10"}`}>
+                className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3.5 text-sm ${look === l.id ? "bg-white text-black" : "text-white/85 hover:bg-white/10"}`}>
+                {thumbFor(l.id)
+                  ? <img src={thumbFor(l.id)} alt="" className="h-8 w-8 rounded-full object-cover" draggable={false} />
+                  : <span className="h-8 w-8 rounded-full bg-white/15" aria-hidden />}
                 {l.name}
               </button>
             ))}
           </div>
-          <p className="px-1 text-xs text-white/70">The look is applied after the shot. RAW keeps everything the sensor saw.</p>
+          <label className="flex items-center gap-3 px-1 text-xs text-white/80">
+            Strength
+            <input type="range" min={0} max={1} step={0.05} value={strength} onChange={e => setStrength(Number(e.target.value))}
+              aria-label="Look strength" className="h-11 flex-1 accent-white" />
+            <span className="w-9 text-right font-mono tabular-nums">{Math.round(strength * 100)}%</span>
+          </label>
+          <p className="px-1 text-xs text-white/70">
+            {mode === "photo"
+              ? "RAW keeps everything the sensor saw for Develop; a graded copy goes to Photos."
+              : "Video records with the look baked in (colour only) and saves to Photos."}
+          </p>
         </div>
         <div className="flex items-center justify-around px-6 pt-1">
-          <span className="w-11" />
-          <button type="button" onClick={shoot} disabled={!!busy || !caps} aria-label="Take photo" data-testid="lab-shutter"
-            className="h-[72px] w-[72px] rounded-full border-4 border-white bg-white/90 shadow-[0_2px_16px_rgba(0,0,0,.4)] transition-transform duration-150 active:scale-95 disabled:opacity-40" />
-          <button type="button" onClick={() => { setPosition(p => (p === "back" ? "front" : "back")); setLens("wide"); }} aria-label="Switch camera"
+          {caps?.video
+            ? (
+              <div className="glass flex rounded-full p-1" role="radiogroup" aria-label="Mode">
+                {(["photo", "video"] as const).map(m => (
+                  <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} disabled={recording}
+                    className={`min-h-[44px] rounded-full px-3 text-sm capitalize ${mode === m ? "bg-white text-black" : "hover:bg-white/10"}`}>{m}</button>
+                ))}
+              </div>
+            )
+            : <span className="w-11" />}
+          {mode === "photo"
+            ? <button type="button" onClick={shoot} disabled={!!busy || !caps} aria-label="Take photo" data-testid="lab-shutter"
+                className="h-[72px] w-[72px] rounded-full border-4 border-white bg-white/90 shadow-[0_2px_16px_rgba(0,0,0,.4)] transition-transform duration-150 active:scale-95 disabled:opacity-40" />
+            : <button type="button" onClick={record} disabled={!!busy || !caps} aria-label={recording ? "Stop recording" : "Start recording"} aria-pressed={recording}
+                className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white transition-transform duration-150 active:scale-95 disabled:opacity-40">
+                <span className={recording ? "h-7 w-7 rounded-md bg-red-500" : "h-14 w-14 rounded-full bg-red-500"} />
+              </button>}
+          <button type="button" onClick={() => { setPosition(p => (p === "back" ? "front" : "back")); setLens("wide"); }} aria-label="Switch camera" disabled={recording}
             className="glass flex h-11 w-11 items-center justify-center rounded-full"><RefreshCw className="h-5 w-5" /></button>
         </div>
       </div>

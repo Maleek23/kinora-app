@@ -6,7 +6,14 @@ The iPhone app is the same Kinora web app, bundled into a native shell
 
 What the native camera does that a browser can't:
 
-- **Shoots Apple ProRAW or Bayer RAW** (`AVCapturePhotoOutput`), or HEIF.
+- **Live film look in the viewfinder** (Shoot v2): camera frames go through a
+  Core Image colour cube carrying the chosen look and are drawn on the GPU behind
+  the web controls. On iPhones that record **Apple Log** (iPhone 15 Pro and
+  later) the feed is log and the cube decodes it, so the look sees the full
+  range; elsewhere the feed is Rec.709 video. "See it after" shows the plain feed.
+- **Shoots Apple ProRAW or Bayer RAW** (`AVCapturePhotoOutput`), or HEIF, and
+  saves a **graded copy** to Photos alongside it.
+- **Records video with the look baked in** (picture only, saved to Photos).
 - **Develops RAW on the phone** with Core Image's RAW filter, with Apple's
   tone curve, sharpening and local tone mapping switched off. The Lab gets
   untouched scene light, one stop darker so highlights keep their headroom,
@@ -127,10 +134,13 @@ The free route is enough to test everything.
 
 - ProRAW needs an iPhone 12 Pro or newer **Pro** model. Other iPhones offer
   **RAW** (Bayer) on the main camera, or HEIF.
-- In the app: **Camera** tab → choose **ProRAW / RAW / HEIF** at the top →
-  pick a lens (0.5× / 1× / Tele) → pick a look → shoot.
+- In the app: **Shoot** tab → choose **ProRAW / RAW / HEIF** at the top →
+  pick a lens (0.5× / 1× / Tele) → pick a look (it shows live) → shoot.
 - The shot lands in Develop marked **RAW**. Open it: the look is applied to the
-  untouched sensor data, and every slider still works.
+  untouched sensor data, and every slider still works. A graded JPEG of the same
+  shot also goes to **Photos**.
+- **Video**: switch the mode to **Video** and press record; the clip is saved to
+  Photos with the look baked in (colour only, no sound yet).
 - Export a finished photo: it's saved straight to **Photos**.
 
 ## What to test (checklist)
@@ -145,6 +155,47 @@ The free route is enough to test everything.
 6. Export photo → it appears in Photos. Export a LUT → the share sheet opens.
 7. Video: import a clip from Photos in Develop and export it; it lands in Photos.
 8. Match a look in Look Lab from 3–5 reference photos and apply it to a RAW shot.
+
+### Shoot v2 (live look) — test on the phone
+
+1. **Live look speed**: open Shoot, pick K-1 then N-500T. The viewfinder should
+   update within a fraction of a second and stay smooth (target 30 fps). Move the
+   phone quickly: frames may drop, but it shouldn't stutter or lag behind.
+2. **Badge**: top left shows "Live look · Apple Log" on iPhone 15 Pro / 16 Pro /
+   17 Pro, or "Live look" on other iPhones. "See it after" removes the look.
+3. **Apple Log**: on a 15 Pro or later, bright skies should still roll off softly
+   in the viewfinder (log keeps the highlights). If ProRAW disappears from the
+   format picker on your phone, the app falls back to the normal feed to keep
+   ProRAW: the badge then reads "Live look".
+4. **RAW + graded**: take a ProRAW shot. Photos gets a graded JPEG; Develop gets
+   the RAW. Open the RAW in Develop with the same look: colour should match the
+   graded JPEG (Develop adds grain/halation texture; the JPEG is colour only).
+5. **Viewfinder vs result**: the live view should look close to the graded
+   JPEG. Small differences are expected: the viewfinder is the video feed, the
+   JPEG is the developed photo.
+6. **Video**: record 10 s, stop. A clip with the look appears in Photos, upright,
+   not mirrored on the back camera (mirrored on the front, like a selfie view).
+7. **Strength** slider in Shoot changes the live look and the graded copy.
+
+### Points in the Swift code that could not be checked without Xcode
+
+- `CIColorCube` with colour management off (`workingColorSpace: NSNull()`,
+  `CIRenderDestination.colorSpace = nil`, `CIImage(cvPixelBuffer:options:[.colorSpace: NSNull()])`)
+  is used so code values map straight through; if colours look washed out or too
+  contrasty, colour management is being applied somewhere and that's the place to look.
+- BGRA frames from `AVCaptureVideoDataOutput` while the device is in Apple Log:
+  expected to carry Apple Log code values; not verified on a device.
+- Apple Log selection: `sessionPreset = .inputPriority`, a format whose
+  `supportedColorSpaces` contains `.appleLog` (largest up to 4K), and
+  `activeColorSpace = .appleLog`. Whether ProRAW stays available and whether
+  photos are affected by the log colour space is device-dependent; the code
+  falls back to the normal feed if ProRAW would be lost.
+- `MTKView` drawn on demand at 30 fps from the latest frame with Core Image on
+  Metal (`startTask(toRender:to:)`), placed behind the transparent web view.
+- Video: `AVAssetWriter` (HEVC, or H.264 if HEVC can't be applied) fed with the
+  graded frames; no audio track yet.
+- Graded still: the developed sRGB image through the still cube, saved via
+  `PHAssetCreationRequest`; written synchronously after the RAW is stored.
 
 ## Updating after code changes
 
@@ -171,9 +222,10 @@ Then press ▶ in Xcode again.
 
 ## Known limits / next steps
 
-- The viewfinder shows the plain camera feed ("see it after"); the look is
-  applied once the shot is developed. A live film preview needs a Metal
-  preview path.
+- The live look is colour only: grain, halation and other texture are applied
+  in Develop (and in the browser camera), not in the native viewfinder yet.
+- Video records picture only; sound and an "Apple Log ungraded + .cube sidecar"
+  mode (for grading in Resolve) are the next video steps.
 - Manual ISO / shutter / focus / white balance exist in the native API but
   only exposure compensation has UI so far.
 - The developed image handed to Develop is 8-bit, long edge 4032 px; the

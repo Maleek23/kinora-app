@@ -22,6 +22,13 @@ export interface CameraCapabilities {
   shutter: { min: number; max: number }; // seconds
   exposureBias: { min: number; max: number };
   manualFocus: boolean;
+  /**
+   * What the live feed (and video) carries: Apple Log on iPhones that record it
+   * (iPhone 15 Pro and later), otherwise Rec.709 video. Older app builds omit it.
+   */
+  liveInputSpace?: "apple-log" | "rec709";
+  /** Whether this build can record video with the look baked in. */
+  video?: boolean;
 }
 
 export interface CaptureResult {
@@ -35,6 +42,8 @@ export interface CaptureResult {
   /** Exposure gain the Lab should restore (2 = one stop of headroom kept). */
   gain: number;
   raw: boolean;
+  /** True when a graded copy (through the still cube) was also saved to Photos. */
+  gradedSaved?: boolean;
 }
 
 export interface ManualControls {
@@ -51,10 +60,29 @@ export interface ControlState {
   iso: number; shutter: number; exposureBias: number; focus: number; whiteBalanceLocked: boolean;
 }
 
+/** A colour cube for Core Image: RGBA float32 (red fastest), base64. */
+export interface CubeData { size: number; data: string }
+
+export interface RecordingResult {
+  /** The graded movie in Documents/Kinora (also saved to Photos). */
+  path: string;
+  duration: number;
+  width: number;
+  height: number;
+}
+
 interface KinoraCameraPlugin {
-  start(o: { lens?: Lens; position?: "back" | "front" }): Promise<CameraCapabilities>;
+  start(o: { lens?: Lens; position?: "back" | "front"; appleLog?: boolean }): Promise<CameraCapabilities>;
   stop(): Promise<void>;
-  capture(o: { format: CaptureFormat }): Promise<CaptureResult>;
+  /** Live look: camera codes (in `inputSpace`) to sRGB display codes. */
+  setLiveLut(o: CubeData & { inputSpace: "apple-log" | "rec709" }): Promise<void>;
+  /** Cubes for the graded still saved with RAW and HEIF shots (developed sRGB in, sRGB out). */
+  setStillLut(o: CubeData & { kind: "raw" | "heif" }): Promise<void>;
+  /** Off = "See it after": the viewfinder shows the plain feed. */
+  setLiveLookEnabled(o: { enabled: boolean }): Promise<void>;
+  capture(o: { format: CaptureFormat; saveGraded?: boolean }): Promise<CaptureResult>;
+  startRecording(): Promise<void>;
+  stopRecording(): Promise<RecordingResult>;
   setControls(o: ManualControls): Promise<ControlState>;
   saveToPhotos(o: { data: string; fileName: string }): Promise<void>;
 }

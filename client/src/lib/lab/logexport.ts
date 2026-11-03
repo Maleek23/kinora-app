@@ -20,11 +20,15 @@ export function rememberLogSpace(id: string) { try { localStorage.setItem(LAST_S
 /** The camera's family name for file names, e.g. "Blackmagic Film Gen 5". */
 export const shortName = (s: LogSpace) => s.name.split(" /")[0];
 
+/** What the LUT's output encodes: Rec.709 Gamma 2.4 for grading apps, sRGB for a phone viewfinder. */
+export type LogLutOutput = "rec709g24" | "srgb";
+
 /**
  * Bake a log-input LUT (red fastest, .cube order). Runs in chunks so the page stays
  * responsive; a 65-point cube is 274,625 evaluations.
  */
-export async function bakeLogLut(params: LabParams, custom: CustomLut | null, space: LogSpace, size: number, onProgress?: (f: number) => void): Promise<Float32Array> {
+export async function bakeLogLut(params: LabParams, custom: CustomLut | null, space: LogSpace, size: number, onProgress?: (f: number) => void,
+  output: LogLutOutput = "rec709g24"): Promise<Float32Array> {
   const p = { ...lookOnly(params), grain: 0, halation: 0 } as LabParams;
   bakeLut(p, custom, 2); // prepares the look (film simulator tables) once
   // The user's scene-light edits (exposure, white balance) carry over; phone unbake doesn't apply to log
@@ -36,7 +40,8 @@ export async function bakeLogLut(params: LabParams, custom: CustomLut | null, sp
     for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
       const lin = logToScene(space, [r * st, g * st, b * st]);
       const o = transformScene([lin[0] * ev * wb[0], lin[1] * ev * wb[1], lin[2] * ev * wb[2]], p, custom);
-      out[i++] = srgbToRec709g24(o[0]); out[i++] = srgbToRec709g24(o[1]); out[i++] = srgbToRec709g24(o[2]);
+      if (output === "srgb") { out[i++] = o[0]; out[i++] = o[1]; out[i++] = o[2]; }
+      else { out[i++] = srgbToRec709g24(o[0]); out[i++] = srgbToRec709g24(o[1]); out[i++] = srgbToRec709g24(o[2]); }
     }
     if (performance.now() > next) {
       onProgress?.((b + 1) / size);
