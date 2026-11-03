@@ -34,9 +34,33 @@ All color settings (tone, color, look) are baked into one 3D LUT, so the preview
 | `.cube` (65) | Resolve and Premiere finishing |
 | `.3dl` | Nuke, Flame, Lustre, Baselight |
 | HALD CLUT `.png` | darktable, RawTherapee, GIMP / G'MIC, ImageMagick, Affinity |
-| JPEG | Social and messaging. The only export that includes grain, halation and crop. On phones it opens the share sheet. |
+| JPEG | Social and messaging. Includes grain, halation, vignette, softness and crop. On phones it opens the share sheet. |
+| Finished video | Reels, TikTok, Shorts. Graded with texture, crop and audio. See "Video export" below. |
 
 LUTs carry color only; texture and crop are spatial and can't live in a LUT. Lightroom can't load LUT files, so use the JPEG export or Photoshop's Color Lookup there.
+
+## Video export
+
+Where the browser has WebCodecs (Chrome, Edge, Safari 16.4+), export is **frame-accurate**
+(`client/src/lib/lab/video.ts`, using [Mediabunny](https://mediabunny.dev), MPL-2.0, for demuxing and muxing):
+
+- Every source frame is decoded, drawn through the same `LabRenderer` (LUT, grain re-seeded per
+  frame, halation, vignette, softness, crop) and re-encoded. The output keeps the source's frame
+  count, frame rate and timestamps.
+- **H.264 in MP4** when the browser can encode it (plays in iPhone Photos, Instagram, TikTok),
+  otherwise **VP9 in WebM**. Bitrate scales with resolution (~12 Mbps at 1080p).
+- Kinora converts RGB to YUV itself with the **BT.709** matrix (limited range) and tags the stream
+  BT.709, so players decode the colours the way they were graded.
+- Audio is copied when the container accepts it, otherwise re-encoded (AAC for MP4, Opus for WebM).
+  If the browser can't encode audio, the video is saved silent and the export says so.
+- **HDR clips** (HLG or PQ transfer, or BT.2020 primaries; iPhone records HLG/Dolby Vision by
+  default) are detected from the file's colour tags. The browser tone-maps them to SDR before
+  WebGL sees them, so the editor and the export show a notice. Proper HLG decoding (raw 10-bit
+  planes into the shader) is not implemented yet.
+
+Without WebCodecs, export falls back to playing the clip in real time and recording the canvas
+with MediaRecorder; slow devices can drop frames on that path, and the file extension follows the
+container the browser actually produced.
 
 ## How it's built
 

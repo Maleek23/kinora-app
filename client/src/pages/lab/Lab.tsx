@@ -6,7 +6,7 @@ import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
 } from "lucide-react";
-import { exportVideo, isVideo, onEachFrame, recorderFormat } from "@/lib/lab/video";
+import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, HDR_VIDEO_NOTE } from "@/lib/lab/video";
 import {
   ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
@@ -325,6 +325,13 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [time, setTime] = useState({ t: 0, d: 0 });
+  // HDR clips (the iPhone default) reach WebGL already tone-mapped by the browser: say so
+  const [hdrClip, setHdrClip] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true; setHdrClip(null);
+    if (video) probeVideoColor(item.blob).then(c => { if (alive && c?.hdr) setHdrClip(c.label); });
+    return () => { alive = false; };
+  }, [item.blob, video]);
   const drawRef = useRef<() => void>(() => {});
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -459,16 +466,17 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
     const base = slug(name);
     if (t.id === "video") {
       videoRef.current?.pause();
-      const { blob, ext } = await exportVideo({
+      const { blob, ext, notice } = await exportVideo({
         src: item.blob, lut: bakeLut(params, custom, 33), lutSize: 33,
         state: { grain: params.grain, grainSize: params.grainSize, halation: params.halation, halationRadius: params.halationRadius, softness: params.softness ?? 0, vignette: params.vignette ?? 0, crop: [0, 0, 1, 1], seed },
         cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
       });
       const file = new File([blob], `${base}.${ext}`, { type: blob.type });
       if (navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: name }); return; } catch { /* fall back to download */ }
+        try { await navigator.share({ files: [file], title: name }); return notice; } catch { /* fall back to download */ }
       }
-      return download(blob, file.name);
+      await download(blob, file.name);
+      return notice;
     }
     if (t.id === "cube") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 33), 33, name)]), `${base}.cube`);
     if (t.id === "cube65") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 65), 65, name)]), `${base}_65.cube`);
@@ -550,6 +558,12 @@ function Editor({ item, onSave, onClose }: { item: GalleryItem; onSave: (i: Gall
             <IconButton glass label="Export" onClick={() => setSheet("export")} testId="lab-export"><Share className="h-4 w-4" /></IconButton>
           </div>
         </div>
+
+        {hdrClip && (
+          <p role="status" data-testid="lab-hdr-note" className="glass absolute inset-x-3 top-[68px] mx-auto max-w-xl rounded-2xl px-4 py-2 text-xs leading-relaxed text-[#e4e4e7]">
+            <strong className="font-medium">{hdrClip}.</strong> {HDR_VIDEO_NOTE.replace(/^This is an HDR clip \(iPhone records HDR by default\)\. /, "")}
+          </p>
+        )}
 
         {/* video transport */}
         {video && !error && (
@@ -1139,12 +1153,14 @@ function LibraryView({ inShell, onBack }: { inShell: boolean; onBack: () => void
   );
 }
 
-function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean; defaultName: string; onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<void> | void; onClose: () => void }) {
+function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean; defaultName: string; onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void; onClose: () => void }) {
   const [name, setName] = useState(defaultName);
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
-  const fmt = recorderFormat();
+  // What video export produces here: frame-accurate MP4/WebM via WebCodecs, or a real-time recording
+  const [fmt, setFmt] = useState<{ ext: "mp4" | "webm"; frameAccurate: boolean } | null | undefined>(undefined);
+  useEffect(() => { if (video) probeVideoExport().then(setFmt, () => setFmt(null)); }, [video]);
   const targets = EXPORT_TARGETS.filter(t => (video ? t.id !== "photo" : t.id !== "video"));
   return (
     <Sheet title="Export" onClose={onClose}>
@@ -1157,13 +1173,13 @@ function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean
           <button key={t.id} type="button" disabled={!!busy || (t.id === "video" && !fmt)}
             onClick={async () => {
               setBusy(t.id); setStatus(null); setProgress(0);
-              try { await onExport(t, name, setProgress); setStatus(`${t.label} ready.`); }
+              try { const note = await onExport(t, name, setProgress); setStatus(note ? `${t.label} ready. ${note}` : `${t.label} ready.`); }
               catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
               finally { setBusy(null); }
             }}
             className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
             <div className="flex items-center justify-between text-sm font-medium">
-              {t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? (t.id === "video" ? `Recording ${Math.round(progress * 100)}%` : "Working…") : `.${t.id === "video" ? fmt?.ext ?? "mp4" : t.ext}`}</span>
+              {t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? (t.id === "video" ? `${fmt?.frameAccurate ? "Rendering" : "Recording"} ${Math.round(progress * 100)}%` : "Working…") : `.${t.id === "video" ? fmt?.ext ?? "mp4" : t.ext}`}</span>
             </div>
             <div className="text-xs text-[var(--lab-muted)]">{t.apps}</div>
           </button>
@@ -1172,7 +1188,13 @@ function ExportSheet({ video, defaultName, onExport, onClose }: { video: boolean
       <p className="mt-3 text-xs text-[var(--lab-muted)]">
         LUTs expect Rec.709 / sRGB footage. For log footage, convert to Rec.709 first. Lightroom can't load LUT files directly; use the photo export or Photoshop's Color Lookup.
       </p>
-      {video && <p className="mt-2 text-xs text-[var(--lab-muted)]">Video export plays the clip through the look in real time, so a 30-second clip takes about 30 seconds. Keep this tab open.{!fmt && " This browser can't record video; try Chrome, Edge or Safari 17+."}</p>}
+      {video && fmt !== undefined && <p className="mt-2 text-xs text-[var(--lab-muted)]">{
+        fmt?.frameAccurate
+          ? `Every frame is graded and re-encoded at the clip's own frame rate, with sound, as ${fmt.ext === "mp4" ? "an H.264 MP4" : "a VP9 WebM"}. Keep this tab open until it finishes.`
+          : fmt
+            ? "This browser records the clip through the look in real time, so a 30-second clip takes about 30 seconds and slow devices can drop frames. Keep this tab open."
+            : "This browser can't export video; try Chrome, Edge or Safari 17+."
+      }</p>}
       {status && <p className="mt-2 text-xs" role="status">{status}</p>}
     </Sheet>
   );
