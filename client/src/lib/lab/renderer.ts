@@ -10,7 +10,7 @@
  *   look      negative + print: the baked 3D LUT
  *   skin      protect / auto balance inside a skin mask read from the source
  *             before the look (see skin.ts)
- *   print     base fog, light leak
+ *   print     base fog, light leak (glow or edge burn)
  *   grain     multiplied in density, per dye layer, sized by gauge
  *   display   device emulation
  *
@@ -126,6 +126,7 @@ uniform float uSeed;
 uniform float uGrain, uGrainCell, uMono;
 uniform float uHalation, uBloom, uIrr, uMtfR, uMtfMix, uAcut, uAber, uBleed, uFog, uLeak;
 uniform vec2 uWeave, uLeakPos;
+uniform float uBurn, uBurnEdge, uBurnSize, uBurnPos, uBurnT;
 uniform float uGrainType, uClump, uPrintGrain, uPrintCell, uCross, uMottle, uMottleSeed, uMottleCell, uFlick, uEdge;
 uniform vec3 uZone, uCrossDir, uHalTint;
 uniform float uVignette;
@@ -150,6 +151,49 @@ float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
+float fbm(vec2 p) {
+  float a = 0.5, n = 0.0;
+  for (int i = 0; i < 4; i++) { n += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+  return n / 0.9375;
+}
+
+// End-of-roll edge burn: light reached the film from one edge. The exposure is
+// strongest at the edge and runs out in ragged, flame-like fingers; weak exposure
+// prints red, then orange and yellow, and the edge itself burns out to a creamy
+// white. The shape is fixed for a shot (no per-frame seed), drifting slowly in
+// video only when asked to. Returns the leak colour (display) and its cover.
+vec4 edgeBurn(vec2 Q, vec2 sz) {
+  float sh = min(sz.x, sz.y);
+  vec2 pp = Q * sz;
+  float e = uBurnEdge;
+  // u: along the edge, v: depth from the edge, both in short-edge units
+  float v = e < 0.5 ? sz.y - pp.y : e < 1.5 ? pp.y : e < 2.5 ? pp.x : sz.x - pp.x;
+  float u = e < 1.5 ? pp.x : pp.y;
+  float len = e < 1.5 ? sz.x : sz.y;
+  v /= sh; float un = u / len; u /= sh;
+  float t = uBurnT;
+  // Reach: deepest around the chosen position, a slow wobble along the edge
+  float reach = (0.05 + 0.25 * uBurnSize) * (0.78 + 0.4 * exp(-pow((un - uBurnPos) / 0.42, 2.0)));
+  reach *= 0.85 + 0.3 * fbm(vec2(u * 2.0 + t * 0.15, 3.7));
+  if (v > reach * 1.6) return vec4(0.0);
+  // Ragged front: fine feathery streaks pointing into the frame, over a gentler mid-scale wander
+  float nf = fbm(vec2(u * 75.0 + t * 0.6, v * 36.0 - t * 0.4));
+  float nm = fbm(vec2(u * 16.0 - t * 0.2, v * 5.0 + 11.3));
+  float x = v / reach - 0.42 * (nf - 0.5) * smoothstep(0.3, 0.9, v / reach) - 0.22 * (nm - 0.5);
+  float I = clamp(1.08 - x, 0.0, 1.1);
+  if (I <= 0.0) return vec4(0.0);
+  // Weak exposure prints a narrow band of red, then a short run through orange and
+  // yellow; most of the burnt edge is a creamy white
+  vec3 col = mix(vec3(0.6, 0.04, 0.03), vec3(0.93, 0.1, 0.07), smoothstep(0.0, 0.14, I));
+  col = mix(col, vec3(1.0, 0.38, 0.1), smoothstep(0.22, 0.34, I));
+  col = mix(col, vec3(1.0, 0.8, 0.3), smoothstep(0.32, 0.46, I));
+  col = mix(col, vec3(1.0, 0.93, 0.62), smoothstep(0.48, 0.64, I));
+  col = mix(col, vec3(1.0, 0.965, 0.86), smoothstep(0.62, 0.85, I));
+  // Pale wisps ride ahead of the red where the exposure feathers out
+  col = mix(col, vec3(1.0, 0.9, 0.78), smoothstep(0.6, 0.78, nf) * (1.0 - smoothstep(0.15, 0.35, I)) * 0.7);
+  return vec4(col, smoothstep(0.0, 0.4, I));
+}
+
 // Zero-mean, roughly unit-variance grain field at a given particle size (in source pixels)
 float grainField(vec2 px, float cell, float salt) {
   vec2 p = px / cell + vec2(uSeed * 0.731 + salt * 17.3, uSeed * 0.417 - salt * 9.1);
@@ -367,6 +411,10 @@ void main() {
     float w = exp(-d * d * 3.5);
     cl = 1.0 - (1.0 - cl) * (1.0 - uLeak * 0.55 * uFlick * w * vec3(1.0, 0.45, 0.12)); // screen
   }
+  if (uBurn > 0.0) {
+    vec4 b = edgeBurn(Q, uImgPx * uFrameRect.zw);
+    if (b.a > 0.0) cl = 1.0 - (1.0 - cl) * (1.0 - toLin(b.rgb) * min(1.0, b.a * uBurn * 1.25 * uFlick)); // screen
+  }
 
   vec2 px = (vUv - uCrop.xy) / uTexel;
   // Ageing in the dye layers (density space): crossover tints shadows and
@@ -557,6 +605,7 @@ export class LabRenderer {
     this.progSkin = link(VERT_FS, FRAG_SKIN);
     const names = ["uImage", "uHalTex", "uHalTexN", "uBloomTex", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uHalTint", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
       "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uBleed", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
+      "uBurn", "uBurnEdge", "uBurnSize", "uBurnPos", "uBurnT",
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
       "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore",
@@ -795,7 +844,15 @@ export class LabRenderer {
     gl.uniform1f(L.uHalation, s.halation);
     gl.uniform1f(L.uBloom, s.bloom ?? 0);
     gl.uniform1f(L.uFog, s.fog ?? 0);
-    gl.uniform1f(L.uLeak, s.leak ?? 0);
+    const burn = s.leakType === "burn";
+    gl.uniform1f(L.uLeak, burn ? 0 : s.leak ?? 0);
+    gl.uniform1f(L.uBurn, burn ? s.leak ?? 0 : 0);
+    const edge = ["bottom", "top", "left", "right"].indexOf(s.leakEdge ?? "bottom");
+    gl.uniform1f(L.uBurnEdge, Math.max(0, edge));
+    gl.uniform1f(L.uBurnSize, s.leakSize ?? 0.4);
+    gl.uniform1f(L.uBurnPos, s.leakPos ?? 0.35);
+    // Drift: a slow phase from the frame clock (photos pass no drift, so their burn never moves)
+    gl.uniform1f(L.uBurnT, (s.leakDrift ?? 0) * s.seed * 0.004);
     gl.uniform1f(L.uVignette, s.vignette ?? 0);
     // Gate weave: slow, sub-pixel drift that changes from frame to frame (video only)
     const wv = s.weave ?? 0;
@@ -803,9 +860,13 @@ export class LabRenderer {
     const amp = wv * 0.0009;
     gl.uniform2f(L.uWeave, amp * (Math.sin(t * 0.37) * 0.6 + Math.sin(t * 1.13 + 1.7) * 0.4) * s.crop[2],
       amp * 0.7 * (Math.sin(t * 0.29 + 0.4) * 0.6 + Math.sin(t * 0.91 + 2.3) * 0.4) * s.crop[3]);
-    // Light leak enters from an edge chosen by the seed of the shot (stable for a photo)
+    // Light leak glow: from the chosen edge, or one picked by the seed of the shot (stable for a photo)
     const side = Math.floor(Math.abs(Math.sin(Math.floor(s.seed) * 12.9898) * 43758.5453) % 4);
-    gl.uniform2f(L.uLeakPos, [[-0.1, 0.3], [1.1, 0.25], [0.3, -0.15], [0.75, 1.1]][side][0], [[-0.1, 0.3], [1.1, 0.25], [0.3, -0.15], [0.75, 1.1]][side][1]);
+    const lp = s.leakPos ?? 0.35;
+    const glowAt: [number, number] = s.leakEdge
+      ? ({ bottom: [lp, 1.1], top: [lp, -0.15], left: [-0.1, lp], right: [1.1, lp] } as const)[s.leakEdge] as [number, number]
+      : ([[-0.1, 0.3], [1.1, 0.25], [0.3, -0.15], [0.75, 1.1]] as [number, number][])[side];
+    gl.uniform2f(L.uLeakPos, glowAt[0], glowAt[1]);
 
     // Grain options
     gl.uniform1f(L.uGrainType, s.grainType === "crystal" ? 1 : 0);

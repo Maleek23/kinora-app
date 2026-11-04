@@ -4,7 +4,7 @@
  * The renderer runs the stages in the order they happen to film:
  *   lens & emulsion (aberration, bloom, irradiation, halation from the base,
  *   resolution/MTF, acutance)  ->  the look (negative + print, the 3D LUT)
- *   ->  fog / light leak  ->  grain, multiplied in density.
+ *   ->  fog / light leak (a glow, or an end-of-roll edge burn)  ->  grain, multiplied in density.
  * Sizes are fractions of the frame and depend on the film gauge, so a preview
  * and a full-resolution export look the same.
  */
@@ -32,6 +32,8 @@ export interface TextureState {
   softness: number; vignette: number;
   gauge: Gauge; bloom: number; irradiation: number; acutance: number; aberration: number; chromaBleed: number;
   weave: number; fog: number; leak: number; mono: boolean;
+  /** Light leak: a soft glow, or an end-of-roll edge burn; edge, depth, position along the edge, slow drift (video). */
+  leakType: "glow" | "burn"; leakEdge?: "bottom" | "top" | "left" | "right"; leakSize: number; leakPos: number; leakDrift: number;
   grainType: "smooth" | "crystal"; clump: number;
   grainShadows: number; grainMids: number; grainHighs: number; printGrain: number;
   crossover: number; crossoverHue: number; mottle: number; mottleFreeze: boolean;
@@ -48,6 +50,7 @@ export interface TextureState {
 export const NO_TEXTURE: TextureState = {
   grain: 0, grainSize: 1, halation: 0, halationRadius: 0.5, softness: 0, vignette: 0,
   gauge: "35", bloom: 0, irradiation: 0, acutance: 0, aberration: 0, chromaBleed: 0, weave: 0, fog: 0, leak: 0, mono: false,
+  leakType: "glow", leakSize: 0.4, leakPos: 0.35, leakDrift: 0,
   grainType: "smooth", clump: 0, grainShadows: 1, grainMids: 1, grainHighs: 1, printGrain: 0,
   crossover: 0, crossoverHue: 220, mottle: 0, mottleFreeze: false, halationHue: 0.35, flicker: 0, edgeColor: 0,
   cornerSoft: 0, distortion: 0, lensFalloff: 0, flare: 0, mist: 0, mistSpread: 0.5, glow: 0, smear: 0, noise: 0, flash: 0,
@@ -79,6 +82,8 @@ export function textureState(p: Partial<LabParams>, opts: { video?: boolean; off
     bloom: p.bloom ?? 0, irradiation: p.irradiation ?? 0, acutance: p.acutance ?? 0,
     aberration: p.aberration ?? 0, chromaBleed: p.chromaBleed ?? 0, weave: opts.video ? p.weave ?? 0 : 0,
     fog: p.fog ?? 0, leak: p.leak ?? 0, mono: isMonoLook(p.look ?? ""),
+    leakType: p.leakType ?? "glow", leakEdge: p.leakEdge, leakSize: p.leakSize ?? 0.4, leakPos: p.leakPos ?? 0.35,
+    leakDrift: opts.video ? p.leakDrift ?? 0 : 0,
     grainType: p.grainType ?? "smooth", clump: p.clump ?? 0,
     grainShadows: p.grainShadows ?? 1, grainMids: p.grainMids ?? 1, grainHighs: p.grainHighs ?? 1,
     printGrain: p.printGrain ?? 0, crossover: p.crossover ?? 0, crossoverHue: p.crossoverHue ?? 220,

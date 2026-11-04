@@ -51,7 +51,14 @@ export interface LabParams {
   chromaBleed?: number; // 0..1 video tape: colour smeared sideways past the edges it belongs to
   weave?: number;       // 0..1 gate weave: slow sub-pixel frame jitter (video only)
   fog?: number;         // 0..1 base fog: lifted, warm-tinted blacks
-  leak?: number;        // 0..1 light leak: soft warm glow from one edge
+  leak?: number;        // 0..1 light leak: soft warm glow from one edge, or an edge burn (leakType)
+  /** Light leak kind: a soft glow, or an end-of-roll edge burn (ragged red → orange → yellow → white from one edge). */
+  leakType?: "glow" | "burn";
+  /** Edge the leak comes in from. Unset: the glow picks an edge per shot. */
+  leakEdge?: "bottom" | "top" | "left" | "right";
+  leakSize?: number;     // 0..1 how far the burn reaches into the frame
+  leakPos?: number;      // 0..1 where along the edge it reaches furthest
+  leakDrift?: number;    // 0..1 video: the burn's shape drifts slowly (0 = fixed)
   /** Turn all texture off without losing the values. */
   textureBypass?: boolean;
   /** Grain structure: a smooth field, or discrete crystals (particle model). */

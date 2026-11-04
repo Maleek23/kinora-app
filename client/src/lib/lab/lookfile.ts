@@ -80,6 +80,7 @@ export function readKinora(text: string): ReadResult {
   const params: LabParams = { ...DEFAULT_PARAMS };
   const known = new Set(Object.keys(DEFAULT_PARAMS).concat([
     "boldness", "unbake", "filmBalance", "vignette", "softness", "gauge", "bloom", "irradiation", "acutance", "aberration", "chromaBleed", "weave", "fog", "leak",
+    "leakType", "leakEdge", "leakSize", "leakPos", "leakDrift",
     "textureBypass", "grainType", "clump", "grainShadows", "grainMids", "grainHighs", "printGrain", "crossover", "crossoverHue", "mottle",
     "mottleFreeze", "halationHue", "flicker", "edgeColor", "rolloff", "skinBright", "skinSat", "skinTint",
     "skinProtect", "skinLine", "skinRange", "skinWarmth", "skinAuto",

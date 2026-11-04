@@ -69,6 +69,12 @@ export const STYLE_RECIPES: StyleRecipe[] = [
   S("seventies", "Seventies Print", "Film", "film-5247", "A faded 1970s print: lifted warm blacks, low contrast, browned colour and golden highlights.",
     { fade: 0.5, contrast: -0.25, gain: w(50, 0.32), lift: w(25, 0.22), cdlSat: 0.7, hsl: { blue: hs(-20, 0.6), green: hs(-25, 0.75) } },
     { grain: 0.4, grainSize: 1.2, halation: 0.3 }),
+  S("neon-drugstore", "Neon Drugstore", "Film", "film-p800", "Fast colour negative shot under city-night signs and scanned: deep clean blacks, hot red-orange signs with tight red halos, cream highlights, teal-leaning blues and quiet greens, and an end-of-roll edge burn from the bottom. Set Light leak to 0 for the clean version.",
+    { contrast: 0.15, whites: 0.3, cdlSat: 1.25, lift: w(245, 0.1), gamma: w(160, 0.1), splitHighlightHue: 72, splitHighlight: 0.8, skinSafe: true,
+      hsl: { red: hs(-6, 1.6), yellow: hs(-12, 1.15), green: hs(35, 0.55), blue: hs(-35, 0.7), magenta: hs(-12, 0.6) },
+      curves: { master: c([0, 0], [0.05, 0.004], [0.3, 0.28], [1, 1]) } },
+    { grain: 0.5, grainSize: 1.6, softness: 0.2, halation: 0.75, halationRadius: 0.35, halationHue: 0.25, skinProtect: 0.25,
+      leak: 0.9, leakType: "burn", leakEdge: "bottom", leakSize: 0.45, leakPos: 0.3 }),
 
   // ---------------------------------------------------------------- Cinema
   S("teal-orange", "Teal & Orange", "Cinema", "kinora-k1", "The big-screen blockbuster grade, kept tasteful: teal shadows and backgrounds, warm skin and highlights.",
@@ -172,7 +178,8 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { gain: w(45, 0.1, -0.3), gamma: w(130, 0.12), fade: 0.2, cdlSat: 0.62, hsl: { green: hs(20, 0.5, 0.9), blue: hs(-10, 0.5), yellow: hs(-15, 0.7) }, lift: w(170, 0.14), contrast: 0.25, skinSafe: true },
     { grain: 0.25 }),
   S("pastel", "Pastel High-Key", "Creator", "film-h400", "Pastel and high-key: bright, soft, pink-and-mint tints, colour lightened rather than strong.",
-    { whites: 0.32, fade: 0.3, contrast: -0.38, cdlSat: 0.78, splitShadowHue: 320, splitShadow: 0.8, splitHighlightHue: 170, splitHighlight: 0.7, hsl: { green: hs(20, 0.7, 1.15) } },
+    { whites: 0.45, gamma: w(0, 0, 0.2), fade: 0.18, contrast: -0.3, cdlSat: 0.8, splitShadowHue: 300, splitShadow: 0.2, splitHighlightHue: 170, splitHighlight: 0.35, hsl: { green: hs(20, 0.7, 1.15) },
+      curves: { master: c([0, 0], [0.5, 0.58], [0.85, 0.96], [1, 1]) } },
     { grain: 0.05 }),
   S("dream-mist", "Dream Mist", "Creator", "film-p400", "Dreamy and misty: lights blooming through a soft haze, pastel lavender shadows, low contrast.",
     { fade: 0.25, contrast: -0.25, cdlSat: 0.8, lift: w(285, 0.35), gamma: w(300, 0.08), gain: w(40, 0.05) },

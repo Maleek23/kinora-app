@@ -889,6 +889,20 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                   <Slider label="Crossover direction" unit="°" min={0} max={360} step={1} value={params.crossoverHue ?? 220} defaultValue={220} onChange={v => setParams({ crossoverHue: v })} track="linear-gradient(90deg,#d33,#dd3,#3d3,#3dd,#33d,#d3d,#d33)" />
                   <Slider label="Fog" min={0} max={1} value={params.fog ?? 0} onChange={v => setParams({ fog: v })} />
                   <Slider label="Light leak" min={0} max={1} value={params.leak ?? 0} onChange={v => setParams({ leak: v })} />
+                  {(params.leak ?? 0) > 0 && (<>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Light leak kind">
+                      <Chip on={(params.leakType ?? "glow") === "glow"} onClick={() => setParams({ leakType: "glow" })}>Glow</Chip>
+                      <Chip on={params.leakType === "burn"} onClick={() => setParams({ leakType: "burn", leakEdge: params.leakEdge ?? "bottom" })}>Edge burn</Chip>
+                    </div>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Light leak edge">
+                      {([["bottom", "Bottom"], ["top", "Top"], ["left", "Left"], ["right", "Right"]] as const).map(([id, name]) => (
+                        <Chip key={id} on={params.leakEdge === id || (!params.leakEdge && params.leakType === "burn" && id === "bottom")} onClick={() => setParams({ leakEdge: id })}>{name}</Chip>
+                      ))}
+                    </div>
+                    {params.leakType === "burn" && <Slider label="Burn depth" min={0} max={1} value={params.leakSize ?? 0.4} defaultValue={0.4} onChange={v => setParams({ leakSize: v })} />}
+                    <Slider label="Along the edge" min={0} max={1} value={params.leakPos ?? 0.35} defaultValue={0.35} onChange={v => setParams({ leakPos: v })} />
+                    {video && params.leakType === "burn" && <Slider label="Burn drift" min={0} max={1} value={params.leakDrift ?? 0} onChange={v => setParams({ leakDrift: v })} />}
+                  </>)}
                   <Slider label="Mottle" min={0} max={1} value={params.mottle ?? 0} onChange={v => setParams({ mottle: v })} />
                   {video && (
                     <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
