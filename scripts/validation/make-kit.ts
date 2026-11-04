@@ -17,7 +17,7 @@ import { transform, transformScene } from "../../client/src/lib/lab/pipeline";
 import { logToScene, srgbToRec709g24 } from "../../client/src/lib/lab/logspaces";
 import { deltaE2000, rgbToLab } from "../../packages/color-core/src/index";
 import {
-  KIT_CHARTS, KIT_LOOKS, CHART_VERSION, applyCube, applyCubeImage, bakeKitCube, chartFileBase, chartLayout, cubeFileName,
+  KIT_CHARTS, KIT_LOOKS, CHART_VERSION, applyCube, applyCubeImage, bakeKitCube, chartFileBase, chartLayout, cubeFileName, display,
   encodeColour, encodeImage, lookParams, parseCube, refFileBase, renderChart, writeImage, type Img, type RGB,
 } from "./kit";
 
@@ -55,13 +55,19 @@ async function main() {
     "",
     "Rec.709 LUTs   (Kinora_<look>__rec709.cube): for normal video and photos (iPhone, DJI 'Normal', any Rec.709 clip).",
     "Log LUTs       (Kinora_<look>__davinci-intermediate.cube / __applelog.cube): camera log in, Rec.709 Gamma 2.4 out.",
+    "               For a 'DaVinci YRGB' (not colour-managed) Resolve project.",
+    "Color Managed  (Kinora_<look>__dwg-managed.cube): DaVinci WG/Intermediate in, DaVinci WG/Intermediate out, for a",
+    "               'DaVinci YRGB Color Managed' project (DWG timeline, Rec.709 Gamma 2.4 output, Output DRT None).",
+    "               Its expected/ images show the picture AFTER Resolve's output transform, i.e. the Rec.709 you see.",
     "",
     "How closely each .cube reproduces the engine itself (81 chart patches, ΔE00; under 1 is invisible):",
   ];
   const sheet: { input: Buffer; top: number; left: number }[] = [];
   let row = 0;
   for (const chart of KIT_CHARTS) {
-    const label = chart.space ? `Kinora test chart ${CHART_VERSION} - ${chart.name} encoded - use with the matching log LUT` : "";
+    const label = chart.output === "dwg"
+      ? `Kinora test chart ${CHART_VERSION} - DaVinci WG/Intermediate - Color Managed test: set Input Color Space to DaVinci WG/Intermediate`
+      : chart.space ? `Kinora test chart ${CHART_VERSION} - ${chart.name} encoded - use with the matching log LUT` : "";
     const img = chart.space ? encodeImage(await renderChart(label), chart.space) : rec;
     const base = path.join(out, "charts", chartFileBase(chart));
     await writeImage(img, `${base}.tif`, "tiff16");
@@ -73,16 +79,18 @@ async function main() {
       const text = await bakeKitCube(look, chart);
       await fs.writeFile(path.join(out, "luts", cubeFileName(look, chart)), text);
       const lut = parseCube(text);
-      const res = applyCubeImage(img, lut);
+      const raw = applyCubeImage(img, lut);
+      const res = chart.output ? { ...raw, d: raw.d.map(v => v) } : raw;
+      if (chart.output) for (let i = 0; i < res.d.length; i += 3) { const v = display(chart, [raw.d[i], raw.d[i + 1], raw.d[i + 2]]); res.d[i] = v[0]; res.d[i + 1] = v[1]; res.d[i + 2] = v[2]; }
       await writeImage(res, path.join(out, "expected", `${refFileBase(look, chart)}.png`), "png16");
       sheet.push({ input: await tile(res, `${look.name} - ${chart.key}`), top: row * 300, left: col++ * 480 });
       const d = patches.map(p => {
         const enc = encodeColour(p.rgb, chart.space);
-        const a = applyCube(lut, enc), b = engine(look.id, enc, chart.space);
+        const a = display(chart, applyCube(lut, enc)), b = engine(look.id, enc, chart.space);
         return deltaE2000(rgbToLab(a), rgbToLab(b));
       });
       const worst = patches[d.indexOf(Math.max(...d))].name;
-      about.push(`  ${cubeFileName(look, chart).padEnd(46)} mean ${(d.reduce((s, v) => s + v, 0) / d.length).toFixed(2)}  worst ${Math.max(...d).toFixed(2)} (${worst})`);
+      about.push(`  ${(cubeFileName(look, chart) + (chart.output ? " *" : "")).padEnd(46)} mean ${(d.reduce((s, v) => s + v, 0) / d.length).toFixed(2)}  worst ${Math.max(...d).toFixed(2)} (${worst})`);
       console.log(`baked ${cubeFileName(look, chart)}`);
     }
     row++;
@@ -94,6 +102,8 @@ async function main() {
     "edge of the Rec.709 gamut, where the look changes very fast; a 65-point cube can't follow that edge exactly. Real",
     "footage almost never reaches those colours. Skin, greys and the colour checker stay within about 1 ΔE00; a few other",
     "fully saturated hues reach 1-4.",
+    "* Color Managed cubes are measured after Resolve's output transform (Output DRT None), against the same engine",
+    "  answer as the Rec.709 log cube: the round trip through DWG adds no error of its own (it is exact to 1e-12).",
     "", "Looks:", ...KIT_LOOKS.map(l => `  ${l.key.padEnd(12)} ${l.name}: ${l.why}`), "");
   await fs.writeFile(path.join(out, "ABOUT-THE-LUTS.txt"), about.join("\n"));
   console.log(`Kit data written to ${out}`);

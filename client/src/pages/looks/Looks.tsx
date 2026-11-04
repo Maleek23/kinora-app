@@ -10,7 +10,7 @@ import { FILM_SECTIONS } from "@/pages/lab/SectionChips";
 import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, type CustomLut, type LabParams, type LookSection } from "@/lib/lab/pipeline";
 import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
 import { readKinora, writeKinora } from "@/lib/lab/lookfile";
-import { LOG_SPACES, lastLogSpace, rememberLogSpace } from "@/lib/lab/logexport";
+import { LOG_SPACES, RESOLVE_PROJECTS, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, type ResolveProject } from "@/lib/lab/logexport";
 import {
   allCategories, builtinParams, cubeFor, download, duplicateLook, haldFor, logCubeFor, lookKey, lutPack, prefs, previewPick, refreshPreviewSource, slug,
   useLookImageThumbs, useLookPrefs, type ExportableLook,
@@ -349,12 +349,13 @@ export default function Looks() {
               setStatus(`Exported ${l.name}.`);
             } catch (err) { setStatus((err as Error).message || "Export failed."); }
           }}
-          onLogExport={async (spaceId, size, onProgress) => {
+          onLogExport={async (spaceId, size, onProgress, project) => {
             const space = LOG_SPACES.find(s => s.id === spaceId) ?? LOG_SPACES[0];
-            rememberLogSpace(space.id);
-            const { blob, filename } = await logCubeFor(exportable(menu), space, size, onProgress);
+            rememberResolveProject(project);
+            if (project === "yrgb") rememberLogSpace(space.id);
+            const { blob, filename } = await logCubeFor(exportable(menu), space, size, onProgress, project);
             await download(blob, filename);
-            setStatus(`Exported ${menu.name} for ${space.name}.`);
+            setStatus(project === "managed" ? `Exported ${menu.name} for a Resolve Color Managed (DWG) project.` : `Exported ${menu.name} for ${space.name}.`);
           }}
         />
       )}
@@ -405,11 +406,16 @@ function LookMenu({ entry, thumb, fav, hidden, onClose, onApply, onRename, onMov
   entry: Entry; thumb?: string; fav: boolean; hidden: boolean; onClose: () => void;
   onApply: () => void; onRename: (name: string) => void; onMove: () => void; onFav: () => void; onHide: () => void;
   onDuplicate: () => void; onDelete: () => void; onExport: (k: "cube33" | "cube65" | "hald" | "kinora") => void;
-  onLogExport: (spaceId: string, size: 33 | 65, onProgress: (f: number) => void) => Promise<void>;
+  onLogExport: (spaceId: string, size: 33 | 65, onProgress: (f: number) => void, project: ResolveProject) => Promise<void>;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(entry.name);
-  const [space, setSpace] = useState(lastLogSpace().id);
+  const [project, setProject] = useState<ResolveProject>(() => lastResolveProject());
+  const [simpleSpace, setSimpleSpace] = useState(lastLogSpace().id);
+  const [managedSpace, setManagedSpace] = useState("davinci-intermediate");
+  const space = project === "managed" ? managedSpace : simpleSpace;
+  const setSpace = project === "managed" ? setManagedSpace : setSimpleSpace;
+  const spaceObj = LOG_SPACES.find(s => s.id === space) ?? LOG_SPACES[0];
   const [logSize, setLogSize] = useState<33 | 65>(33);
   const [progress, setProgress] = useState<number | null>(null);
   const saved = entry.kind === "saved";
@@ -453,15 +459,25 @@ function LookMenu({ entry, thumb, fav, hidden, onClose, onApply, onRename, onMov
       <div className="looks-log">
         <label>
           <span>DaVinci Resolve · camera log</span>
-          <select value={space} onChange={ev => setSpace(ev.target.value)} aria-label="Footage format">
-            {LOG_SPACES.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </label>
+        <div className="looks-export" role="group" aria-label="Resolve project type">
+          {RESOLVE_PROJECTS.map(p => (
+            <button key={p.id} type="button" className={`looks-chip ${project === p.id ? "on" : ""}`} aria-pressed={project === p.id}
+              onClick={() => setProject(p.id)} data-testid={`look-resolve-project-${p.id}`}>{p.label}</button>
+          ))}
+        </div>
+        <p className="looks-panel-note">{RESOLVE_PROJECTS.find(p => p.id === project)!.explain}</p>
+        <label>
+          <select value={space} onChange={ev => setSpace(ev.target.value)} aria-label="Footage format" className="w-full min-w-0">
+            {LOG_SPACES.map(s => <option key={s.id} value={s.id}>{project === "managed" ? managedLabel(s) : s.name}</option>)}
           </select>
         </label>
+        {project === "managed" && <p className="looks-panel-note">{managedHint(spaceObj)}</p>}
         <div className="looks-export">
           <button type="button" className={`looks-chip ${logSize === 33 ? "on" : ""}`} onClick={() => setLogSize(33)}>33</button>
           <button type="button" className={`looks-chip ${logSize === 65 ? "on" : ""}`} onClick={() => setLogSize(65)}>65</button>
           <button type="button" className="looks-btn primary" disabled={progress !== null} data-testid="look-export-log"
-            onClick={async () => { setProgress(0); try { await onLogExport(space, logSize, f => setProgress(f)); } finally { setProgress(null); } }}>
+            onClick={async () => { setProgress(0); try { await onLogExport(space, logSize, f => setProgress(f), project); } finally { setProgress(null); } }}>
             <Download className="h-4 w-4" aria-hidden /> {progress !== null ? `Baking ${Math.round(progress * 100)}%` : "Export for Resolve"}
           </button>
         </div>

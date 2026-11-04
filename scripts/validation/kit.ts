@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import sharp from "sharp";
 import { DEFAULT_PARAMS, bakeLut, lookOnly, pickLook, toLinear, writeCube, LOOKS, type LabParams } from "../../client/src/lib/lab/pipeline";
 import { bakeLogLut, writeLogCube } from "../../client/src/lib/lab/logexport";
-import { LOG_SPACES, type LogSpace } from "../../client/src/lib/lab/logspaces";
+import { LOG_SPACES, dwgIntermediateToRec709g24, rec709g24ToDwgIntermediate, type LogSpace } from "../../client/src/lib/lab/logspaces";
 import { readCube, applyLut, labToRgb, type Lut3D, type Interp } from "../../packages/color-core/src/index";
 
 export type RGB = [number, number, number];
@@ -138,12 +138,52 @@ export const KIT_LOOKS: KitLook[] = [
   { key: "pastel", id: "style-pastel", name: "Pastel High-Key", why: "bright and soft: lifted, pink-and-mint tints" },
 ];
 
-export interface KitChart { key: string; name: string; space: LogSpace | null; note: string }
+/**
+ * A kit chart. `output: "dwg"` marks the Resolve Color Managed test: the LUT
+ * outputs DaVinci WG/Intermediate and the picture that matters is what
+ * Resolve's output transform (Rec.709 Gamma 2.4, Output DRT None) makes of it.
+ */
+export interface KitChart { key: string; name: string; space: LogSpace | null; note: string; output?: "dwg" }
 export const KIT_CHARTS: KitChart[] = [
   { key: "rec709", name: "Rec.709 (Gamma 2.4)", space: null, note: "normal video and photos" },
   { key: "davinci-intermediate", name: "DaVinci Intermediate / DaVinci Wide Gamut", space: LOG_SPACES.find(s => s.id === "davinci-intermediate")!, note: "for the DaVinci Intermediate LUTs" },
   { key: "applelog", name: "Apple Log (Rec.2020)", space: LOG_SPACES.find(s => s.id === "applelog")!, note: "for the Apple Log LUTs (iPhone 15 Pro and later)" },
+  { key: "dwg-managed", name: "DaVinci WG/Intermediate in a Color Managed project", space: LOG_SPACES.find(s => s.id === "davinci-intermediate")!, output: "dwg",
+    note: "for the DWG Color Managed LUTs (DWG in, DWG out; Resolve's output transform makes the Rec.709)" },
 ];
+
+/** The chart whose Rec.709-output LUT a Color Managed chart's LUT replaces (same input, same look). */
+export const simpleTwin = (chart: KitChart): KitChart | undefined =>
+  chart.output === "dwg" ? KIT_CHARTS.find(c => !c.output && c.space?.id === chart.space?.id) : undefined;
+
+/**
+ * Resolve's output transform in a DaVinci WG/Intermediate Color Managed project
+ * with Output DRT None: DaVinci Intermediate -> DWG -> Rec.709 -> Gamma 2.4.
+ */
+export const resolveOutput = (c: RGB): RGB => dwgIntermediateToRec709g24(c) as RGB;
+
+/**
+ * The same output with Resolve's "DaVinci" tone mapping left on. AN APPROXIMATION:
+ * Blackmagic doesn't publish the DaVinci DRT. Modelled as a hue-preserving shoulder
+ * on the brightest channel in linear DWG that leaves everything up to 18% grey
+ * alone and maps 1000 nits (Resolve's default timeline luminance) to 100-nit
+ * white, so 100-nit white lands near 61 nits. The real curve differs in detail;
+ * the diagnosis only needs "highlights compressed, shadows untouched".
+ */
+export function resolveOutputToneMapped(c: RGB): RGB {
+  const lin = c.map(v => LOG_SPACES[0].decode(v)) as RGB;
+  const k = 0.18, A = 1 - k, Lmax = 10, cc = (A * (Lmax - k)) / (Lmax - k - A);
+  const m = Math.max(lin[0], lin[1], lin[2]);
+  const f = m <= k ? m : k + A * ((m - k) / (m - k + cc)) * ((Lmax - k + cc) / (Lmax - k));
+  const s = m > 1e-9 ? f / m : 1;
+  return resolveOutput(lin.map(v => LOG_SPACES[0].encode(v * s)) as RGB);
+}
+
+/** Resolve's input transform for a clip left tagged Rec.709 Gamma 2.4 in a DWG project (the chart would be converted before the LUT). */
+export const resolveInputFrom709 = (c: RGB): RGB => rec709g24ToDwgIntermediate(c) as RGB;
+
+/** What the viewer sees from a LUT's output: itself, or Resolve's output transform of it for the Color Managed chart. */
+export const display = (chart: KitChart, c: RGB): RGB => (chart.output === "dwg" ? resolveOutput(c) : c);
 
 /** Kinora's default export sizes: 33 points for the plain Cube LUT, 65 for the log (Resolve) LUTs. */
 export const lutSize = (chart: KitChart) => (chart.space ? 65 : 33);
@@ -158,6 +198,7 @@ export async function bakeKitCube(look: KitLook, chart: KitChart): Promise<strin
   const p = lookParams(look.id);
   const n = lutSize(chart);
   if (!chart.space) return writeCube(bakeLut(p, null, n), n, `Kinora ${look.name}`);
+  if (chart.output === "dwg") return writeLogCube(await bakeLogLut(p, null, chart.space, n, undefined, "dwg"), n, look.name, chart.space, "dwg");
   return writeLogCube(await bakeLogLut(p, null, chart.space, n), n, look.name, chart.space);
 }
 

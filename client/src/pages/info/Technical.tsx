@@ -486,6 +486,21 @@ export default function Technical() {
                 enc<sub>2.4</sub>(<V>x</V>) = (srgb<sup>−1</sup>(<V>x</V>))<sup>1/2.4</sup>
               </Eq>
               <p>
+                <strong>Resolve colour management.</strong> Those LUTs suit a DaVinci YRGB project. In DaVinci YRGB Color Managed with a
+                DaVinci WG/Intermediate timeline, Resolve applies its own output transform after the nodes, so the Color Managed export
+                inverts it. With Output DRT None that transform is plain maths, DaVinci Intermediate decode, the DWG → Rec.709 matrix
+                (both D65, so no chromatic adaptation) and Gamma 2.4, and its inverse is exact:
+              </p>
+              <Eq n={E()}>
+                LUT<sub>DWG</sub>(<V>v</V>) = DI( <V>M</V><sub>709→DWG</sub> · LUT<sub>709</sub>(<V>v</V>)<sup>2.4</sup> ), &nbsp;&nbsp;
+                <V>M</V><sub>DWG→709</sub> = [1.8986 −0.7922 −0.1064; −0.1689 1.4890 −0.3200; −0.1215 −0.3157 1.4372]
+              </Eq>
+              <p>
+                DWG primaries, the matrix and the DaVinci Intermediate curve match Blackmagic's DWG/Intermediate white paper and
+                colour-science 0.4.7; the round trip agrees to 10<sup>−12</sup>. Rec.709 lies inside DWG, so the output never goes negative.
+                The result is display-referred SDR: white is 100 nits, with nothing above it for HDR.
+              </p>
+              <p>
                 For Resolve's free version there is a node kit: the log LUTs plus a node tree (balance, LUT, a screened halation layer,
                 vignette) built only from free tools. Texture never goes into a LUT.
               </p>
@@ -513,13 +528,21 @@ export default function Technical() {
                       ["Shown at gamma 2.2 instead of 2.4", "fail", "2.11", "3.13"],
                       ["Full range squeezed to 16–235", "fail", "2.60", "–"],
                       ["No LUT applied", "fail", "9.62", "–"],
+                      ["Color Managed: DWG LUT, then Resolve's output (DRT None)", "pass", "0.01", "0.25"],
+                      ["Color Managed: Teal & Orange, trilinear, 8-bit PNG", "pass", "0.54", "1.56"],
+                      ["Color Managed: tone mapping left on (approximate DaVinci DRT)", "fail", "1.78", "6.96"],
+                      ["Color Managed: Simple-project LUT used (converted twice)", "fail", "18.90", "35.67"],
+                      ["Color Managed LUT in a DaVinci YRGB project", "fail", "19.85", "32.07"],
+                      ["Color Managed: chart left tagged Rec.709", "fail", "23.67", "35.71"],
                     ].map(r => <tr key={r[0]}><th scope="row">{r[0]}</th><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td></tr>)}
                   </tbody>
                 </table>
               </div>
               <p>
                 On a failure it names the likely cause: LUT missing or at partial strength, video versus full levels, a gamma mismatch,
-                brightness, a cast on the greys, saturation, a hue rotation, clipping or banding. The kit also reports how closely each
+                brightness, a cast on the greys, saturation, a hue rotation, clipping or banding. For the Color Managed chart it first simulates the
+                usual set-up mistakes and names the one that matches; DaVinci tone mapping isn't published, so it is modelled approximately (a
+                hue-preserving shoulder above 18% grey that puts 100-nit white near 61 nits). The kit also reports how closely each
                 <Code>.cube</Code> follows the engine: Rec.709 cubes mean ≤ 0.05, worst ≤ 0.4; log cubes mean 0.1 to 0.5, worst 17.9 on a
                 100%-saturated green through DaVinci Intermediate, where the look changes faster than a 65-point grid can follow.
               </p>

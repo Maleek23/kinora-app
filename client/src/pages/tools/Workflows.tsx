@@ -93,6 +93,44 @@ export default function Workflows() {
         </Card>
       ))}
 
+      {/* Resolve colour management: which LUT for which kind of project */}
+      <section id="resolve-colour-management" aria-labelledby="resolve-cm-h" className="mb-10" data-testid="guide-resolve-cm">
+        <h2 id="resolve-cm-h" className="text-lg font-semibold mb-2">Resolve colour management</h2>
+        <p className="text-sm text-muted-foreground mb-4">
+          Kinora makes two kinds of log LUT for DaVinci Resolve (Develop → Export, or a look's menu on the Looks page). Pick by your
+          project's <span className="font-medium text-foreground">Project Settings → Color Management → Color science</span>.
+          Using the wrong one converts the picture twice.
+        </p>
+        <div className="grid md:grid-cols-2 gap-5">
+          {[
+            { title: "Simple project (DaVinci YRGB)", when: "Resolve's default. The easiest choice, and the one to use for DJI D-Log M.",
+              steps: ["Color science DaVinci YRGB; timeline and output Rec.709 Gamma 2.4.",
+                "Export with Simple project and pick your camera (DJI: \"Rec.709 camera video\", with DJI's own D-Log M to Rec.709 LUT on the node before).",
+                "Node 01 balance, node 02 the Kinora LUT, then texture."] },
+            { title: "Color managed (DWG)", when: "DaVinci YRGB Color Managed with a DaVinci WG/Intermediate timeline, like Filmbox. Best when you mix cameras.",
+              steps: ["Automatic color management off, Color processing mode Custom.",
+                "Timeline color space DaVinci WG/Intermediate, output Rec.709 Gamma 2.4.",
+                "Input DRT None and Output DRT None (older versions: tone mapping None); no gamut mapping.",
+                "Set each clip's Input Color Space to its camera (iPhone Log: Apple Log). One Kinora \"Color managed\" LUT then fits every clip.",
+                "DJI D-Log M: Resolve has no reliable input transform for it. Set those clips to DaVinci WG/Intermediate (untouched), put DJI's LUT first, then the Kinora LUT exported for \"DJI D-Log M after DJI's LUT\"."] },
+          ].map(c => (
+            <Card key={c.title} className="bg-card">
+              <CardContent className="p-5 space-y-2">
+                <h3 className="font-semibold">{c.title}</h3>
+                <p className="text-xs text-muted-foreground">{c.when}</p>
+                <ol className="space-y-1.5 text-xs text-muted-foreground list-decimal list-inside">{c.steps.map(t => <li key={t}>{t}</li>)}</ol>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground mt-3">
+          Why tone mapping off: the Kinora look already has its film tone curve, and Resolve's tone mapping would squeeze the highlights again.
+          Both routes give the same picture, finished for standard (SDR, 100-nit) Rec.709; they don't add HDR highlight range.
+          Wrong LUT? A Simple LUT in a Color Managed project looks far too bright and flat; a Color Managed LUT in a Simple project looks dark and log-like.
+          The validation kit's Color Managed test checks your settings.
+        </p>
+      </section>
+
       {/* Editor targets */}
       <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
         <Wand2 className="w-4 h-4 text-primary" /> Apply your LUT per editor

@@ -10,7 +10,7 @@ import {
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, HDR_VIDEO_NOTE } from "@/lib/lab/video";
 import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
-import { LOG_SPACES, bakeLogLut, lastLogSpace, rememberLogSpace, shortName, writeLogCube } from "@/lib/lab/logexport";
+import { LOG_SPACES, RESOLVE_PROJECTS, bakeLogLut, dwgCubeFileName, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, shortName, writeLogCube, type ResolveProject } from "@/lib/lab/logexport";
 import {
   ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, PRINT_LAB_KEYS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
@@ -622,8 +622,14 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   const seek = (t: number) => { const v = videoRef.current; if (v) { v.currentTime = t; setTime(x => ({ ...x, t })); } };
 
   // A LUT for camera log footage (Resolve etc.): log in, this look, Rec.709 Gamma 2.4 out
-  const exportLogLut = async (spaceId: string, size: number, name: string, onProgress?: (f: number) => void) => {
+  // In a Resolve Color Managed project (DWG timeline): DWG/Intermediate out instead, for Resolve's own output transform
+  const exportLogLut = async (spaceId: string, size: number, name: string, onProgress?: (f: number) => void, project: ResolveProject = "yrgb") => {
     const space = LOG_SPACES.find(x => x.id === spaceId) ?? LOG_SPACES[0];
+    rememberResolveProject(project);
+    if (project === "managed") {
+      const lut = await bakeLogLut(params, custom, space, size, onProgress, "dwg");
+      return download(new Blob([writeLogCube(lut, size, name, space, "dwg")]), dwgCubeFileName(slug(name), space, size, slug));
+    }
     rememberLogSpace(space.id);
     const lut = await bakeLogLut(params, custom, space, size, onProgress);
     const file = `${slug(name)}_${slug(shortName(space))}_to_rec709${size === 65 ? "_65" : ""}.cube`;
@@ -1430,10 +1436,15 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onCl
   video: boolean; defaultName: string; children?: React.ReactNode;
   onKinora: (name: string) => Promise<unknown> | void;
   onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
-  onLogExport: (spaceId: string, size: number, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
+  onLogExport: (spaceId: string, size: number, name: string, onProgress?: (f: number) => void, project?: ResolveProject) => Promise<string | void> | void;
   onClose: () => void;
 }) {
-  const [logSpace, setLogSpace] = useState(() => lastLogSpace().id);
+  const [project, setProject] = useState<ResolveProject>(() => lastResolveProject());
+  const [simpleSpace, setSimpleSpace] = useState(() => lastLogSpace().id);
+  const [managedSpace, setManagedSpace] = useState("davinci-intermediate");
+  const logSpace = project === "managed" ? managedSpace : simpleSpace;
+  const setLogSpace = project === "managed" ? setManagedSpace : setSimpleSpace;
+  const logSpaceObj = LOG_SPACES.find(x => x.id === logSpace) ?? LOG_SPACES[0];
   const [logSize, setLogSize] = useState(65);
   const [name, setName] = useState(defaultName);
   const [busy, setBusy] = useState<string | null>(null);
@@ -1477,15 +1488,24 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onCl
       {children}
       <div className="mt-3 grid gap-2 rounded-[10px] border border-[var(--lab-line)] p-3" data-testid="lab-resolve-export">
         <div className="text-sm font-medium">DaVinci Resolve (camera log)</div>
-        <p className="text-xs text-[var(--lab-muted)]">This look as a LUT for log footage: camera log in, Rec.709 Gamma 2.4 out. Colour only; add grain and halation in Resolve.</p>
-        <label className="grid gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-log-camera">
+        <p className="text-xs text-[var(--lab-muted)]">This look as a LUT for log footage. Colour only; add grain and halation in Resolve. Which kind of project?</p>
+        <div role="group" aria-label="Resolve project type" className="grid min-w-0 grid-cols-2 gap-1.5">
+          {RESOLVE_PROJECTS.map(p => (
+            <button key={p.id} type="button" aria-pressed={project === p.id} onClick={() => setProject(p.id)} data-testid={`lab-resolve-project-${p.id}`}
+              className={`min-h-[44px] min-w-0 rounded-lg border px-2 text-xs ${project === p.id ? "border-[var(--lab-accent)] text-[var(--lab-fg)]" : "border-[var(--lab-line)] text-[var(--lab-muted)]"}`}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-[var(--lab-muted)]" data-testid="lab-resolve-project-explain">{RESOLVE_PROJECTS.find(p => p.id === project)!.explain} Not sure? Project Settings &gt; Color Management &gt; Color science.</p>
+        <label className="grid min-w-0 gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-log-camera">
           Footage
           <select id="lab-log-camera" value={logSpace} onChange={e => setLogSpace(e.target.value)} data-testid="lab-log-camera"
-            className="min-h-[44px] rounded-lg border border-[var(--lab-line)] bg-[var(--lab-raised)] px-3 text-sm text-[var(--lab-fg)]">
-            {LOG_SPACES.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            className="min-h-[44px] w-full min-w-0 rounded-lg border border-[var(--lab-line)] bg-[var(--lab-raised)] px-3 text-sm text-[var(--lab-fg)]">
+            {LOG_SPACES.map(x => <option key={x.id} value={x.id}>{project === "managed" ? managedLabel(x) : x.name}</option>)}
           </select>
         </label>
-        <p className="text-xs text-[var(--lab-muted)]">{LOG_SPACES.find(x => x.id === logSpace)?.hint}</p>
+        <p className="text-xs text-[var(--lab-muted)]">{project === "managed" ? managedHint(logSpaceObj) : logSpaceObj.hint}</p>
         <div className="flex items-center gap-2">
           {[33, 65].map(n => (
             <button key={n} type="button" aria-pressed={logSize === n} onClick={() => setLogSize(n)}
@@ -1496,7 +1516,7 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onCl
           <button type="button" disabled={!!busy} data-testid="lab-resolve-export-go"
             onClick={async () => {
               setBusy("resolve"); setStatus(null); setProgress(0);
-              try { await onLogExport(logSpace, logSize, name, setProgress); setStatus("Resolve LUT ready."); }
+              try { await onLogExport(logSpace, logSize, name, setProgress, project); setStatus(project === "managed" ? "Resolve Color Managed LUT ready." : "Resolve LUT ready."); }
               catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
               finally { setBusy(null); }
             }}
@@ -1504,7 +1524,9 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onCl
             {busy === "resolve" ? `Baking ${Math.round(progress * 100)}%` : "Export .cube"}
           </button>
         </div>
-        <p className="text-xs text-[var(--lab-muted)]">For log footage in DaVinci Resolve: DaVinci YRGB, Rec.709 Gamma 2.4 timeline; balance before the LUT.</p>
+        <p className="text-xs text-[var(--lab-muted)]">{project === "managed"
+          ? "Color Managed: timeline DaVinci WG/Intermediate, output Rec.709 Gamma 2.4, Input and Output DRT (tone mapping) None. Don't use a Simple-project LUT here: it would be converted twice."
+          : "For log footage in DaVinci Resolve: DaVinci YRGB, Rec.709 Gamma 2.4 timeline; balance before the LUT."}</p>
       </div>
       <p className="mt-3 text-xs text-[var(--lab-muted)]">
         The LUTs above expect Rec.709 / sRGB footage; for log footage use the Resolve export. Lightroom can't load LUT files directly; use the photo export or Photoshop's Color Lookup.

@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import JSZip from "jszip";
 import { DEFAULT_PARAMS, LOOKS, bakeLut, haldClut, sampleCustom, writeCube, type CustomLut, type LabParams } from "./pipeline";
 import { gallery, library, DEFAULT_CATEGORIES, type SavedLook } from "./gallery";
-import { bakeLogLut, writeLogCube, shortName, type LogSpace } from "./logexport";
+import { bakeLogLut, dwgCubeFileName, writeLogCube, shortName, type LogSpace, type ResolveProject } from "./logexport";
 
 // ---------------------------------------------------------------- keys
 
@@ -201,8 +201,15 @@ export async function haldFor(l: ExportableLook): Promise<Blob> {
   return png;
 }
 
-/** A look as a camera-log LUT for DaVinci Resolve (log in, Rec.709 Gamma 2.4 out). */
-export async function logCubeFor(l: ExportableLook, space: LogSpace, size: 33 | 65, onProgress?: (f: number) => void): Promise<{ blob: Blob; filename: string }> {
+/**
+ * A look as a camera-log LUT for DaVinci Resolve: log in, Rec.709 Gamma 2.4 out
+ * (Simple project, DaVinci YRGB), or DaVinci WG/Intermediate out (Color Managed).
+ */
+export async function logCubeFor(l: ExportableLook, space: LogSpace, size: 33 | 65, onProgress?: (f: number) => void, project: ResolveProject = "yrgb"): Promise<{ blob: Blob; filename: string }> {
+  if (project === "managed") {
+    const lut = await bakeLogLut(l.params, l.custom ?? null, space, size, onProgress, "dwg");
+    return { blob: new Blob([writeLogCube(lut, size, l.name, space, "dwg")], { type: "text/plain" }), filename: dwgCubeFileName(slug(l.name), space, size, slug) };
+  }
   const lut = await bakeLogLut(l.params, l.custom ?? null, space, size, onProgress);
   return { blob: new Blob([writeLogCube(lut, size, l.name, space)], { type: "text/plain" }), filename: `${slug(l.name)}_${slug(shortName(space))}_${size}.cube` };
 }

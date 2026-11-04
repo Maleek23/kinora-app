@@ -144,6 +144,34 @@ The **Print** section of the Grade tab (Develop → Grade, between Colour and Sk
 
 The log LUT export (and the log decode used everywhere else) supports DaVinci Intermediate / DWG, Blackmagic Film Gen 5, Sony S-Log3 / S-Gamut3.Cine, ARRI LogC3 and LogC4, Panasonic V-Log, RED Log3G10, Canon Log 3 and **Canon Log 2** (v1.2) / Cinema Gamut, **Fujifilm F-Log and F-Log2** / F-Gamut, **Nikon N-Log** / N-Gamut, Apple Log, and Rec.709 camera video (DJI and others via the maker's own LUT). The new curves and gamuts use the manufacturers' published constants and were checked against colour-science 0.4.7 (encodings agree to < 1e-7 at 0, 0.1%, 1%, 18%, 90%, 4× and 16× grey; gamut matrices identical). **Apple Log 2** is not included: Apple's description of its curve and wider gamut is not published in a form we could verify, so we don't guess it.
 
+## Resolve colour management
+
+Kinora's camera-log LUTs (`logexport.ts`) come in two kinds, chosen in Develop → Export and in a look's menu on the Looks page:
+
+- **Simple project (DaVinci YRGB)**: camera log in, Rec.709 Gamma 2.4 out. Resolve's default, non-managed project with a Rec.709 Gamma 2.4 timeline and output. This is what every earlier export produces, unchanged byte for byte.
+- **Color managed (DWG)**: DaVinci Wide Gamut / Intermediate in, DaVinci Wide Gamut / Intermediate out (`bakeLogLut(…, "dwg")`, file `<look>_dwg_color_managed_<size>.cube`). For DaVinci YRGB Color Managed with a DWG/Intermediate timeline, the way Filmbox-style plugins sit inside Resolve's colour management. Resolve's input transform converts each camera, so one LUT fits every clip.
+
+**The chain.** DWG/Intermediate → Kinora film look (exactly as the Simple LUT) → display Rec.709 Gamma 2.4 → inverse of Resolve's output transform → DWG/Intermediate. With Output DRT (tone mapping) None and no gamut mapping, Resolve's output is DaVinci Intermediate decode → DWG→Rec.709 matrix → Gamma 2.4 encode. Both spaces use D65, so Bradford/CAT02 adaptation is the identity. The inverse (`rec709g24ToDwgIntermediate` in `logspaces.ts`) is Gamma 2.4 decode → Rec.709→DWG matrix → DaVinci Intermediate encode, and `dwgIntermediateToRec709g24` is Resolve's forward transform. They agree to 1e-12. DWG primaries (0.8, 0.313 / 0.1682, 0.9877 / 0.079, −0.1155), the DWG→XYZ matrix and the DaVinci Intermediate constants match Blackmagic's DWG/Intermediate white paper and colour-science 0.4.7. DWG→Rec.709 = [[1.89861, −0.79218, −0.10644], [−0.16895, 1.48898, −0.32003], [−0.12154, −0.31568, 1.43722]]. Rec.709 sits inside DWG, so outputs stay in 0…0.514 (white).
+
+**SDR only.** The look is display-referred: white is Rec.709 100 nits, and the round trip is exact up to there. There is no HDR variant, because nothing in the look carries meaningful values above display white. For HDR delivery, grade with Resolve's own tools.
+
+**Camera → DWG variants.** In Color managed mode the footage list also offers each camera space with DWG out, for clips whose Input Color Space is set to DaVinci WG/Intermediate so that Resolve leaves them untouched. The use case is DJI D-Log M. Resolve has no trustworthy D-Log M input transform (its DJI D-Log preset is a different profile), so the route is: clip input DaVinci WG/Intermediate → DJI's D-Log M→Rec.709 LUT → Kinora "Rec.709 camera video → DWG" LUT. It gives the same picture as the Simple DJI route.
+
+**Resolve settings (Resolve 18–21 names).** Project Settings → Color Management: Color science *DaVinci YRGB Color Managed*; Automatic color management *off*; Color processing mode *Custom*; Input color space per camera, or per clip via Media Pool → Input Color Space; Timeline color space *DaVinci WG/Intermediate*; Output color space *Rec.709 Gamma 2.4*; Input DRT *None*; Output DRT *None* (called output tone mapping in older versions); gamut mapping / limit output gamut *off*. Timeline working luminance doesn't matter with the DRT off.
+
+**Validation.** The kit adds a `dwg-managed` chart (the DaVinci Intermediate chart, labelled for this test) and `Kinora_<look>__dwg-managed.cube`. `expected/` shows the result after Resolve's output transform. `validate-roundtrip.ts` compares the export with cube + simulated output transform. On a failure it simulates the usual mistakes patch by patch and names the closest: tone mapping left on, a Simple LUT inside colour management (double transform), a DWG LUT in a non-managed project, or the chart's Input Color Space left at Rec.709. Tone mapping is an approximation, because the DaVinci DRT isn't published. It is modelled as a hue-preserving shoulder above 18% grey that maps 1000 nits to white, which puts 100-nit white near 61 nits. Self-test, with ffmpeg lut3d standing in for the node and code for Resolve's output:
+
+| Case | Expected | Mean ΔE00 | Max |
+|---|---|---|---|
+| K-1 DWG LUT → Resolve output (DRT None), 16-bit TIFF | pass | 0.01 | 0.25 |
+| Teal & Orange, trilinear, 8-bit PNG | pass | 0.54 | 1.56 |
+| Tone mapping left on (approximate DaVinci DRT) | fail, "tone mapping is on" | 1.78 | 6.96 |
+| Simple (Rec.709-output) LUT inside RCM | fail, "converted twice" | 18.90 | 35.67 |
+| DWG LUT in a DaVinci YRGB project | fail, "not colour managed" | 19.85 | 32.07 |
+| Chart left tagged Rec.709 Gamma 2.4 | fail, "converted before the LUT" | 23.67 | 35.71 |
+
+Cube faithfulness through Resolve's output matches the Simple log cubes (K-1 mean 0.26 ΔE00). The Resolve and DJI packs gain "DWG Color Managed" folders derived node for node from their Simple cubes, which agree to within 0.005 of a Rec.709 code value after the output transform (only in the deepest blacks, from the 6-decimal `.cube` format).
+
 ## Physical effects
 
 Light leaks, edge burns, halation, grain, layer interaction and diffusion filters are simulated at the stage where they happen to real film, and the rest of the chain produces the look. Nothing is painted on top: every effect is exposure (or a development change) added before the film's characteristic curves, and the look (the stock's negative curves, printer balance and print, i.e. the baked 3D LUT) turns it into colour. The same settings therefore look different on every photo and every stock. Code: `client/src/lib/lab/renderer.ts` (shader and constants), `texture.ts` (settings), `pipeline.ts` (`bakeHeadLut`). Equations follow the published structure of physically based film simulators (scatter and multi-bounce halation, binomial grain, DIR inhibition, diffusion-filter PSF mixing, as summarised at spektrafilm.114c.de/technical); the implementation and constants are our own.

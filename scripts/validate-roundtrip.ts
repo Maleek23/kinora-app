@@ -10,12 +10,17 @@
  * saturation, a hue shift, clipping, banding, or the LUT not being applied.
  *
  *   npx tsx scripts/validate-roundtrip.ts <exported still or video> [--kit <unzipped kit folder>]
- *        [--look k1|teal-orange|pastel] [--chart rec709|davinci-intermediate|applelog] [--all]
+ *        [--look k1|teal-orange|pastel] [--chart rec709|davinci-intermediate|applelog|dwg-managed] [--all]
  *   npx tsx scripts/validate-roundtrip.ts --selftest
  *
  * Without --look/--chart it reads them from the file name (e.g.
  * "resolve__k1__rec709.tif"), or else tries every combination and uses the
- * closest. Video files (.mp4/.mov from CapCut) are measured on their middle frame.
+ * closest. The dwg-managed chart is the Resolve Color Managed test: its LUT
+ * outputs DaVinci WG/Intermediate, so the expected picture is that LUT followed
+ * by Resolve's own output transform (Rec.709 Gamma 2.4, Output DRT None), and a
+ * failure is checked against the usual set-up mistakes (tone mapping left on,
+ * a Rec.709 LUT used inside colour management, the clip's input colour space).
+ * Video files (.mp4/.mov from CapCut) are measured on their middle frame.
  * With --kit it uses the kit's own .cube files; otherwise it bakes them from the
  * current engine.
  */
@@ -28,7 +33,8 @@ import sharp from "sharp";
 import { deltaE2000, rgbToLab, type Lab } from "../packages/color-core/src/index";
 import {
   CHART_H, CHART_W, KIT_CHARTS, KIT_LOOKS, applyCube, bakeKitCube, chartFileBase, chartLayout, cubeFileName, encodeColour,
-  encodeImage, ffmpegPath, gradientAt, parseCube, readImage, renderChart, writeImage,
+  encodeImage, ffmpegPath, gradientAt, parseCube, readImage, renderChart, writeImage, display, resolveInputFrom709, resolveOutput,
+  resolveOutputToneMapped, simpleTwin,
   type Gradient, type Img, type KitChart, type KitLook, type Patch, type RGB,
 } from "./validation/kit";
 import type { Lut3D } from "../packages/color-core/src/index";
@@ -147,11 +153,12 @@ export interface RoundTripResult {
   findings: string[]; notes: string[]; banding: { id: string; worstStep: number; ripple: number }[];
 }
 
-interface Combo { look: KitLook; chart: KitChart; lut: Lut3D }
+/** twin: for the Color Managed chart, the same look's Rec.709-output LUT (to recognise it being used by mistake). */
+interface Combo { look: KitLook; chart: KitChart; lut: Lut3D; twin?: Lut3D }
 
 async function loadCombos(kit: string | null, looks: KitLook[], charts: KitChart[]): Promise<Combo[]> {
   const out: Combo[] = [];
-  for (const look of looks) for (const chart of charts) {
+  const load = async (look: KitLook, chart: KitChart): Promise<Lut3D> => {
     let text: string | null = null;
     if (kit) {
       for (const p of [path.join(kit, cubeFileName(look, chart)), path.join(kit, "luts", cubeFileName(look, chart)), path.join(kit, "1-Round-trip-test", "luts", cubeFileName(look, chart))]) {
@@ -159,7 +166,11 @@ async function loadCombos(kit: string | null, looks: KitLook[], charts: KitChart
       }
       if (!text) throw new Error(`Couldn't find ${cubeFileName(look, chart)} in ${kit}`);
     } else text = await bakeKitCube(look, chart);
-    out.push({ look, chart, lut: parseCube(text) });
+    return parseCube(text);
+  };
+  for (const look of looks) for (const chart of charts) {
+    const twin = simpleTwin(chart);
+    out.push({ look, chart, lut: await load(look, chart), twin: twin ? await load(look, twin) : undefined });
   }
   return out;
 }
@@ -168,7 +179,7 @@ function compare(img: Img, m: Mapping, combo: Combo): { patches: PatchResult[]; 
   const { patches } = chartLayout();
   const res = patches.map(p => {
     const input = encodeColour(p.rgb, combo.chart.space);
-    const expected = applyCube(combo.lut, input);
+    const expected = display(combo.chart, applyCube(combo.lut, input));
     const measured = sampleBox(img, m, p.x, p.y, p.w, p.h);
     return { patch: p, measured, expected, input, dE: dE(measured, expected) };
   });
@@ -178,9 +189,42 @@ function compare(img: Img, m: Mapping, combo: Combo): { patches: PatchResult[]; 
 
 const hueDeg = (l: Lab) => (Math.atan2(l.b, l.a) * 180) / Math.PI;
 
+/**
+ * Resolve Color Managed test: which common set-up mistake does the picture look
+ * like? Each is simulated patch by patch and compared with what came back.
+ */
+function managedMistakes(res: PatchResult[], combo: Combo): string | null {
+  if (combo.chart.output !== "dwg") return null;
+  const raw = (r: PatchResult) => applyCube(combo.lut, r.input);
+  type Hyp = { why: string; at: (r: PatchResult) => RGB };
+  const all: Hyp[] = [
+    { at: r => resolveOutputToneMapped(raw(r)),
+      why: "Highlights are compressed while shadows and mid-tones match: Resolve's tone mapping is on. In Project Settings > Color Management set Output DRT (older versions: Output tone mapping) to None, and Input DRT to None. (The check models DaVinci tone mapping approximately; the real curve differs in detail.)" },
+    { at: r => resolveOutput(applyCube(combo.twin!, r.input)),
+      why: "The picture is much brighter and flatter, like a log image converted twice: this is a Rec.709-output LUT (the 'Simple project' kind) used inside a Color Managed project, so Resolve's output transform is applied on top of a LUT that had already made Rec.709. Use the DWG Color Managed LUT here, or switch the project to DaVinci YRGB." },
+    { at: r => raw(r),
+      why: "The picture is dark, flat and log-looking: this DWG Color Managed LUT was used in a project that is NOT colour managed (DaVinci YRGB), so nothing turns its DaVinci Intermediate output into Rec.709. Set Color science to DaVinci YRGB Color Managed (timeline DaVinci WG/Intermediate, output Rec.709 Gamma 2.4), or use the Simple-project LUT." },
+    { at: r => resolveOutput(applyCube(combo.lut, resolveInputFrom709(r.input))),
+      why: "The chart was converted before the LUT: its Input Color Space is still Rec.709 Gamma 2.4 (Resolve's default for a TIFF). In the Media Pool right-click the chart > Input Color Space > DaVinci WG/Intermediate." },
+  ];
+  const hyps = all.filter((_, i) => i !== 1 || combo.twin);
+  const meanNow = mean(res.map(r => r.dE));
+  let best: { why: string; d: number } | null = null;
+  for (const h of hyps) { const d = mean(res.map(r => dE(r.measured, h.at(r)))); if (!best || d < best.d) best = { why: h.why, d }; }
+  if (best && best.d < 2.5 && best.d < meanNow * 0.5) return best.why;
+  // No exact match: the shape of tone mapping (bright greys dimmer, dark greys right)
+  const greys = res.filter(r => r.patch.group === "grey");
+  const ratio = (r: PatchResult) => lumaOf(r.measured) / Math.max(1e-6, lumaOf(r.expected));
+  const hi = greys.filter(r => lumaOf(r.expected) > 0.7), lo = greys.filter(r => lumaOf(r.expected) > 0.05 && lumaOf(r.expected) < 0.3);
+  if (hi.length && lo.length && mean(hi.map(ratio)) < 0.93 && Math.abs(mean(lo.map(ratio)) - 1) < 0.08) return all[0].why;
+  return null;
+}
+
 /** Plain-language reasons a comparison failed. */
 function diagnose(res: PatchResult[], img: Img, m: Mapping, combo: Combo): { findings: string[]; banding: RoundTripResult["banding"] } {
   const f: string[] = [];
+  const managed = managedMistakes(res, combo);
+  if (managed) return { findings: [managed], banding: [] };
   // 1. Was the LUT applied at all, or only partly? Fit measured = input + k (expected - input)
   let num = 0, den = 0;
   for (const r of res) for (let c = 0; c < 3; c++) { const e = r.expected[c] - r.input[c]; num += (r.measured[c] - r.input[c]) * e; den += e * e; }
@@ -207,7 +251,7 @@ function diagnose(res: PatchResult[], img: Img, m: Mapping, combo: Combo): { fin
     if (partial && !levels) f.push(partial);
     if (lifted > 0.03 && dimmed > 0.03 && Math.abs(a - 0.86) < 0.08) f.push(`Blacks are lifted and whites dimmed together (black ${Math.round(lumaOf(black.measured) * 255)}, white ${Math.round(lumaOf(white.measured) * 255)} of 255): a video-levels (16-235) vs full-range mix-up. In Resolve's Deliver page set Data Levels to Full (or Auto for TIFF/PNG); in other apps export as an image, not a video.`);
     else if (lifted < -0.03 && dimmed < -0.03 && a > 1.1) f.push("Shadows crushed and highlights clipped together: full-range pixels were read as video levels (16-235). Set the clip's Data Levels to Full in Resolve.");
-    else if (Math.abs(g - 1) > 0.035 && rms(pow) <= rms(lin) * 1.2) f.push(`The mid-tones are ${g > 1 ? "darker" : "lighter"} than they should be (gamma off by a factor of ${g.toFixed(2)}${Math.abs(g - 2.4 / 2.2) < 0.03 || Math.abs(g - 2.2 / 2.4) < 0.03 ? ", exactly the gap between Gamma 2.2 and 2.4" : ""}). Usually colour management: in Resolve use DaVinci YRGB (not Color Managed) with timeline and output both Rec.709 Gamma 2.4, and leave the clip's input colour space alone.`);
+    else if (Math.abs(g - 1) > 0.035 && rms(pow) <= rms(lin) * 1.2) f.push(`The mid-tones are ${g > 1 ? "darker" : "lighter"} than they should be (gamma off by a factor of ${g.toFixed(2)}${Math.abs(g - 2.4 / 2.2) < 0.03 || Math.abs(g - 2.2 / 2.4) < 0.03 ? ", exactly the gap between Gamma 2.2 and 2.4" : ""}). ${combo.chart.output === "dwg" ? "Check the Color Managed set-up: timeline DaVinci WG/Intermediate, output Rec.709 Gamma 2.4, Output DRT None, and the chart's Input Color Space DaVinci WG/Intermediate." : "Usually colour management: in Resolve use DaVinci YRGB (not Color Managed) with timeline and output both Rec.709 Gamma 2.4, and leave the clip's input colour space alone. (Or, for a Color Managed project, use the DWG Color Managed LUTs.)"}`);
     else if (Math.abs(a - 1) > 0.05 || Math.abs(b) > 0.03) f.push(`Brightness/contrast is off (measured ≈ ${a.toFixed(2)} × expected ${b >= 0 ? "+" : "-"} ${Math.abs(b).toFixed(3)}). Something else on the clip changes exposure or contrast: an extra node, an auto adjustment or a filter.`);
   }
 
@@ -237,7 +281,7 @@ function diagnose(res: PatchResult[], img: Img, m: Mapping, combo: Combo): { fin
   for (const g of chartLayout().gradients) {
     const prof = gradientProfile(img, m, g);
     if (prof.length < 50) continue;
-    const meas = prof.map(p => lumaOf(p.rgb) * 255), exp = prof.map(p => lumaOf(applyCube(combo.lut, encodeColour(gradientAt(g, Math.min(1, Math.max(0, p.t))), combo.chart.space))) * 255);
+    const meas = prof.map(p => lumaOf(p.rgb) * 255), exp = prof.map(p => lumaOf(display(combo.chart, applyCube(combo.lut, encodeColour(gradientAt(g, Math.min(1, Math.max(0, p.t))), combo.chart.space)))) * 255);
     // Residual after removing a slow trend: a staircase shows up as a sawtooth
     const r = meas.map((v, i) => v - exp[i]), win = Math.max(5, Math.round(prof.length / 40));
     const det = r.map((_, i) => { const s = r.slice(Math.max(0, i - win), i + win + 1); return r[i] - mean(s); });
@@ -314,16 +358,24 @@ async function ff(args: string[], cwd?: string) { await execp(ffmpegPath(), ["-v
 async function selftest() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kinora-selftest-"));
   console.log(`Self-test files in ${dir}\n`);
-  const k1 = KIT_LOOKS[0], rec = KIT_CHARTS[0], di = KIT_CHARTS[1];
+  const k1 = KIT_LOOKS[0], rec = KIT_CHARTS[0], di = KIT_CHARTS[1], dwg = KIT_CHARTS.find(c => c.output === "dwg")!;
   const chart = await renderChart("Kinora test chart v1 - Rec.709 Gamma 2.4");
   await writeImage(chart, path.join(dir, `${chartFileBase(rec)}.tif`), "tiff16");
   const diChart = encodeImage(chart, di.space);
   await writeImage(diChart, path.join(dir, `${chartFileBase(di)}.tif`), "tiff16");
-  for (const [look, ch] of [[k1, rec], [k1, di], [KIT_LOOKS[1], rec]] as const) await fs.writeFile(path.join(dir, cubeFileName(look, ch)), await bakeKitCube(look, ch));
+  await writeImage(encodeImage(chart, dwg.space), path.join(dir, `${chartFileBase(dwg)}.tif`), "tiff16");
+  for (const [look, ch] of [[k1, rec], [k1, di], [KIT_LOOKS[1], rec], [k1, dwg], [KIT_LOOKS[1], dwg], [KIT_LOOKS[1], di]] as const) await fs.writeFile(path.join(dir, cubeFileName(look, ch)), await bakeKitCube(look, ch));
 
   // An independent LUT implementation (ffmpeg's lut3d) plays the editing app
   const viaFfmpeg = async (src: string, cube: string, out: string, extra = "", interp = "tetrahedral", pix = "rgb48le") =>
     ff(["-i", src, "-vf", `lut3d=file=${cube}:interp=${interp}${extra}`, "-pix_fmt", pix, out], dir);
+  // Resolve's colour management after the node tree, simulated in code (16-bit TIFF in and out)
+  const viaJs = async (src: string, out: string, fn: (c: RGB) => RGB) => {
+    const { img } = await readImage(path.join(dir, src), dir);
+    for (let i = 0; i < img.d.length; i += 3) { const v = fn([img.d[i], img.d[i + 1], img.d[i + 2]]); img.d[i] = v[0]; img.d[i + 1] = v[1]; img.d[i + 2] = v[2]; }
+    await writeImage(img, path.join(dir, out), "tiff16");
+  };
+  const t = KIT_LOOKS[1];
   const cases: { name: string; file: string; expect: boolean; make: () => Promise<void> }[] = [
     { name: "K-1 via ffmpeg, 16-bit TIFF, letterboxed in a 2000x1300 frame", file: "app__k1__rec709.tif", expect: true,
       make: () => viaFfmpeg(`${chartFileBase(rec)}.tif`, cubeFileName(k1, rec), "app__k1__rec709.tif", ",scale=1728:972,pad=2000:1300:136:164:black") },
@@ -338,6 +390,20 @@ async function selftest() {
         "-c:v", "libx264", "-crf", "10", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "app__k1__rec709.mp4"], dir) },
     { name: "K-1 as an iPhone-style JPEG tagged Display P3", file: "iphone__k1__rec709.jpg", expect: true,
       make: async () => { await sharp(path.join(dir, "app-tri__k1__rec709.png")).withIccProfile("p3").jpeg({ quality: 90 }).toFile(path.join(dir, "iphone__k1__rec709.jpg")); } },
+    { name: "RESOLVE COLOR MANAGED: K-1 DWG LUT via ffmpeg, then Resolve's DWG -> Rec.709 Gamma 2.4 output (DRT None)", file: "rcm__k1__dwg-managed.tif", expect: true,
+      make: async () => { await viaFfmpeg(`${chartFileBase(dwg)}.tif`, cubeFileName(k1, dwg), "rcm-node__k1.tif"); await viaJs("rcm-node__k1.tif", "rcm__k1__dwg-managed.tif", resolveOutput); } },
+    { name: "RESOLVE COLOR MANAGED: Teal & Orange, trilinear, 8-bit PNG", file: "rcm-tri__teal-orange__dwg-managed.png", expect: true,
+      make: async () => { await viaFfmpeg(`${chartFileBase(dwg)}.tif`, cubeFileName(t, dwg), "rcm-node__to.tif", "", "trilinear");
+        await viaJs("rcm-node__to.tif", "rcm-tri16.tif", resolveOutput); await ff(["-i", "rcm-tri16.tif", "-pix_fmt", "rgb24", "rcm-tri__teal-orange__dwg-managed.png"], dir); } },
+    { name: "RCM MISTAKE: Output DRT (tone mapping) left on - approximate DaVinci tone mapping", file: "rcm-tonemap__k1__dwg-managed.tif", expect: false,
+      make: () => viaJs("rcm-node__k1.tif", "rcm-tonemap__k1__dwg-managed.tif", resolveOutputToneMapped) },
+    { name: "RCM MISTAKE: Teal & Orange Simple-project (Rec.709-output) LUT used inside colour management", file: "rcm-double__teal-orange__dwg-managed.tif", expect: false,
+      make: async () => { await viaFfmpeg(`${chartFileBase(dwg)}.tif`, cubeFileName(t, di), "rcm-double-node.tif"); await viaJs("rcm-double-node.tif", "rcm-double__teal-orange__dwg-managed.tif", resolveOutput); } },
+    { name: "RCM MISTAKE: DWG LUT in a project that isn't colour managed", file: "yrgb-dwglut__k1__dwg-managed.tif", expect: false,
+      make: async () => { await fs.copyFile(path.join(dir, "rcm-node__k1.tif"), path.join(dir, "yrgb-dwglut__k1__dwg-managed.tif")); } },
+    { name: "RCM MISTAKE: chart's Input Color Space left at Rec.709 Gamma 2.4", file: "rcm-input709__k1__dwg-managed.tif", expect: false,
+      make: async () => { await viaJs(`${chartFileBase(dwg)}.tif`, "rcm-in709.tif", resolveInputFrom709); await viaFfmpeg("rcm-in709.tif", cubeFileName(k1, dwg), "rcm-in709-node.tif");
+        await viaJs("rcm-in709-node.tif", "rcm-input709__k1__dwg-managed.tif", resolveOutput); } },
     { name: "MIS-GAMMA: K-1 result shown as Gamma 2.2 instead of 2.4", file: "bad-gamma__k1__rec709.tif", expect: false,
       make: () => ff(["-i", "app__k1__rec709.tif", "-vf", `lutrgb=r='65535*pow(val/65535\\,2.4/2.2)':g='65535*pow(val/65535\\,2.4/2.2)':b='65535*pow(val/65535\\,2.4/2.2)'`, "-pix_fmt", "rgb48le", "bad-gamma__k1__rec709.tif"], dir) },
     { name: "VIDEO LEVELS: full-range result squeezed to 16-235", file: "bad-levels__k1__rec709.tif", expect: false,

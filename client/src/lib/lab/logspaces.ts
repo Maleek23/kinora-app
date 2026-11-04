@@ -57,6 +57,9 @@ export function fitToGamut(c: Vec3): Vec3 {
   return c.map(v => y + (v - y) * t) as Vec3;
 }
 
+/** DaVinci Wide Gamut primaries (Blackmagic DWG/Intermediate white paper; colour-science 0.4.7 agrees). D65 white. */
+const DWG: Prim = { r: [0.8, 0.313], g: [0.1682, 0.9877], b: [0.079, -0.1155], w: D65 };
+
 export interface LogSpace {
   id: string;
   name: string;
@@ -101,7 +104,7 @@ export const LOG_SPACES: LogSpace[] = [
     hint: "Resolve Color Managed (DaVinci Wide Gamut Intermediate), or a Color Space Transform node to DaVinci Wide Gamut / DaVinci Intermediate. Works for any camera.",
     decode: t => (t <= DI.LOG_CUT ? t / DI.M : Math.pow(2, t / DI.C - DI.B) - DI.A),
     encode: l => (l <= DI.LIN_CUT ? l * DI.M : (Math.log2(l + DI.A) + DI.B) * DI.C),
-    toRec709: toRec709({ r: [0.8, 0.313], g: [0.1682, 0.9877], b: [0.079, -0.1155], w: D65 }),
+    toRec709: toRec709(DWG),
   },
   {
     id: "bmd-film-gen5", name: "Blackmagic Film Gen 5",
@@ -212,4 +215,39 @@ export function logToScene(space: LogSpace, code: Vec3): Vec3 {
 export function srgbToRec709g24(v: number): number {
   const l = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   return Math.pow(Math.min(1, Math.max(0, l)), 1 / 2.4);
+}
+
+// ------------------------------------------------------------------ Resolve colour management (DWG)
+
+/**
+ * Resolve Color Managed projects with a DaVinci WG/Intermediate timeline put
+ * their own output transform after every node. With Output DRT (tone mapping)
+ * None and no gamut mapping, that transform is plain maths: DaVinci
+ * Intermediate decode, DaVinci Wide Gamut -> Rec.709 matrix, Rec.709 Gamma 2.4
+ * encode. Both spaces share the D65 white, so no chromatic adaptation is
+ * involved (Bradford/CAT02 reduce to the identity).
+ *
+ * DWG -> Rec.709 (colour-science 0.4.7, linear):
+ *   [ 1.8986149 -0.7921762 -0.1064387]
+ *   [-0.1689488  1.4889758 -0.3200270]
+ *   [-0.1215392 -0.3156759  1.4372150]
+ */
+const DWG_TO_709: M3 = toRec709(DWG);
+const REC709_TO_DWG: M3 = inv(DWG_TO_709);
+const DI_SPACE = LOG_SPACES[0];
+
+/**
+ * The inverse of Resolve's DWG/Intermediate -> Rec.709 Gamma 2.4 output
+ * transform: a Rec.709 Gamma 2.4 code value (0..1, i.e. up to 100 nits) to the
+ * DaVinci Intermediate code value that Resolve's output turns back into it.
+ * Rec.709 sits inside DaVinci Wide Gamut, so the result is never negative.
+ */
+export function rec709g24ToDwgIntermediate(v: Vec3): Vec3 {
+  const lin = v.map(x => Math.pow(Math.min(1, Math.max(0, x)), 2.4)) as Vec3;
+  return mv(REC709_TO_DWG, lin).map(x => DI_SPACE.encode(Math.max(0, x))) as Vec3;
+}
+
+/** Resolve's own output transform (Output DRT None): DaVinci Intermediate code -> Rec.709 Gamma 2.4 code, clipped to 0..1. */
+export function dwgIntermediateToRec709g24(v: Vec3): Vec3 {
+  return mv(DWG_TO_709, v.map(DI_SPACE.decode) as Vec3).map(x => Math.pow(Math.min(1, Math.max(0, x)), 1 / 2.4)) as Vec3;
 }

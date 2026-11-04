@@ -14,7 +14,7 @@ Three checks answer "how do we know what's right and what's wrong?" without a co
 
 The kit (`Kinora-Validation-Kit.zip`, built outside the repo) holds a synthetic test chart rendered by the engine, Kinora LUTs baked from the current engine, and the expected result of every chart through every LUT.
 
-- **Chart** (1920×1080, 16:9): 21-step grey ramp, 24 colour-checker patches, 12 skin tones from very light to very deep, 12 full and 12 soft hues, and three smooth gradients (neutral, shadows, sky) for banding. Delivered as 16-bit TIFF and PNG in Rec.709 Gamma 2.4, plus 8-bit PNG, and encoded as DaVinci Intermediate / DaVinci Wide Gamut and Apple Log for the log LUTs (`client/src/lib/lab/logspaces.ts`).
+- **Chart** (1920×1080, 16:9): 21-step grey ramp, 24 colour-checker patches, 12 skin tones from very light to very deep, 12 full and 12 soft hues, and three smooth gradients (neutral, shadows, sky) for banding. Delivered as 16-bit TIFF and PNG in Rec.709 Gamma 2.4, plus 8-bit PNG, and encoded as DaVinci Intermediate / DaVinci Wide Gamut and Apple Log for the log LUTs (plus the same DaVinci Intermediate chart labelled for the Color Managed test) (`client/src/lib/lab/logspaces.ts`).
 - **LUTs**: K-1 Kinora Print, Teal & Orange and Pastel High-Key, each for Rec.709 (33-point, like the Cube export) and for both log inputs (65-point, like the Resolve export, `logexport.ts`).
 - **Per-app steps**: Resolve (DaVinci YRGB, Rec.709 Gamma 2.4 timeline and output, tetrahedral interpolation, 16-bit TIFF, full data levels), CapCut desktop (LUT import at 100%, PNG still or high-bitrate H.264), iPhone (Kinora's photo export with texture bypassed, back over AirDrop with all photo data).
 
@@ -50,6 +50,14 @@ npx tsx scripts/validate-roundtrip.ts --selftest
 | Full range squeezed to 16-235 | fail | FAIL, mean 2.60: "video-levels vs full-range mix-up" |
 | No LUT applied | fail | FAIL, mean 9.62: "the LUT doesn't seem to be applied" |
 | Posterised to 6 bits | fail | FAIL, mean 1.08: "banding in the neutral gradient" |
+| Color Managed: K-1 DWG LUT, then Resolve's DWG → Rec.709 Gamma 2.4 output (DRT None) | pass | PASS, mean 0.01, max 0.25 |
+| Color Managed: Teal & Orange, trilinear, 8-bit PNG | pass | PASS, mean 0.54, max 1.56 |
+| Color Managed: Output DRT left on (approximate DaVinci tone mapping) | fail | FAIL, mean 1.78: "tone mapping is on" |
+| Color Managed: Simple (Rec.709-output) LUT used inside RCM | fail | FAIL, mean 18.90: "converted twice" |
+| DWG LUT in a DaVinci YRGB project | fail | FAIL, mean 19.85: "not colour managed" |
+| Color Managed: chart left tagged Rec.709 Gamma 2.4 | fail | FAIL, mean 23.67: "converted before the LUT" |
+
+**Resolve Color Managed (DWG) test.** The `dwg-managed` chart and `Kinora_<look>__dwg-managed.cube` check the Color Managed export (see LAB.md, "Resolve colour management"). Set up the project with DaVinci YRGB Color Managed, a DaVinci WG/Intermediate timeline, Rec.709 Gamma 2.4 output and Input/Output DRT None, and set the chart's Input Color Space to DaVinci WG/Intermediate. The expected picture is the cube followed by Resolve's output transform. In the self-test, ffmpeg plays the node and code plays Resolve's colour management. On a FAIL the script simulates the common mistakes and names the closest match. The tone-mapping case uses an approximation of the DaVinci DRT, which isn't published.
 
 The kit's `ABOUT-THE-LUTS.txt` also reports how closely each `.cube` follows the engine itself. Rec.709 cubes: mean ≤ 0.05, worst ≤ 0.4. Log cubes: mean 0.1-0.5, but 100%-saturated Rec.709 primaries (pure green and blue) sit on the edge of the gamut in log, where the look changes faster than a 65-point grid can follow (worst 17.9 ΔE00 for Teal & Orange on pure green through DaVinci Intermediate).
 
