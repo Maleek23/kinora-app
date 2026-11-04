@@ -30,6 +30,23 @@
     <meta name="revisit-after" content="7 days" />
     <link rel="canonical" href="https://chroma-lab-preview.onrender.com/" />
     
+    <!-- Landing hero: start the picture with the app script, not after it (only on the landing routes).
+         Widths must match client/src/pages/info/landing-media.ts (scripts/landing/render-media.mjs). -->
+    <script>
+      (function () {
+        var p = location.pathname;
+        if (p !== "/" && p !== "/welcome") return;
+        var add = function (set, media) {
+          var l = document.createElement("link");
+          l.rel = "preload"; l.as = "image"; l.type = "image/avif"; l.fetchPriority = "high";
+          l.setAttribute("imagesrcset", set); l.setAttribute("imagesizes", "100vw"); l.media = media;
+          document.head.appendChild(l);
+        };
+        add("/media/landing/hero-1024.avif 1024w, /media/landing/hero-1600.avif 1600w, /media/landing/hero-2400.avif 2400w, /media/landing/hero-3200.avif 3200w", "(min-aspect-ratio: 4/5)");
+        add("/media/landing/hero-tall-720.avif 720w, /media/landing/hero-tall-1240.avif 1240w", "(max-aspect-ratio: 4/5)");
+      })();
+    </script>
+
     <!-- PWA Support -->
     <link rel="manifest" href="/manifest.json" />
     <!-- Was #8b5cf6 - a violet matching neither the brand blue (#4C4CF0) nor the

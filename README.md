@@ -247,6 +247,17 @@ npx esbuild scripts/reference-scores.ts --bundle --platform=node \
 node .tmp/reference-scores.mjs
 ```
 
+To re-render every landing page picture through the current engine (after an engine change):
+
+```bash
+npm run landing:media   # downloads the sources, renders, encodes AVIF/WebP/JPEG, cleans up
+npm run landing:check   # the counts the page states still match the engine
+```
+
+The sources are Tears of Steel 4K masters (CC BY 3.0, Blender Foundation) and CC0 DNGs from raw.pixls.us,
+checked against the site's licence and checksum on every run. It needs network access, Playwright and
+Chromium; see the header of `scripts/landing/render-media.mjs` for options.
+
 ---
 
 ## Design

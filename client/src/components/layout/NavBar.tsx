@@ -35,7 +35,7 @@ export function NavBar() {
   }
 
   return (
-    <nav className="nav-instrument">
+    <nav className={"nav-instrument" + (!user && (location === "/" || location === "/welcome") ? " nav-film" : "")}>
       <div className="nav-instrument-inner">
         {location !== "/" && <BackButton />}
         <Link href="/" aria-label="Kinora home">
