@@ -10,7 +10,8 @@
     "check": "tsc",
     "db:push": "drizzle-kit push",
     "landing:media": "node scripts/landing/render-media.mjs",
-    "landing:check": "tsx scripts/landing/check-counts.ts"
+    "landing:check": "tsx scripts/landing/check-counts.ts",
+    "packs": "tsx scripts/packs/make-packs.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.0",

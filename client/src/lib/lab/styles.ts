@@ -18,7 +18,7 @@ import type { Grade, Wheel, Pt } from "./grade";
 import type { Finish, LabParams } from "./pipeline";
 import type { FilmOptions } from "./filmsim/sim";
 
-export const STYLE_FAMILIES = ["Film", "Cinema", "Digital eras", "Photo genres", "Creator", "Regional", "Light & time", "Art & print"] as const;
+export const STYLE_FAMILIES = ["Film", "Cinema", "Cine Print", "Digital eras", "Photo genres", "Creator", "Regional", "Light & time", "Art & print"] as const;
 export type StyleFamily = typeof STYLE_FAMILIES[number];
 
 export interface StyleRecipe {
@@ -44,6 +44,56 @@ const S = (id: string, name: string, family: StyleFamily, base: string, note: st
 /** A cine-print recipe: a Print Lab negative + print + process, then a light grade and texture. */
 const P = (id: string, name: string, base: string, note: string, film: FilmOptions, grade: Grade, preset?: Partial<LabParams>): StyleRecipe =>
   ({ id: `style-${id}`, name, family: "Cinema", base, note, film, grade, preset });
+
+/**
+ * Kinora Cine Print: a camera negative through a projection print and a lab
+ * process, set entirely in Print Lab (no grade on top), so the whole recipe
+ * shows up, editable, in Develop's Print section. Timing is the printer lights:
+ * "printed light/dark" is the print density in points (1 point = 1/12 stop),
+ * "warm/cool/green/magenta" the red, green and blue light trims. The same
+ * recipes make the Kinora Cine Print LUT pack (scripts/packs/make-packs.ts).
+ */
+const NEG = { day: ["film-250d", "kodak5207"], night: ["film-500t", "kodak5219"], fine: ["film-50d", "kodak5203"], seventies: ["film-5247", "kodak5247ii"],
+  eighties: ["film-5248", "kodakExr5248"], tungsten: ["film-200t", "kodak5213"] } as const;
+const PRINT = { standard: "kodak2383", premium: "kodak2393", soft: "fuji3513di" } as const;
+/** Printer-light timing: density points (+ darker) and red / green / blue trims. */
+const TIME = { normal: {}, light: { printDensity: -3 }, dark: { printDensity: 3 }, warm: { printTrims: [-2, 0, 2] }, cool: { printTrims: [2, 0, -2] },
+  green: { printTrims: [0, -2, 0] }, magenta: { printTrims: [0, 2, 0] }, warmLight: { printDensity: -3, printTrims: [-2, 0, 2] },
+  warmDark: { printDensity: 3, printTrims: [-2, 0, 2] }, coolLight: { printDensity: -3, printTrims: [2, 0, -2] }, coolDark: { printDensity: 3, printTrims: [2, 0, -2] } } as const;
+const CP = (code: string, name: string, neg: keyof typeof NEG, print: keyof typeof PRINT, time: keyof typeof TIME, note: string, process: FilmOptions = {}): StyleRecipe =>
+  ({ id: `style-cp-${code}`, name: `CP-${code} ${name}`, family: "Cine Print", base: NEG[neg][0], note, grade: {},
+    film: { negative: NEG[neg][1], print: PRINT[print], ...(TIME[time] as FilmOptions), ...process } });
+
+const CINE_PRINT: StyleRecipe[] = [
+  CP("01", "Day Negative · Standard Print · Normal", "day", "standard", "normal", "The reference: daylight cine negative on the standard release print, normal process, neutral timing. Dense blacks, warm-neutral highlights, clean skin."),
+  CP("02", "Day Negative · Premium Print · Printed Dark", "day", "premium", "dark", "Daylight negative on the premium print, printed three points dark: deeper mid-tones, richer colour, a moodier day."),
+  CP("03", "Day Negative · Soft Print · Printed Cool & Light", "day", "soft", "coolLight", "Daylight negative on the soft print, printed two points cool and three points light: airy, gentle contrast, clean cool whites."),
+  CP("04", "Night Negative · Standard Print · Printed Cool", "night", "standard", "cool", "Fast tungsten negative on the standard print, two points cool: blue-leaning night shadows, deep blacks, lamps still glow."),
+  CP("05", "Night Negative · Premium Print · Printed Green", "night", "premium", "green", "Fast tungsten negative on the premium print with two points less green light: a green-cyan night like fluorescent and mercury street light."),
+  CP("06", "Night Negative · Soft Print · Printed Magenta", "night", "soft", "magenta", "Fast tungsten negative on the soft print with two points more green light: a rosy-magenta dusk, soft contrast."),
+  CP("07", "Fine-Grain Negative · Standard Print · Printed Light", "fine", "standard", "light", "Slow fine-grain daylight negative on the standard print, three points light: bright, open and clean."),
+  CP("08", "Fine-Grain Negative · Premium Print · Printed Warm & Light", "fine", "premium", "warmLight", "Fine-grain negative on the premium print, two points warm and three light: sunny, golden and bright."),
+  CP("09", "Fine-Grain Negative · Soft Print · Printed Warm & Dark", "fine", "soft", "warmDark", "Fine-grain negative on the soft print, two points warm and three dark: amber, low-key and gentle."),
+  CP("10", "Seventies Negative · Standard Print · Printed Cool & Dark", "seventies", "standard", "coolDark", "A 1970s-era cine negative on the standard print, cool and dark: dense steel-blue shadows, strong reds."),
+  CP("11", "Seventies Negative · Premium Print · Printed Warm", "seventies", "premium", "warm", "A 1970s-era cine negative on the premium print, two points warm: golden, saturated period colour."),
+  CP("12", "Seventies Negative · Soft Print · Printed Cool", "seventies", "soft", "cool", "A 1970s-era cine negative on the soft print, two points cool: soft, cool, faded period colour."),
+  CP("13", "Seventies Negative · Premium Print · Push +1, Printed Light", "seventies", "premium", "light", "The 1970s negative pushed a stop (thinner shadows, more contrast), printed three points light: hard, bright and punchy.", { push: 1 }),
+  CP("14", "Fine-Grain Negative · Soft Print · Pull −1, Printed Warm", "fine", "soft", "warm", "Fine-grain negative pulled a stop on the soft print, two points warm: the lowest contrast here, open shadows, warm and gentle.", { push: -1 }),
+  CP("15", "Night Negative · Standard Print · Bleach Bypass 50%, Printed Light", "night", "standard", "light", "Half bleach bypass: silver left in the print veils the colour and deepens the blacks; printed light to keep mid-tones open.", { bleach: 0.5 }),
+  CP("16", "Night Negative · Standard Print · Flashed Print", "night", "standard", "normal", "Fast tungsten negative on a pre-flashed standard print: the brightest whites veiled and calmed, colour otherwise as normal.", { flashPrint: 1 }),
+  CP("17", "Night Negative · Standard Print · Push +2, Printed Warm", "night", "standard", "warm", "Fast tungsten negative pushed two stops, printed two points warm: hard contrast, thin shadows, amber street-light nights.", { push: 2 }),
+  CP("18", "Eighties Negative · Soft Print · Bleach Bypass 100%", "eighties", "soft", "normal", "A 1980s cine negative on the soft print with full bleach bypass: silver left in the print deepens the blacks, hardens contrast and quietens the colour.", { bleach: 1 }),
+  CP("19", "Tungsten Negative · Standard Print · Flashed Negative, Printed Cool", "tungsten", "standard", "cool", "Mid-speed tungsten negative pre-flashed (lifted, softer shadows), printed two points cool: misty, cool interiors.", { flashNeg: 1 }),
+];
+
+/**
+ * The Kinora Cine Print LUT pack, in order: the nineteen Print Lab recipes
+ * above, then the cine-print styles and Neon Drugstore (CP-20 to CP-24).
+ */
+export const CINE_PRINT_PACK: { code: string; id: string }[] = [
+  ...CINE_PRINT.map(r => ({ code: r.name.slice(0, 5), id: r.id })),
+  ...["sunlit-print", "window-cine", "faded-summer", "tungsten-print", "neon-drugstore"].map((id, i) => ({ code: `CP-${20 + i}`, id: `style-${id}` })),
+];
 
 export const STYLE_RECIPES: StyleRecipe[] = [
   // ---------------------------------------------------------------- Film
@@ -144,6 +194,9 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { gain: w(52, 0.18), lift: w(195, 0.12), contrast: 0.2,
       hsl: { blue: hs(-22, 1.25, 1.1), cyan: hs(0, 1.25, 1.1), green: hs(0, 0.85), yellow: hs(0, 0.9), magenta: hs(-10, 0.8), red: hs(8, 1.1) }, skinSafe: true },
     { grain: 0.35, grainSize: 1.15, halation: 0.5, halationRadius: 0.55, skinLine: 0.8, skinWarmth: -0.6 }),
+
+  // ---------------------------------------------------------------- Cine Print
+  ...CINE_PRINT,
 
   // ---------------------------------------------------------------- Digital eras
   S("ccd", "CCD Compact", "Digital eras", "dig-ccd", "A 2000s pocket CCD: saturated, crisp, cyan-white highlights clipping hard, a little noise.",
