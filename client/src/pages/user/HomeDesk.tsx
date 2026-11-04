@@ -72,6 +72,7 @@ export default function HomeDesk() {
         <p className="home2-usage" data-testid="home-usage">
           {user.tier} plan · {generated}{isPro ? "" : " of 3"} looks this month · {user.previewsToday || 0} previews today · {savedCount} saved
           {!isPro && <> · <Link href="/upgrade" className="auth-inline-link">Compare plans</Link></>}
+          {" · "}<Link href="/welcome" className="auth-inline-link" data-testid="home-welcome">How Kinora works</Link>
         </p>
       </header>
 

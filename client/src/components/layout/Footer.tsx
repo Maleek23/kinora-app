@@ -12,6 +12,7 @@ export function Footer() {
           <Link href="/studio">Look Lab</Link>
           <Link href="/looks">Looks</Link>
           <Link href="/guides">Guides</Link>
+          <Link href="/technical" data-testid="link-technical">Technical</Link>
           <Link href="/upgrade">Plans</Link>
           <Link href="/about" data-testid="link-about">
             About
@@ -27,7 +28,9 @@ export function Footer() {
           </Link>
         </nav>
         <span className="studio-meta">
-          © {currentYear} UN / TITLD
+          © {currentYear} UN / TITLD · Film data:{" "}
+          <a href="https://github.com/JanLohse/spectral_film_lut" target="_blank" rel="noopener noreferrer">spectral_film_lut</a> (MIT) · Sample frames:{" "}
+          <a href="https://mango.blender.org/" target="_blank" rel="noopener noreferrer">Tears of Steel</a> (CC BY 3.0)
         </span>
       </div>
     </footer>

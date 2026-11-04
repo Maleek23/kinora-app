@@ -36,6 +36,8 @@ import CreateFromImages from "@/pages/info/CreateFromImages";
 import Privacy from "@/pages/legal/Privacy";
 import Terms from "@/pages/legal/Terms";
 import About from "@/pages/info/About";
+import Landing from "@/pages/info/Landing";
+import Technical from "@/pages/info/Technical";
 import Support from "@/pages/info/Support";
 import { installNavHistory } from "@/lib/nav-history";
 
@@ -127,6 +129,9 @@ function Router() {
         <Route path="/tools">
           <Redirect to="/studio" />
         </Route>
+        {/* The public front page, also reachable when signed in (Home is then the desk) */}
+        <Route path="/welcome" component={Landing} />
+        <Route path="/technical" component={Technical} />
         <Route path="/color-science" component={LearnMore} />
         <Route path="/resources" component={Resources} />
         <Route path="/resources/install-luts" component={InstallLuts} />
