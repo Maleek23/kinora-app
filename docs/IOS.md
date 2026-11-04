@@ -235,5 +235,13 @@ Then press ▶ in Xcode again.
 - Account features in the app need the server to allow the app's origin
   (`capacitor://localhost`) with credentials and `SameSite=None; Secure`
   session cookies.
+- Shoot modes on iPhone: the look dial, the exposure dial (it calls the
+  existing `setControls({ exposureBias })`) and Roll mode work on the JS side,
+  with no Swift changes. Not on iPhone yet: Reel and the clip diary (they need
+  clip recording with sound from the plugin), the light meter (it needs
+  viewfinder frames in JS), and native haptics (the dials call
+  `navigator.vibrate`, which iOS Safari/WKWebView ignores; adding
+  `@capacitor/haptics` would make the detents tick). None of this has been run
+  on a device.
 - This Swift code was written without a compiler available; if Xcode reports
   an error, copy it to Claude and it will be fixed.

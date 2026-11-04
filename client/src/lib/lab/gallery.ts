@@ -19,6 +19,9 @@ export interface GalleryItem {
   /** Shot on a roll in Shoot (Roll mode): frames of one roll develop together. */
   rollId?: string;
   rollName?: string;
+  /** A clip in the clip diary (one a day), and its local day, YYYY-MM-DD. */
+  diaryId?: string;
+  diaryDate?: string;
 }
 
 const DB = "chroma-lab", STORE = "photos", EDITS = "edits", LOOKS = "looks";

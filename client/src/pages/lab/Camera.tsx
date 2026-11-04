@@ -7,7 +7,9 @@ import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame, recorderFormat } from "@/lib/lab/video";
 import { makeReel } from "@/lib/lab/reel";
 import { download } from "@/lib/lab/looklib";
-import { clickSound, meterFrame, rolls, surpriseLook, tick, type MeterReading, type Roll } from "@/lib/lab/shoot";
+import { DIARY_ID, clickSound, dayKey, dayLabel, meterFrame, reelPrefs, rolls, surpriseLook, tick, type MeterReading, type Roll } from "@/lib/lab/shoot";
+import { TextOptions } from "./ReelOptions";
+import type { ReelTextStyle } from "@/lib/lab/reel";
 import { ExposureDial, LightMeter, LookDial, ModeSwitch, type ShootMode } from "./ShootDials";
 import { isNativeCamera } from "@/lib/native/camera";
 import { NativeCameraView } from "./NativeCamera";
@@ -21,7 +23,7 @@ import { useCameraLookStrip } from "./cameraLooks";
  * attached, so they stay fully editable.
  */
 /** Extra details about a capture: stay in the camera (Roll), which roll it's on, a name. */
-export interface CaptureOpts { stay?: boolean; rollId?: string; rollName?: string; name?: string }
+export interface CaptureOpts { stay?: boolean; rollId?: string; rollName?: string; name?: string; diaryId?: string; diaryDate?: string }
 type CameraProps = {
   onCapture: (blob: Blob, params: LabParams, opts?: CaptureOpts) => void;
   onClose: () => void;
@@ -196,15 +198,30 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   };
 
   // ---------------------------------------------------------------- reel
-  type Clip = { id: string; blob: Blob; thumb: string; dur: number };
+  type Clip = { id: string; blob: Blob; thumb: string; dur: number; day: string; vol: number; caption: string };
   const [clips, setClips] = useState<Clip[]>([]);
   const [recording, setRecording] = useState(false);
-  const recRef = useRef<{ rec: MediaRecorder; started: number; timer: number; stopping?: boolean; dur?: number } | null>(null);
+  const recRef = useRef<{ rec: MediaRecorder; started: number; timer: number; max: number; stopping?: boolean; dur?: number } | null>(null);
   const audioRef = useRef<MediaStream | null>(null);
   const [aspect, setAspect] = useState<"9:16" | "source">("9:16");
   const [crossfade, setCrossfade] = useState(true);
   const [music, setMusic] = useState<File | null>(null);
   const [reel, setReel] = useState<{ blob: Blob; duration: number; params: LabParams; notice?: string } | null>(null);
+  // Clip length preset: recording stops on its own, so there's nothing to trim later
+  const [clipLen, setClipLenState] = useState(reelPrefs.length);
+  const setClipLen = (n: 1 | 2 | 3 | 4) => { setClipLenState(n); reelPrefs.setLength(n); tick(); };
+  // Diary: each clip goes straight into the one-clip-a-day diary
+  const [diary, setDiaryState] = useState(reelPrefs.diary);
+  const diaryRef = useRef(diary); diaryRef.current = diary;
+  const setDiary = (on: boolean) => { setDiaryState(on); reelPrefs.setDiary(on); };
+  const [diaryNote, setDiaryNote] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [montage, setMontage] = useState(false);
+  const [dates, setDates] = useState(false);
+  const [title, setTitle] = useState("");
+  const [textStyle, setTextStyle] = useState<ReelTextStyle>("grotesk");
+  const [textShadow, setTextShadow] = useState(true);
+  const updateClip = (id: string, patch: Partial<Clip>) => setClips(cs => cs.map(c => (c.id === id ? { ...c, ...patch } : c)));
 
   // The clips' own sound: ask for the microphone once, only in Reel mode
   useEffect(() => {
@@ -213,7 +230,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   }, [mode]);
   useEffect(() => () => { audioRef.current?.getTracks().forEach(t => t.stop()); }, []);
 
-  // When a clip stops itself at 4 s, a tap the user made before that moment meant "stop", not "record another"
+  // When a clip stops itself, a tap made before that moment (but handled after it) meant "stop", not "record another"
   const autoStoppedAt = useRef(0);
   const stopClip = useCallback((auto = false) => {
     const r = recRef.current; if (!r || r.stopping) return;
@@ -224,7 +241,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
     clearTimeout(r.timer);
     // Stop now: the length is what was asked for, and the next tap starts a new clip even
     // while the recorder is still flushing this one
-    r.stopping = true; r.dur = Math.min(4, elapsed / 1000);
+    r.stopping = true; r.dur = Math.min(r.max, elapsed / 1000);
     if (r.rec.state !== "inactive") r.rec.stop();
     recRef.current = null;
     setRecording(false);
@@ -245,22 +262,37 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
     c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
     const thumb = c.toDataURL("image/jpeg", 0.7);
     const started = performance.now();
-    const entry: { rec: MediaRecorder; started: number; timer: number; stopping?: boolean; dur?: number } = { rec, started, timer: 0 };
+    const max = clipLen;
+    const entry: { rec: MediaRecorder; started: number; timer: number; max: number; stopping?: boolean; dur?: number } = { rec, started, timer: 0, max };
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
     rec.onstop = () => {
       const type = (chunks[0]?.type || fmt.mime).split(";")[0];
       const blob = new Blob(chunks, { type });
-      setClips(cs => [...cs, { id: `${Date.now()}-${cs.length}`, blob, thumb, dur: entry.dur ?? Math.min(4, (performance.now() - started) / 1000) }]);
+      const dur = entry.dur ?? Math.min(max, (performance.now() - started) / 1000);
+      const day = dayKey(new Date());
+      if (diaryRef.current) {
+        // straight into the diary; a second clip today replaces the first
+        onCapture(blob, shotParams(), { stay: true, name: `Diary · ${dayLabel(day)}`, diaryId: DIARY_ID, diaryDate: day });
+        setDiaryNote(`Saved as ${dayLabel(day)} in your clip diary.`);
+        return;
+      }
+      setClips(cs => [...cs, { id: `${Date.now()}-${cs.length}`, blob, thumb, dur, day, vol: 1, caption: "" }]);
     };
     rec.start(200);
-    entry.timer = window.setTimeout(() => stopClip(true), 4000); // clips stop on their own at 4 s
+    entry.timer = window.setTimeout(() => stopClip(true), max * 1000); // clips stop on their own at the preset length
     recRef.current = entry;
-    setRecording(true); tick(true);
+    setRecording(true); setDiaryNote(null); tick(true);
   };
 
   const moveClip = (i: number, d: number) => setClips(cs => {
     const j = i + d; if (j < 0 || j >= cs.length) return cs;
     const n = [...cs]; [n[i], n[j]] = [n[j], n[i]]; return n;
+  });
+
+  const reelOpts = () => ({
+    clips: clips.map(c => c.blob), lengths: clips.map(c => c.dur), volumes: clips.map(c => c.vol), aspect, crossfade: crossfade ? 6 : 0, music,
+    montage, title: title.trim() || undefined, textStyle, textShadow,
+    texts: clips.map(c => ({ date: dates ? dayLabel(c.day) : undefined, caption: c.caption.trim() || undefined })),
   });
 
   const buildReel = async () => {
@@ -269,8 +301,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
     try {
       setBusy("Building reel… 0%");
       // The reel is stored untouched with the look attached (re-gradable in Develop)
-      const r = await makeReel({ clips: clips.map(c => c.blob), lengths: clips.map(c => c.dur), aspect, crossfade: crossfade ? 6 : 0, music,
-        onProgress: f => setBusy(`Building reel… ${Math.round(f * 100)}%`) });
+      const r = await makeReel({ ...reelOpts(), onProgress: f => setBusy(`Building reel… ${Math.round(f * 100)}%`) });
       const name = `Reel ${new Date().toLocaleTimeString()}`;
       onCapture(r.blob, params, { stay: true, name });
       setReel({ blob: r.blob, duration: r.duration, params, notice: r.notice });
@@ -283,7 +314,8 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
     try {
       setBusy("Grading reel… 0%");
       const r = await makeReel({
-        clips: [reel.blob], aspect: "source", crossfade: 0,
+        // straight from the clips, so the picture is encoded once and the text isn't tinted by the look
+        ...reelOpts(),
         lut: bakeLut(reel.params, null, 33), lutSize: 33,
         state: { ...textureState({ ...(tex ?? {}), look: shotLook }, { video: true, off: !tex }), seed: 1 },
         onProgress: f => setBusy(`Grading reel… ${Math.round(f * 100)}%`),
@@ -300,7 +332,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const changeMode = (m: ShootMode) => { if (recording) return; setMode(m); setReel(null); };
   const dialLooks = strip.map(l => ({ id: l.id, label: l.name, thumb: thumbFor(l.id) }));
   const fmtDur = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
-  const reelSeconds = clips.reduce((a, c) => a + Math.min(4, c.dur), 0);
+  const reelSeconds = clips.reduce((a, c) => a + c.dur, 0) - (crossfade ? Math.max(0, clips.length - 1) * 0.2 : 0) + (montage && clips.length ? 3.2 : 0);
 
   return (
     <div className="darkroom fixed inset-0 z-[70] bg-[#0f0f10] text-[#ededee]" style={{ colorScheme: "dark" }}>
@@ -346,8 +378,10 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
       </div>
 
       {/* bottom controls */}
-      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="absolute inset-x-0 bottom-0 flex max-h-[calc(100%-112px)] flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))]">
         {busy && <span className="glass self-center rounded-full px-3 py-1 text-xs" role="status">{busy}</span>}
+        {/* the panels scroll when they outgrow the screen, so the top bar and the shutter stay in reach */}
+        <div className="no-scrollbar flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain">
 
         {mode === "roll" && !roll ? (
           <div className="glass flex flex-col gap-3 rounded-[16px] p-3" data-testid="roll-setup">
@@ -387,15 +421,30 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
                 <span className="text-sm" data-testid="reel-ready">Reel ready · {fmtDur(reel.duration)} · saved to Develop</span>
                 {reel.notice && <span className="w-full text-xs text-white/70">{reel.notice}</span>}
                 <button type="button" onClick={downloadGraded} className="min-h-[44px] rounded-full bg-white px-4 text-sm font-medium text-black" data-testid="reel-download">Download graded</button>
-                <button type="button" onClick={() => { setReel(null); setClips([]); }} className="min-h-[44px] rounded-full border border-white/30 px-4 text-sm">New reel</button>
+                <button type="button" onClick={() => { setReel(null); setClips([]); setSel(null); }} className="min-h-[44px] rounded-full border border-white/30 px-4 text-sm">New reel</button>
               </div>
             ) : (
               <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex rounded-full bg-white/10 p-1" role="radiogroup" aria-label="Clip length">
+                    {([1, 2, 3, 4] as const).map(n => (
+                      <button key={n} type="button" role="radio" aria-checked={clipLen === n} onClick={() => setClipLen(n)} disabled={recording} data-testid={`clip-len-${n}`}
+                        className={`min-h-[44px] min-w-[44px] rounded-full px-2 font-mono text-sm ${clipLen === n ? "bg-white text-black" : "hover:bg-white/10"}`}>{n}s</button>
+                    ))}
+                  </div>
+                  <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" checked={diary} onChange={e => setDiary(e.target.checked)} disabled={recording} className="h-5 w-5 accent-white" data-testid="reel-diary" /> Diary · one clip a day</label>
+                </div>
+                {diary && <p className="px-1 text-xs text-white/70" role="status" data-testid="diary-note">{diaryNote ?? "Each clip goes into your clip diary; recording again today replaces today's. Make a film of any stretch of days from Develop."}</p>}
                 <div className="flex items-center gap-1.5 overflow-x-auto" aria-label="Clips">
-                  {clips.length === 0 && <span className="px-1 text-xs text-white/70">Tap the red button to record a 1–4 second clip. Up to 15.</span>}
+                  {clips.length === 0 && !diary && <span className="px-1 text-xs text-white/70">Tap the red button to record a {clipLen}-second clip. Up to 15.</span>}
                   {clips.map((c, i) => (
                     <div key={c.id} className="relative flex shrink-0 flex-col items-center gap-0.5" data-testid="reel-clip">
-                      <img src={c.thumb} alt={`Clip ${i + 1}`} className="h-12 rounded-[6px] object-cover" />
+                      <button type="button" onClick={() => setSel(sel === c.id ? null : c.id)} aria-pressed={sel === c.id} aria-label={`Clip ${i + 1}: sound and caption`} data-testid="reel-clip-select"
+                        className={`relative rounded-[7px] ${sel === c.id ? "ring-2 ring-amber-300" : ""}`}>
+                        <img src={c.thumb} alt="" className="h-12 rounded-[6px] object-cover" />
+                        {c.vol === 0 && <VolumeX className="absolute right-0.5 top-0.5 h-3.5 w-3.5 text-white drop-shadow" aria-hidden />}
+                        {c.caption && <span className="absolute bottom-0.5 left-0.5 rounded bg-black/60 px-1 text-[9px]" aria-hidden>Aa</span>}
+                      </button>
                       <span className="font-mono text-[10px] text-white/70">{c.dur.toFixed(1)}s</span>
                       <div className="flex">
                         <button type="button" aria-label={`Move clip ${i + 1} earlier`} onClick={() => moveClip(i, -1)} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"><ChevronLeft className="h-4 w-4" /></button>
@@ -405,6 +454,31 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
                     </div>
                   ))}
                 </div>
+                {(() => {
+                  const i = clips.findIndex(c => c.id === sel); const c = clips[i];
+                  if (!c) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 rounded-[12px] bg-white/[0.06] p-2" data-testid="clip-detail">
+                      <span className="text-xs text-white/70">Clip {i + 1}</span>
+                      <button type="button" onClick={() => updateClip(c.id, { vol: c.vol ? 0 : 1 })} aria-label={c.vol ? `Mute clip ${i + 1}` : `Unmute clip ${i + 1}`}
+                        className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10">{c.vol ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
+                      <input type="range" min={0} max={100} step={5} value={Math.round(c.vol * 100)} onChange={e => updateClip(c.id, { vol: Number(e.target.value) / 100 })}
+                        aria-label={`Clip ${i + 1} sound`} className="h-11 w-28 accent-white" data-testid="clip-volume" />
+                      <span className="w-9 font-mono text-xs tabular-nums text-white/70">{Math.round(c.vol * 100)}%</span>
+                      <input type="text" value={c.caption} onChange={e => updateClip(c.id, { caption: e.target.value })} maxLength={60} placeholder="Caption for this clip"
+                        aria-label={`Clip ${i + 1} caption`} className="min-h-[44px] min-w-[200px] flex-1 rounded-full bg-white/10 px-4 text-sm placeholder:text-white/45" data-testid="clip-caption" />
+                    </div>
+                  );
+                })()}
+                {clips.length > 0 && (
+                  <details className="rounded-[12px] bg-white/[0.04] px-2 [&_summary]:min-h-[44px]">
+                    <summary className="flex cursor-pointer items-center text-sm text-white/80" data-testid="film-options">Film options · text, montage</summary>
+                    <div className="pb-2">
+                      <TextOptions montage={montage} setMontage={setMontage} dates={dates} setDates={setDates} title={title} setTitle={setTitle}
+                        style={textStyle} setStyle={setTextStyle} shadow={textShadow} setShadow={setTextShadow} />
+                    </div>
+                  </details>
+                )}
                 {clips.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="flex rounded-full bg-white/10 p-1" role="radiogroup" aria-label="Reel shape">
@@ -419,7 +493,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
                       <input type="file" accept="audio/*" className="sr-only" onChange={e => setMusic(e.target.files?.[0] ?? null)} data-testid="reel-music" />
                     </label>
                     <button type="button" onClick={buildReel} disabled={!!busy || recording} data-testid="reel-make"
-                      className="ml-auto min-h-[44px] rounded-full bg-white px-4 text-sm font-medium text-black disabled:opacity-40">Make reel · {fmtDur(reelSeconds)}</button>
+                      className="ml-auto min-h-[44px] rounded-full bg-white px-4 text-sm font-medium text-black disabled:opacity-40">Make reel · ≈{fmtDur(reelSeconds)}</button>
                   </div>
                 )}
               </>
@@ -427,10 +501,11 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
           </div>
         )}
 
-        <div className="flex items-center justify-around px-6 pt-1">
+        </div>
+        <div className="flex shrink-0 items-center justify-around px-6 pt-1">
           <span className="w-11" />
           {mode === "reel"
-            ? <button type="button" onClick={e => { if (recording) stopClip(); else if (e.timeStamp > autoStoppedAt.current + 300) startClip(); }} disabled={!!busy || !!error || (!recording && clips.length >= 15) || !!reel}
+            ? <button type="button" onClick={e => { if (recording) stopClip(); else if (e.timeStamp >= autoStoppedAt.current) startClip(); }} disabled={!!busy || !!error || (!recording && clips.length >= 15) || !!reel}
                 aria-label={recording ? "Stop clip" : "Record clip"} aria-pressed={recording} data-testid="reel-record"
                 className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white transition-transform duration-150 active:scale-95 disabled:opacity-40">
                 <span className={recording ? "h-7 w-7 rounded-md bg-red-500" : "h-14 w-14 rounded-full bg-red-500"} />

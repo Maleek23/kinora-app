@@ -106,3 +106,25 @@ export function tick(strong = false) {
     o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.03);
   } catch { /* audio blocked */ }
 }
+
+// ---------------------------------------------------------------- reel + diary
+
+/** Local calendar day, YYYY-MM-DD (sorts as text). */
+export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** "Mon 3 Nov" for a day key. */
+export const dayLabel = (key: string) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+};
+
+/** The one diary everyone has: clips saved with this id, one per day. */
+export const DIARY_ID = "diary";
+
+const LEN_KEY = "kinora.clipLength", DIARY_KEY = "kinora.diaryMode";
+export const reelPrefs = {
+  /** Clip length preset in seconds: recording stops on its own at this length. */
+  length(): 1 | 2 | 3 | 4 { try { const n = Number(localStorage.getItem(LEN_KEY)); return (n >= 1 && n <= 4 ? n : 3) as 1 | 2 | 3 | 4; } catch { return 3; } },
+  setLength(n: 1 | 2 | 3 | 4) { try { localStorage.setItem(LEN_KEY, String(n)); } catch { /* ignore */ } },
+  diary(): boolean { try { return localStorage.getItem(DIARY_KEY) === "1"; } catch { return false; } },
+  setDiary(on: boolean) { try { localStorage.setItem(DIARY_KEY, on ? "1" : "0"); } catch { /* ignore */ } },
+};

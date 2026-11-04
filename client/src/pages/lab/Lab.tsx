@@ -5,6 +5,7 @@ import { SectionChips, looksFor, type LookFilter } from "./SectionChips";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
+  BookOpen,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, HDR_VIDEO_NOTE } from "@/lib/lab/video";
 import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
@@ -20,6 +21,8 @@ import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { CameraView, type CaptureOpts } from "./Camera";
 import { RollView } from "./RollView";
+import { DiaryView } from "./DiaryView";
+import { DIARY_ID } from "@/lib/lab/shoot";
 import { Chip, Group, More, Slider } from "./controls";
 import { GradePanel } from "./GradePanel";
 import { BeforeAfterExport, CompareBadge, SplitOverlay, runBeforeAfter, useCrossfade, type BAKind } from "./BeforeAfter";
@@ -104,6 +107,7 @@ const slug = (s: string) => s.trim().replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g
 
 export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const [items, setItems] = useState<GalleryItem[]>([]);
+  const itemsRef = useRef(items); itemsRef.current = items;
   const [active, setActive] = useState<GalleryItem | null>(null);
   const [loaded, setLoaded] = useState(false);
   const search = useSearch();
@@ -120,6 +124,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const newLookId = q.get("new"); // a look just saved from Look Lab, highlighted in My looks
   const camera = q.get("camera") === "1";
   const rollId = q.get("roll");
+  const diaryOpen = q.get("diary") === "1";
   // Photos just imported can reach the URL a render before they reach `items`.
   const justAdded = useRef(new Set<string>());
   useEffect(() => {
@@ -165,6 +170,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
       added.push({
         id, name, created: now - i, blob: f, info,
         ...(opts.rollId ? { rollId: opts.rollId, rollName: opts.rollName } : {}),
+        ...(opts.diaryDate ? { diaryId: opts.diaryId ?? DIARY_ID, diaryDate: opts.diaryDate } : {}),
         params: {
           ...params, unbake: params.unbake || (/image\/(jpe?g|heic|heif)/.test(f.type) ? 0.5 : 0),
           ...(info?.gamut === "p3" ? { sourceGamut: "p3" as const } : {}),
@@ -175,7 +181,11 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     }
     setImportMsg(null);
     for (const it of added) await gallery.put(it);
-    setItems(prev => [...added, ...prev]);
+    // The diary keeps one clip a day: a new clip replaces that day's earlier one
+    const days = new Set(added.map(a => a.diaryDate).filter(Boolean));
+    const replaced = itemsRef.current.filter(i => i.diaryDate && days.has(i.diaryDate)).map(i => i.id);
+    for (const id of replaced) await gallery.remove(id);
+    setItems(prev => [...added, ...prev.filter(i => !replaced.includes(i.id))]);
     added.forEach(a => justAdded.current.add(a.id));
     if (added.length === 1 && !opts.stay) { setActive(added[0]); openPhoto(added[0], replaceNav); }
   }, [openPhoto]);
@@ -222,21 +232,23 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
       {active
         ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId}
             onApplied={() => navigate(`/lab?photo=${encodeURIComponent(active.id)}`, { replace: true })} />
+        : diaryOpen
+          ? <DiaryView items={items.filter(i => i.diaryId === DIARY_ID)} onBack={back} onSave={(blob, params, name) => addFiles([blob], [name], params, false, { stay: true })} />
         : rollId
           ? <RollView rollId={rollId} items={items.filter(i => i.rollId === rollId)} onBack={back} onOpen={it => openPhoto(it)} onLook={look => setRollLook(rollId, look)} />
         : view === "library"
           ? <ToLooks newId={newLookId} />
-          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/looks")} onCamera={() => navigate("/lab?camera=1")} onRoll={id => navigate(`/lab?roll=${encodeURIComponent(id)}`)} />}
+          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/looks")} onCamera={() => navigate("/lab?camera=1")} onRoll={id => navigate(`/lab?roll=${encodeURIComponent(id)}`)} onDiary={() => navigate("/lab?diary=1")} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- gallery
 
-function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera, onRoll }: {
+function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera, onRoll, onDiary }: {
   inShell: boolean; items: GalleryItem[]; loaded: boolean; notice?: string | null;
   onOpen: (i: GalleryItem) => void; onAdd: (f: File[]) => void; onSample: () => void; onRemove: (id: string) => void; onLibrary: () => void; onCamera: () => void;
-  onRoll: (id: string) => void;
+  onRoll: (id: string) => void; onDiary: () => void;
 }) {
   // Rolls shot in Shoot, newest first, each opening as a contact sheet
   const rollList = useMemo(() => {
@@ -247,6 +259,7 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
     }
     return [...m.values()].sort((a, b) => b.latest - a.latest);
   }, [items]);
+  const diaryDays = useMemo(() => new Set(items.filter(i => i.diaryDate).map(i => i.diaryDate)).size, [items]);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const groups = useMemo(() => groupByDate(items), [items]);
@@ -307,10 +320,16 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
             <p className=" text-xs font-medium text-[var(--lab-muted)]">Files stay on this device</p>
           </div>
         )}
-        {rollList.length > 0 && (
-          <section className="mt-5" aria-label="Rolls">
+        {(rollList.length > 0 || diaryDays > 0) && (
+          <section className="mt-5" aria-label="Rolls and diary">
             <h2 className="mb-2 text-xs font-medium text-[var(--lab-muted)]">Rolls</h2>
             <div className="-mx-1 flex gap-2 overflow-x-auto px-1">
+              {diaryDays > 0 && (
+                <button type="button" onClick={onDiary} data-testid="diary-open"
+                  className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]">
+                  <BookOpen className="h-4 w-4" />Clip diary<span className="font-mono text-xs text-[var(--lab-muted)]">{diaryDays} day{diaryDays === 1 ? "" : "s"}</span>
+                </button>
+              )}
               {rollList.map(r => (
                 <button key={r.id} type="button" onClick={() => onRoll(r.id)} data-testid="roll-open"
                   className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]">
