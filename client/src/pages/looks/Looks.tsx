@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
-  Aperture, BarChart3, Check, Copy, Download, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Star, Trash2, Upload, Wand2, X, Zap,
+  Aperture, BarChart3, Check, Copy, Download, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Shuffle, Star, Trash2, Upload, Wand2, X, Zap,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { NAV } from "@/components/layout/nav-items";
 import { canUseAnalyzer, canUseOptimizer, type TierType } from "@shared/tiers";
-import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, sectionOf, type CustomLut, type LabParams, type LookSection } from "@/lib/lab/pipeline";
+import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, type CustomLut, type LabParams, type LookSection } from "@/lib/lab/pipeline";
 import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
 import { readKinora, writeKinora } from "@/lib/lab/lookfile";
 import { LOG_SPACES, lastLogSpace, rememberLogSpace } from "@/lib/lab/logexport";
@@ -29,12 +29,13 @@ interface Entry {
   name: string;
   sub: string;
   section?: LookSection;
+  family?: string;
   saved?: SavedLook;
   params: LabParams;
   custom?: CustomLut | null;
 }
 
-type Filter = "all" | "favs" | "mine" | "hidden" | `cat:${string}` | `sec:${string}`;
+type Filter = "all" | "favs" | "mine" | "hidden" | `cat:${string}` | `sec:${string}` | `fam:${string}`;
 
 export default function Looks() {
   const { user } = useAuth();
@@ -79,7 +80,7 @@ export default function Looks() {
     })),
     ...LOOKS.map(l => ({
       key: lookKey.builtin(l.id), kind: "builtin" as const, id: l.id, name: l.name,
-      sub: sectionOf(l), section: sectionOf(l), params: { ...DEFAULT_PARAMS, look: l.id },
+      sub: l.family ?? sectionOf(l), section: sectionOf(l), family: l.family, params: { ...DEFAULT_PARAMS, look: l.id },
     })),
   ], [saved]);
 
@@ -94,6 +95,7 @@ export default function Looks() {
     else if (filter === "mine") list = list.filter(e => e.kind === "saved");
     else if (filter.startsWith("cat:")) list = list.filter(e => e.kind === "saved" && e.saved!.category === filter.slice(4));
     else if (filter.startsWith("sec:")) list = list.filter(e => e.kind === "builtin" && e.section === filter.slice(4));
+    else if (filter.startsWith("fam:")) list = list.filter(e => e.kind === "builtin" && e.family === filter.slice(4));
     if (q) list = list.filter(e => `${e.name} ${e.sub}`.toLowerCase().includes(q));
     // Favourites first, then your own looks, then Kinora's
     return [...list].sort((a, b) => Number(favs.has(b.key)) - Number(favs.has(a.key)) || Number(b.kind === "saved") - Number(a.kind === "saved"));
@@ -231,6 +233,24 @@ export default function Looks() {
           </button>
         ))}
       </div>
+
+      {(filter === "sec:Styles" || filter.startsWith("fam:")) && (
+        <div className="looks-chips" role="tablist" aria-label="Style families" data-testid="looks-families">
+          {STYLES_BY_FAMILY.map(g => {
+            const f = `fam:${g.family}` as Filter;
+            return (
+              <button key={f} type="button" role="tab" aria-selected={filter === f} className={`looks-chip ${filter === f ? "on" : ""}`}
+                onClick={() => setFilter(filter === f ? "sec:Styles" : f)} data-testid={`looks-family-${g.family.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`}>
+                {g.family}<span>{g.looks.filter(l => !hidden.has(lookKey.builtin(l.id))).length}</span>
+              </button>
+            );
+          })}
+          <button type="button" className="looks-chip" data-testid="looks-surprise" onClick={() => {
+            const pool = entries.filter(e => e.family && !hidden.has(e.key) && (!filter.startsWith("fam:") || e.family === filter.slice(4)));
+            if (pool.length) apply(pool[Math.floor(Math.random() * pool.length)]);
+          }}><Shuffle className="h-3.5 w-3.5" aria-hidden />Surprise me</button>
+        </div>
+      )}
 
       {status && <p className="looks-status" role="status">{status}</p>}
 

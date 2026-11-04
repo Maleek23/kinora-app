@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Layers, Eye, EyeOff, ChevronLeft, ChevronRight, Film, Music, Shuffle, Volume2, VolumeX } from "lucide-react";
 import { DEFAULT_PARAMS, LOOKS, bakeLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
-import { SectionChips, type LookFilter } from "./SectionChips";
+import { SectionChips, surpriseStyle, type LookFilter } from "./SectionChips";
 import { textureState } from "@/lib/lab/texture";
 import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame, recorderFormat } from "@/lib/lab/video";
@@ -408,7 +408,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
           </div>
         ) : (
           <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
-            {!(mode === "roll" && roll) && <SectionChips value={section} onChange={setSection} dark />}
+            {!(mode === "roll" && roll) && <SectionChips value={section} onChange={setSection} dark onSurprise={() => setLook(surpriseStyle(section))} />}
             {!(mode === "roll" && roll) && <LookDial looks={dialLooks} value={look} onChange={setLook} />}
             <ExposureDial value={ev} onChange={setEv} />
           </div>

@@ -10,6 +10,7 @@
 import { DEFAULT_SCENE_K, applyMatrix, filmBalanceMatrix, stockBalanceK } from "./filmbalance";
 import { fitToGamut } from "./logspaces";
 import { gradePre, gradePost, type Grade } from "./grade";
+import { STYLE_RECIPES, type StyleFamily } from "./styles";
 import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId, type FilmOptions } from "./filmsim/sim";
 
 export type Vec3 = [number, number, number];
@@ -46,6 +47,7 @@ export interface LabParams {
   irradiation?: number; // 0..1 light spreading inside the emulsion: tiny, neutral
   acutance?: number;    // 0..1 edge contrast development leaves at boundaries
   aberration?: number;  // 0..1 lateral chromatic aberration (red/blue fringes toward the corners)
+  chromaBleed?: number; // 0..1 video tape: colour smeared sideways past the edges it belongs to
   weave?: number;       // 0..1 gate weave: slow sub-pixel frame jitter (video only)
   fog?: number;         // 0..1 base fog: lifted, warm-tinted blacks
   leak?: number;        // 0..1 light leak: soft warm glow from one edge
@@ -121,8 +123,15 @@ export function pickLook(p: LabParams, id: string): Partial<LabParams> {
     if ("halation" in prevPreset && !nextPreset) out.halation = next?.halation ?? 0;
     if ("leak" in prevPreset) out.leak = 0;
     if ("softness" in prevPreset) out.softness = 0;
+    // Styles bring more of the recipe: put anything else back to its default
+    const handled = new Set<string>([...BODY_KEYS, "grain", "halation", "leak", "softness", "grade"]);
+    for (const k of Object.keys(prevPreset)) if (!handled.has(k)) rec[k] = (DEFAULT_PARAMS as unknown as Record<string, unknown>)[k];
+    // The style's grade goes too, unless it has been edited (then it's the user's grade now)
+    if (prevPreset.grade && JSON.stringify(p.grade) === JSON.stringify(prevPreset.grade)) out.grade = undefined;
   }
   if (nextPreset) Object.assign(out, nextPreset);
+  // A style's grade becomes the edit's own copy, free to change
+  if (nextPreset?.grade) out.grade = JSON.parse(JSON.stringify(nextPreset.grade));
   return out;
 }
 
@@ -166,8 +175,12 @@ export interface Stock {
   texture?: { grain: number; halation: number; grainSize?: number; halationRadius?: number };
   /** Camera body / sensor settings applied when the look is picked (bodies and digital looks). */
   preset?: Partial<LabParams>;
-  /** For bodies: the look whose colour the body uses. */
+  /** For bodies and styles: the look whose colour the body uses. */
   baseId?: string;
+  /** Styles: the colourist's grade the style is built with (also applied when the edit has no grade of its own). */
+  grade?: Grade;
+  /** Styles: which family of the library the style belongs to. */
+  family?: StyleFamily;
   /** Shoulder hardness (0 = film's soft tanh shoulder, 1 = close to a digital clip). */
   knee?: number;
   contrast: number;      // overall slope of the characteristic curve
@@ -184,7 +197,7 @@ export interface Stock {
 type ClassicStock = Omit<Stock, "group" | "sim">;
 
 /** Look picker sections, in display order. */
-export const LOOK_SECTIONS = ["Signature", "Bodies", "Cinema", "Photo", "Slide & Instant", "Black & White", "Digital", "Classic"] as const;
+export const LOOK_SECTIONS = ["Signature", "Styles", "Bodies", "Cinema", "Photo", "Slide & Instant", "Black & White", "Digital", "Classic"] as const;
 export type LookSection = typeof LOOK_SECTIONS[number];
 export const sectionOf = (s: Stock): LookSection => s.section ?? (s.group === "Classic" ? "Classic" : "Cinema");
 
@@ -372,8 +385,23 @@ const BODIES: Stock[] = [
     { glow: 0.35, cornerSoft: 0.35, lensFalloff: 0.4, grain: 0.15, halation: 0.1, frame: "instant" }),
 ];
 
+/**
+ * The style library (see styles.ts): a base look plus a grade, texture and body
+ * settings. Picking one applies the whole recipe as editable settings.
+ */
+const STYLES: Stock[] = STYLE_RECIPES.map(r => {
+  const base = [...FILM_LOOKS, ...DIGITAL, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))].find(l => l.id === r.base);
+  if (!base) throw new Error(`Style ${r.id}: unknown base ${r.base}`);
+  return { ...base, id: r.id, name: r.name, note: r.note, section: "Styles", family: r.family, baseId: r.base, grade: r.grade,
+    preset: { ...r.preset, grade: r.grade } };
+});
+export const STYLES_BY_FAMILY = (() => {
+  const fams = Array.from(new Set(STYLES.map(s => s.family!)));
+  return fams.map(family => ({ family, looks: STYLES.filter(s => s.family === family) }));
+})();
+
 /** Every look: film-simulated stocks first (the default group), then the hand-designed Classic set. */
-export const LOOKS: Stock[] = [...FILM_LOOKS, ...BODIES, ...DIGITAL, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))];
+export const LOOKS: Stock[] = [...FILM_LOOKS, ...STYLES, ...BODIES, ...DIGITAL, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))];
 
 /** Looks grouped by picker section, in display order (empty sections dropped). */
 export const LOOKS_BY_SECTION: { section: LookSection; looks: Stock[] }[] =
@@ -644,8 +672,11 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
 const P3_TO_REC709 = [[1.2249401, -0.2249404, 0], [-0.0420569, 1.0420571, 0], [-0.0196376, -0.0786361, 1.0982735]];
 
 export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
-  // Grade → Film → Texture: the colourist's pre-film grade comes first, in scene light
-  lin = gradePre(lin, p.grade);
+  // Grade → Film → Texture: the colourist's pre-film grade comes first, in scene light.
+  // An edit without a grade of its own uses its style's (previews and thumbnails).
+  const picked = LOOKS.find(x => x.id === p.look) ?? NEUTRAL;
+  const grade = p.grade ?? picked.grade;
+  lin = gradePre(lin, grade);
   // Film white balance: the stock sees the scene light, not the camera's correction of it
   if (p.filmBalance) {
     const st = LOOKS.find(x => x.id === p.look);
@@ -653,7 +684,6 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
     if (m) lin = applyMatrix(m, lin).map(v => Math.max(0, v)) as Vec3;
   }
   // Development: the stock forms the image (custom LUTs develop on the neutral base first)
-  const picked = LOOKS.find(x => x.id === p.look) ?? NEUTRAL;
   const stock = scaleStock(picked, p.boldness ?? 1);
   const base = NEUTRAL;
   const devBase = develop(lin, base, p.contrast);
@@ -693,7 +723,7 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
   if (p.skinBright || p.skinSat || p.skinTint) o = skinAdjust(o, p.skinBright ?? 0, p.skinSat ?? 0, p.skinTint ?? 0);
   if (p.saturation !== 0) o = sat(o, 1 + p.saturation);
   // Finishing after the print: vibrance, split tone, fade, curves
-  o = gradePost(o, p.grade);
+  o = gradePost(o, grade);
   return o.map(clamp01) as Vec3;
 }
 

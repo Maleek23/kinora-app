@@ -102,7 +102,7 @@ uniform vec4 uCrop;       // visible part of the source, so frame-relative effec
 uniform float uLongEdge;  // long edge of the visible source, in source pixels
 uniform float uSeed;
 uniform float uGrain, uGrainCell, uMono;
-uniform float uHalation, uBloom, uIrr, uMtfR, uMtfMix, uAcut, uAber, uFog, uLeak;
+uniform float uHalation, uBloom, uIrr, uMtfR, uMtfMix, uAcut, uAber, uBleed, uFog, uLeak;
 uniform vec2 uWeave, uLeakPos;
 uniform float uGrainType, uClump, uPrintGrain, uPrintCell, uCross, uMottle, uMottleSeed, uMottleCell, uFlick, uEdge;
 uniform vec3 uZone, uCrossDir, uHalTint;
@@ -237,6 +237,19 @@ void main() {
     // Inter-layer effect: the layers develop edges differently, leaving faint colour at boundaries
     if (uEdge > 0.0) srcLin *= pow(vec3(luma(ratio)), uEdge * vec3(0.35, 0.0, -0.35));
     srcLin = mix(srcLin, blur, clamp(uMtfMix + uIrr * 0.55, 0.0, 1.0));
+  }
+
+  // Video tape: colour carries far less resolution than brightness and trails sideways.
+  // Average the colour along a horizontal run (mostly to the left, so it lags to the
+  // right) and put it back under this pixel's own brightness.
+  if (uBleed > 0.5) {
+    vec3 acc = vec3(0.0); float wsum = 0.0;
+    for (int i = -2; i <= 7; i++) {
+      float w = 1.0 - abs(float(i) - 2.5) / 6.0;
+      acc += toLin(sampleSrc(uv - vec2(float(i) * uBleed / 7.0 * uTexel.x, 0.0))) * w; wsum += w;
+    }
+    vec3 cb = acc / wsum;
+    srcLin = cb * (luma(srcLin) / max(luma(cb), 1e-4));
   }
 
   // Lens character: radius from the centre, 1 at the corners
@@ -488,7 +501,7 @@ export class LabRenderer {
     this.progSrc = link(VERT_FS, FRAG_SRC);
     this.progBlur = link(VERT_FS, FRAG_BLUR);
     const names = ["uImage", "uHalTex", "uHalTexN", "uBloomTex", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uHalTint", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
-      "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
+      "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uBleed", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
       "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore"];
@@ -664,6 +677,8 @@ export class LabRenderer {
     gl.uniform1f(L.uIrr, s.irradiation ?? 0);
     gl.uniform1f(L.uAcut, s.acutance ?? 0);
     gl.uniform1f(L.uAber, s.aberration ?? 0);
+    // Chroma bleed: tape colour is low-resolution and trails to the right (frame-relative)
+    gl.uniform1f(L.uBleed, (s.chromaBleed ?? 0) * 0.006 * longEdge);
     gl.uniform1f(L.uHalation, s.halation);
     gl.uniform1f(L.uBloom, s.bloom ?? 0);
     gl.uniform1f(L.uFog, s.fog ?? 0);

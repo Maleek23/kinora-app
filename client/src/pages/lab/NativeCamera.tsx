@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Eye, EyeOff, Film, Shuffle } from "lucide-react";
 import { DEFAULT_PARAMS, pickLook, type LabParams } from "@/lib/lab/pipeline";
-import { SectionChips, type LookFilter } from "./SectionChips";
+import { SectionChips, surpriseStyle, type LookFilter } from "./SectionChips";
 import { useCameraLookStrip } from "./cameraLooks";
 import { ExposureDial, LookDial } from "./ShootDials";
 import { rolls, surpriseLook, tick, type Roll } from "@/lib/lab/shoot";
@@ -193,7 +193,7 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
           <div className="glass min-w-[220px] flex-1 rounded-full px-1"><ExposureDial value={bias} onChange={setExposure} /></div>
         </div>
         <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
-          <SectionChips value={section} onChange={setSection} dark />
+          <SectionChips value={section} onChange={setSection} dark onSurprise={() => setLook(surpriseStyle(section))} />
           {mode === "roll" && roll
             ? (
               <div className="flex items-center gap-2 px-1 text-sm" data-testid="roll-counter">

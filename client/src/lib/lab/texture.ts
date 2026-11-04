@@ -29,7 +29,7 @@ export const GAUGE_SCALE: Record<Gauge, { grain: number; mtf: number }> = {
 export interface TextureState {
   grain: number; grainSize: number; halation: number; halationRadius: number;
   softness: number; vignette: number;
-  gauge: Gauge; bloom: number; irradiation: number; acutance: number; aberration: number;
+  gauge: Gauge; bloom: number; irradiation: number; acutance: number; aberration: number; chromaBleed: number;
   weave: number; fog: number; leak: number; mono: boolean;
   grainType: "smooth" | "crystal"; clump: number;
   grainShadows: number; grainMids: number; grainHighs: number; printGrain: number;
@@ -44,7 +44,7 @@ export interface TextureState {
 
 export const NO_TEXTURE: TextureState = {
   grain: 0, grainSize: 1, halation: 0, halationRadius: 0.5, softness: 0, vignette: 0,
-  gauge: "35", bloom: 0, irradiation: 0, acutance: 0, aberration: 0, weave: 0, fog: 0, leak: 0, mono: false,
+  gauge: "35", bloom: 0, irradiation: 0, acutance: 0, aberration: 0, chromaBleed: 0, weave: 0, fog: 0, leak: 0, mono: false,
   grainType: "smooth", clump: 0, grainShadows: 1, grainMids: 1, grainHighs: 1, printGrain: 0,
   crossover: 0, crossoverHue: 220, mottle: 0, mottleFreeze: false, halationHue: 0.35, flicker: 0, edgeColor: 0,
   cornerSoft: 0, distortion: 0, lensFalloff: 0, flare: 0, mist: 0, mistSpread: 0.5, glow: 0, smear: 0, noise: 0, flash: 0,
@@ -71,7 +71,7 @@ export function textureState(p: Partial<LabParams>, opts: { video?: boolean; off
     softness: p.softness ?? 0, vignette: p.vignette ?? 0,
     gauge: (p.gauge ?? "35") as Gauge,
     bloom: p.bloom ?? 0, irradiation: p.irradiation ?? 0, acutance: p.acutance ?? 0,
-    aberration: p.aberration ?? 0, weave: opts.video ? p.weave ?? 0 : 0,
+    aberration: p.aberration ?? 0, chromaBleed: p.chromaBleed ?? 0, weave: opts.video ? p.weave ?? 0 : 0,
     fog: p.fog ?? 0, leak: p.leak ?? 0, mono: isMonoLook(p.look ?? ""),
     grainType: p.grainType ?? "smooth", clump: p.clump ?? 0,
     grainShadows: p.grainShadows ?? 1, grainMids: p.grainMids ?? 1, grainHighs: p.grainHighs ?? 1,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { goBack } from "@/lib/nav-history";
-import { SectionChips, looksFor, type LookFilter } from "./SectionChips";
+import { SectionChips, looksFor, surpriseStyle, type LookFilter } from "./SectionChips";
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
@@ -847,6 +847,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                 <Slider label="Edge contrast" min={0} max={1} value={params.acutance ?? 0} onChange={v => setParams({ acutance: v })} />
                 <More label="More sharpness">
                   <Slider label="Colour fringing" min={0} max={1} value={params.aberration ?? 0} onChange={v => setParams({ aberration: v })} />
+                  <Slider label="Tape colour bleed" min={0} max={1} value={params.chromaBleed ?? 0} onChange={v => setParams({ chromaBleed: v })} />
                   <Slider label="Edge colour" min={0} max={1} value={params.edgeColor ?? 0} onChange={v => setParams({ edgeColor: v })} />
                 </More>
               </Group>
@@ -1052,7 +1053,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
         </div>
       )}
       {shownSaved.length > 0 && <p className="text-[13px] font-medium">Kinora looks</p>}
-      <SectionChips value={section} onChange={setSection} />
+      <SectionChips value={section} onChange={setSection} onSurprise={() => setParams(pickLook(params, surpriseStyle(section)))} />
       <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 pt-1">
         {sectionLooks.map(l => (
           <LookTile key={l.id} name={l.name} thumb={thumbs[l.id + bk]} swatch={swatches[l.id]} on={params.look === l.id} onClick={() => setParams(pickLook(params, l.id))} />
