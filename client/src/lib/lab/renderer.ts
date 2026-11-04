@@ -111,6 +111,7 @@ uniform sampler2D uMistTex, uGlowTex, uSmearTex;
 uniform float uCornerSoft, uDist, uFalloff, uFlare, uMist, uGlow, uSmear, uNoise, uFlash;
 uniform float uFrame, uFrameR; uniform vec4 uFrameRect, uFrameSrc; uniform vec2 uImgPx;
 uniform float uStamp, uStampN, uStampH; uniform float uStampD[9]; uniform vec2 uStampAt;
+uniform float uSplit, uSplitTan, uBefore; // before/after: x < split shows the untouched source (split < 0: off); uBefore crossfades the whole frame to it
 uniform float uDevGamma, uDevBlack, uDevWhite, uDevSat;
 uniform vec3 uDevWb;
 ${COMMON}
@@ -404,6 +405,13 @@ void main() {
     }
   }
 
+  // Before/after: left of the split line shows the untouched source (no look, no texture)
+  if ((uSplit >= 0.0 || uBefore > 0.0) && inside) {
+    float b = uBefore;
+    if (uSplit >= 0.0 && (q.x - uSplit) * uImgPx.x + (q.y - 0.5) * uImgPx.y * uSplitTan < 0.0) b = 1.0;
+    if (b > 0.0) c = mix(c, clamp(texture(uImage, U).rgb, 0.0, 1.0), b);
+  }
+
   // The border, drawn over everything outside the picture window
   if (uFrame > 0.5 && !inside) {
     float pn = hash(floor((vUv - uCrop.xy) / uTexel)) - 0.5;
@@ -432,6 +440,12 @@ export interface RenderState extends Partial<TextureState> {
   outScale?: number;
   /** Cheaper scatter while the user is dragging a slider. */
   fast?: boolean;
+  /** Before/after split (0..1 across the output, measured at mid-height): left shows the untouched source. Omit for off. */
+  split?: number;
+  /** Tilt of the split line: horizontal shift per unit of height (tan of the angle). */
+  splitTan?: number;
+  /** 0..1: crossfade the whole frame toward the untouched source (1 = before). */
+  before?: number;
 }
 
 type Target = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
@@ -477,7 +491,7 @@ export class LabRenderer {
       "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
-      "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt"];
+      "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore"];
     for (const n of names) this.loc[n] = gl.getUniformLocation(this.prog, n);
     for (const n of ["uImage", "uStep", "uMode"]) this.locSrc[n] = gl.getUniformLocation(this.progSrc, n);
     for (const n of ["uTex", "uDir", "uSigma"]) this.locBlur[n] = gl.getUniformLocation(this.progBlur, n);
@@ -697,6 +711,9 @@ export class LabRenderer {
     gl.uniform1f(L.uNoise, s.noise ?? 0);
     gl.uniform1f(L.uFlash, s.flash ?? 0);
     gl.uniform2f(L.uImgPx, outW, outH);
+    gl.uniform1f(L.uSplit, s.split ?? -1);
+    gl.uniform1f(L.uSplitTan, s.splitTan ?? 0);
+    gl.uniform1f(L.uBefore, s.before ?? 0);
     const fr = frameLayout(s.frame ?? "none", outW, outH);
     gl.uniform1f(L.uFrame, fr.kind);
     gl.uniform1f(L.uFrameR, fr.radius);
