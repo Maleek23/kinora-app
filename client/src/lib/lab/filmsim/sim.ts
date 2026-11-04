@@ -532,12 +532,16 @@ function expNode(p: Profile) {
 }
 
 const xyzScratch = new Float64Array(3), leScratch = new Float64Array(3);
-/** Scene XYZ -> layer densities (upstream input_transform, scene WB = grey card, colour masking on). */
-function exposeNegative(p: Profile, XYZ: ArrayLike<number>, expComp: number, out: Float64Array, tmp: Float64Array, corr: number[]) {
+/**
+ * Scene XYZ -> layer densities (upstream input_transform, scene WB = grey card, colour masking on).
+ * `flash` (Print Lab pre-flash): a uniform exposure per layer added to every point of the frame.
+ */
+function exposeNegative(p: Profile, XYZ: ArrayLike<number>, expComp: number, out: Float64Array, tmp: Float64Array, corr: number[], flash?: number[] | null) {
   xyzScratch[0] = Math.max(0, XYZ[0]); xyzScratch[1] = Math.max(0, XYZ[1]); xyzScratch[2] = Math.max(0, XYZ[2]);
   apply2d(xyzScratch, expNode(p), tmp);
   const le = leScratch;
-  for (let ch = 0; ch < p.c; ch++) le[ch] = log10(Math.max(tmp[ch] * corr[ch] * expComp, 1e-16));
+  if (flash) for (let ch = 0; ch < p.c; ch++) le[ch] = log10(Math.max(tmp[ch] * corr[ch] * expComp + flash[ch], 1e-16));
+  else for (let ch = 0; ch < p.c; ch++) le[ch] = log10(Math.max(tmp[ch] * corr[ch] * expComp, 1e-16));
   const m = p.masking;
   if (m) {
     const a = m[0][0] * le[0] + m[0][1] * le[1] + m[0][2] * le[2];
@@ -553,9 +557,12 @@ function exposureCorrection(p: Profile): number[] {
   return p.Href.map((h, ch) => h / ref[ch]);
 }
 
-/** Printer lamp balanced so the negative's grey card hits the print's aim exposure (compute_printer_light). */
-function printerLight(neg: Profile, prt: Profile, lights: Vec3): number[] {
-  const target = prt.Href.map((h, k) => h * 2 ** lights[k]);
+/**
+ * Printer lamp balanced so the negative's grey card hits the print's aim exposure (compute_printer_light).
+ * `flash` (print pre-flash, per layer) is exposure the print gets anyway, so the lamp supplies the rest.
+ */
+function printerLight(neg: Profile, prt: Profile, lights: Vec3, flash?: number[] | null): number[] {
+  const target = prt.Href.map((h, k) => h * 2 ** lights[k] - (flash ? flash[k] : 0));
   const reduced = WL.map((_, w) => PRINTER_LIGHTS[w].map(v => v * pow10(-neg.dRefSd[w])));
   const A = tdot(prt.sens, reduced); // 3x3: print layer k exposure per unit of lamp j
   const f = mv(inv3(A), target);
@@ -665,9 +672,104 @@ export interface FilmOptions {
   crossover?: number;
   /** OkLab chroma scale applied to the projected/scanned result (upstream sat_adjust). Defaults per stock. */
   saturation?: number;
+  // ---- Print Lab (see resolveChain and docs/LAB.md) ----
+  /** Camera negative to use instead of the stock's own (film data id). */
+  negative?: string;
+  /** Print stock instead of the stock's own; null = lab scan. */
+  print?: string | null;
+  /** Development in stops: +1/+2 push (rated faster, developed longer), -1 pull. */
+  push?: number;
+  /** 0..1 bleach bypass on the print: silver left in with the dyes. */
+  bleach?: number;
+  /** 0..1 pre-flash of the negative (uniform exposure before the shot). */
+  flashNeg?: number;
+  /** 0..1 pre-flash of the print stock. */
+  flashPrint?: number;
+  /** Overall print density in printer points (+ = darker print). */
+  printDensity?: number;
+  /** Printer light trims in points per lamp (R, G, B; + red light = more cyan, and so on). */
+  printTrims?: Vec3;
 }
 
 /** Default share of native highlight/shadow crossover kept (see FilmOptions.crossover). */
+export const PRINT_LAB_DOC = "docs/LAB.md#print-lab";
+
+// ---------------------------------------------------------------------------
+// Print Lab: any negative through any print, with processing options.
+// The physics behind each option is written up in docs/LAB.md ("Print Lab").
+// ---------------------------------------------------------------------------
+/** Colour print stocks (projection prints and colour papers). */
+export const COLOR_PRINTS = ["kodak2383", "kodak2393", "fuji3513di", "kodakEndura", "fujiCaDp2"] as const;
+/** The black-and-white print stock. */
+export const BW_PRINT = "kodak2302";
+/** Camera negatives Print Lab can print: every colour and B&W negative in the data (slides are viewed directly). */
+export const PRINT_LAB_NEGATIVES: string[] = Object.values(FILM_DATA.films)
+  .filter(f => f.stage === "camera" && f.filmType === "negative").map(f => f.id);
+export const isBwFilm = (id: string) => FILM_DATA.films[id]?.densityMeasure === "bw";
+
+/** One printer point = 1/12 stop of printer light (about 0.025 log exposure): scale 2^(points/12). */
+export const POINT_STOPS = 1 / 12;
+/**
+ * Development (push/pull). Kodak's ECN-2 push/pull guidance gives developer
+ * times of 150 s (pull 1), 180 s (normal), 220 s (push 1) and 280 s (push 2).
+ * Gamma grows with development time and saturates; we use the classic
+ * first-order growth gamma(t) = g_inf (1 - exp(-t / tau)) with tau = 180 s and
+ * normalise to normal development, giving x0.89 / x1.12 / x1.25. Pushing also
+ * gains some toe speed (log E per stop) and a little fog; pulling loses toe speed.
+ */
+export const DEV_TIMES_S: Record<number, number> = { [-1]: 150, 0: 180, 1: 220, 2: 280 };
+const DEV_TAU = 180;
+export const devGamma = (push: number) => {
+  const t = DEV_TIMES_S[push] ?? 180;
+  return (1 - Math.exp(-t / DEV_TAU)) / (1 - Math.exp(-180 / DEV_TAU));
+};
+export const PUSH_MODEL = { pushSpeed: 0.2, pullSpeed: 0.15, pushFog: 0.03 } as const;
+/** Pre-flash at full strength, as a fraction of the grey card's exposure on that stock. */
+export const FLASH_NEG_MAX = 0.1, FLASH_PRINT_MAX = 0.05;
+/** Retained silver at full bleach bypass: neutral density per unit of mean print dye density. */
+export const SILVER_PER_DYE = 0.4;
+
+/** A resolved chain: which negative goes through which print (null = lab scan). */
+interface ChainDef { negative: string; print: string | null; saturation: number; reversal?: boolean }
+
+/** The negative + print a stock and its Print Lab options come to (invalid pairs are corrected, never thrown). */
+export function resolveChain(stock: FilmStockId, opts: FilmOptions = {}): ChainDef {
+  const def = FILM_STOCKS[stock] as ChainDef;
+  if (opts.negative === undefined && opts.print === undefined) return def;
+  const negId = opts.negative && PRINT_LAB_NEGATIVES.includes(opts.negative) ? opts.negative : def.negative;
+  // Slides can't be printed this way: a reversal look with no negative picked stays a slide
+  if (def.reversal && negId === def.negative) return def;
+  const bw = isBwFilm(negId);
+  let print: string | null;
+  if (opts.print !== undefined) print = opts.print;
+  else if (negId === def.negative) print = def.print;
+  else print = bw ? BW_PRINT : def.reversal || def.print === BW_PRINT ? "kodak2383" : def.print;
+  if (bw) print = BW_PRINT;
+  else if (print !== null && !(COLOR_PRINTS as readonly string[]).includes(print)) print = "kodak2383";
+  if (negId === def.negative && print === def.print) return def;
+  const saturation = bw ? 0 : print ? 1 : ((FILM_STOCKS as Record<string, ChainDef>)[`${negId}-scan`]?.saturation ?? 1.3);
+  return { negative: negId, print, saturation };
+}
+
+/**
+ * Developed negative: push/pull changes how far development goes, which scales
+ * the density formed above base (gamma), moves the toe (effective speed) and,
+ * pushed, adds a little fog. Pull lowers gamma and gives back toe speed.
+ */
+function developed(neg: Profile, push: number): Profile {
+  if (!push) return neg;
+  const M = PUSH_MODEL;
+  const g = devGamma(push);
+  const shift = push > 0 ? M.pushSpeed * push : M.pullSpeed * push;
+  const fog = push > 0 ? M.pushFog * push : 0;
+  const curves = neg.curves.map((_, ch) => {
+    const out = new Float64Array(GRID);
+    for (let i = 0; i < GRID; i++) out[i] = g * curveAt(neg, ch, neg.x0 + i * neg.dx + shift) + fog;
+    return out;
+  });
+  return { ...neg, curves };
+}
+
 export const DEFAULT_CROSSOVER = 0.25;
 
 /**
@@ -757,22 +859,54 @@ function apdToExp(apd: number[], gamma: number): number[] {
 const rootPoly = (e: number[]) => [e[0], e[1], e[2], Math.sqrt(e[0] * e[1]), Math.sqrt(e[1] * e[2]), Math.sqrt(e[0] * e[2])];
 
 function buildChain(stock: FilmStockId, opts: FilmOptions): Chain {
-  const def = FILM_STOCKS[stock];
+  const def = resolveChain(stock, opts);
   const neg = getProfile(def.negative);
   const ev = 2 ** (opts.exposure ?? 0);
-  const lights = opts.printerLights ?? [0, 0, 0];
+  const baseLights = opts.printerLights ?? [0, 0, 0];
+  let lights = baseLights, untrimmed = baseLights;
+  // Printer points (overall density + per-lamp trims) on top of any printer-light offsets.
+  // The grey balance below is measured with the trims left out, so a trim stays a cast.
+  const trims = opts.printTrims && opts.printTrims.some(v => v) ? opts.printTrims : null;
+  if (opts.printDensity || trims) {
+    const d = opts.printDensity ?? 0, t = trims ?? [0, 0, 0];
+    lights = [0, 1, 2].map(k => baseLights[k] + (d + t[k]) * POINT_STOPS) as Vec3;
+    untrimmed = [0, 1, 2].map(k => baseLights[k] + d * POINT_STOPS) as Vec3;
+  }
   const corr = exposureCorrection(neg);
   const D = new Float64Array(neg.c), tmp = new Float64Array(neg.c);
   const toXyz = (rgb: Vec3) => mv(SRGB_TO_XYZ, rgb.map(v => Math.max(0, v))) as Vec3;
 
+  // Print Lab negative processing (never for slides, which are viewed directly).
+  // Pushed film is rated faster, so the camera gives it less light; the lab times
+  // the print on the processed grey card, so mid grey still prints at aim.
+  const push = def.reversal ? 0 : Math.round(Math.min(2, Math.max(-1, opts.push ?? 0)));
+  const fN = def.reversal ? 0 : Math.min(1, Math.max(0, opts.flashNeg ?? 0)) * FLASH_NEG_MAX;
+  const rate = push ? 2 ** -push : 1;
+  const flashN = fN ? neg.Href.map(h => h * fN) : null;
+  let negP = neg;
+  if (push || fN) {
+    negP = developed(neg, push);
+    const dRef = Array.from(exposeNegative(negP, GREY_XYZ, rate, new Float64Array(neg.c), new Float64Array(neg.c), corr, flashN));
+    const sd = negP.sd, dMinSd = negP.dMinSd;
+    const dRefSd = negP.bw ? WL.map(() => dRef[0] + dMinSd[0])
+      : WL.map((_, w) => sd[w][0] * dRef[0] + sd[w][1] * dRef[1] + sd[w][2] * dRef[2] + dMinSd[w]);
+    negP = { ...negP, dRef, dRefSd };
+  }
+  const evN = ev * rate;
+  const fP = def.print ? Math.min(1, Math.max(0, opts.flashPrint ?? 0)) * FLASH_PRINT_MAX : 0;
+
   // ---- B&W negative -> B&W print ----
   if (neg.bw) {
     const prt = getProfile(def.print!);
-    const off = prt.logHref[0] + neg.dRef[0] + lights[1] * log10(2);
+    const lgt = untrimmed[1]; // one lamp for B&W: overall density only
+    const lg = lgt * log10(2);
+    // Print flash: exposure the print gets anyway, so the timing supplies the rest of the grey card
+    const off = fP ? log10(prt.Href[0] * (2 ** lgt - fP)) + negP.dRef[0] : prt.logHref[0] + negP.dRef[0] + lg;
+    const flashE = prt.Href[0] * fP;
     return {
       run: rgb => {
-        exposeNegative(neg, toXyz(rgb), ev, D, tmp, corr);
-        const dp = curveAt(prt, 0, -D[0] + off);
+        exposeNegative(negP, toXyz(rgb), evN, D, tmp, corr, flashN);
+        const dp = fP ? curveAt(prt, 0, log10(pow10(-D[0] + off) + flashE)) : curveAt(prt, 0, -D[0] + off);
         const t = encodeSrgb(Math.min(1, pow10(-dp)));
         return [t, t, t];
       },
@@ -784,7 +918,7 @@ function buildChain(stock: FilmStockId, opts: FilmOptions): Chain {
   const sat = opts.saturation ?? def.saturation;
 
   // ---- slide / instant film viewed directly (upstream: no print, no inversion) ----
-  if ("reversal" in def && def.reversal) {
+  if (def.reversal) {
     const light = spectrumOf(cctToXyz(neg.raw.projectionKelvin ?? 6500));
     const om = WL.map((_, w) => CMF[w].map(v => v * light[w] * pow10(-neg.dMinSd[w])));
     const nsd = flat3(neg.sd, -LN10), omf = flat3(om, 1);
@@ -811,33 +945,57 @@ function buildChain(stock: FilmStockId, opts: FilmOptions): Chain {
   // ---- colour negative -> print -> projection ----
   if (def.print) {
     const prt = getProfile(def.print);
-    const lamp = printerLight(neg, prt, lights);
-    const pm = WL.map((_, w) => prt.sens[w].map(s => s * lamp[w] * pow10(-neg.dMinSd[w])));
+    const flashP = fP ? prt.Href.map(h => h * fP) : null;
     const light = spectrumOf(projWhite);
     const om = WL.map((_, w) => CMF[w].map(v => v * light[w] * pow10(-prt.dMinSd[w])));
     const Dp = new Float64Array(3);
     // flat copies for the hot loop (natural-log units folded in)
-    const nsd = flat3(neg.sd, -LN10), psd = flat3(prt.sd, -LN10), pmf = flat3(pm, 1), omf = flat3(om, 1);
-    const run = (rgb: Vec3): Vec3 => {
-      exposeNegative(neg, toXyz(rgb), ev, D, tmp, corr);
+    const nsd = flat3(neg.sd, -LN10), psd = flat3(prt.sd, -LN10), omf = flat3(om, 1);
+    const printMatrix = (l: Vec3) => {
+      const lamp = printerLight(negP, prt, l, flashP);
+      return flat3(WL.map((_, w) => prt.sens[w].map(s => s * lamp[w] * pow10(-neg.dMinSd[w]))), 1);
+    };
+    let pmf = printMatrix(trims ? untrimmed : lights);
+    const f0 = flashP ? flashP[0] : 0, f1 = flashP ? flashP[1] : 0, f2 = flashP ? flashP[2] : 0;
+    // Bleach bypass: retained silver, a neutral density in proportion to the dye formed
+    const bb = Math.min(1, Math.max(0, opts.bleach ?? 0));
+    let silver = 0, gain = 1;
+    const runWith = (rgb: Vec3): Vec3 => {
+      exposeNegative(negP, toXyz(rgb), evN, D, tmp, corr, flashN);
       const d0 = D[0], d1 = D[1], d2 = D[2];
       let e0 = 0, e1 = 0, e2 = 0;
       for (let w = 0, o = 0; w < N; w++, o += 3) {
         const t = Math.exp(nsd[o] * d0 + nsd[o + 1] * d1 + nsd[o + 2] * d2);
         e0 += t * pmf[o]; e1 += t * pmf[o + 1]; e2 += t * pmf[o + 2];
       }
-      Dp[0] = curveAt(prt, 0, log10(Math.max(e0, 1e-5)));
-      Dp[1] = curveAt(prt, 1, log10(Math.max(e1, 1e-5)));
-      Dp[2] = curveAt(prt, 2, log10(Math.max(e2, 1e-5)));
+      if (gain !== 1) { e0 *= gain; e1 *= gain; e2 *= gain; }
+      Dp[0] = curveAt(prt, 0, log10(Math.max(e0 + f0, 1e-5)));
+      Dp[1] = curveAt(prt, 1, log10(Math.max(e1 + f1, 1e-5)));
+      Dp[2] = curveAt(prt, 2, log10(Math.max(e2 + f2, 1e-5)));
+      const ag = silver ? -LN10 * silver * (Dp[0] + Dp[1] + Dp[2]) / 3 : 0;
       let x = 0, y = 0, z = 0;
       for (let w = 0, o = 0; w < N; w++, o += 3) {
-        const t = Math.exp(Math.min(0, psd[o] * Dp[0] + psd[o + 1] * Dp[1] + psd[o + 2] * Dp[2]));
+        const t = Math.exp(Math.min(0, psd[o] * Dp[0] + psd[o + 1] * Dp[1] + psd[o + 2] * Dp[2] + ag));
         x += t * omf[o]; y += t * omf[o + 1]; z += t * omf[o + 2];
       }
       return [x, y, z];
     };
-    const balance = neutralAxis(run, keep);
-    return { run: rgb => toDisplay(balance(run(rgb)), sat, false) };
+    if (bb) {
+      // Re-time the print so mid grey still projects at the same brightness with the silver in
+      const grey: Vec3 = [0.18 / ev, 0.18 / ev, 0.18 / ev];
+      const aim = runWith(grey)[1];
+      silver = bb * SILVER_PER_DYE;
+      let lo = -2, hi = 0.5; // log10 print exposure gain
+      for (let it = 0; it < 40; it++) {
+        const mid = (lo + hi) / 2;
+        gain = pow10(mid);
+        if (runWith(grey)[1] > aim) lo = mid; else hi = mid;
+      }
+      gain = pow10((lo + hi) / 2);
+    }
+    const balance = neutralAxis(runWith, keep);
+    if (trims) pmf = printMatrix(lights);
+    return { run: rgb => toDisplay(balance(runWith(rgb)), sat, false) };
   }
 
   // ---- colour negative -> APD scan -> inversion ----
@@ -851,8 +1009,8 @@ function buildChain(stock: FilmStockId, opts: FilmOptions): Chain {
     }
     return [-log10(Math.max(s0, 1e-5)), -log10(Math.max(s1, 1e-5)), -log10(Math.max(s2, 1e-5))];
   };
-  const refApd = scanRaw(neg.dRef);
-  const comp = lights.map(l => 0.3 * l);
+  const refApd = scanRaw(negP.dRef);
+  let comp = (trims ? untrimmed : lights).map(l => 0.3 * l);
   const scan = (Dn: ArrayLike<number>) => scanRaw(Dn).map((v, k) => v + LAD_NEGATIVE[k] - refApd[k] - comp[k]);
 
   // Fit the per-stock inversion (upstream _solve_cid_to_xyz). Deviation: upstream
@@ -860,7 +1018,7 @@ function buildChain(stock: FilmStockId, opts: FilmOptions): Chain {
   // fit a root-polynomial (exposure-invariant, Finlayson 2015) 6x3 on the
   // ColorChecker + a ring of Rec.709 hues, each sample weighted equally.
   const train = TRAINING_XY.map(([x, y]) => { const S = 0.18; return [x * S, y * S, (1 - x - y) * S] as Vec3; });
-  const feats = train.map(t => rootPoly(apdToExp(scan(exposeNegative(neg, t, 1, new Float64Array(3), new Float64Array(3), corr)), TRAIN_GAMMA)));
+  const feats = train.map(t => rootPoly(apdToExp(scan(exposeNegative(negP, t, rate, new Float64Array(3), new Float64Array(3), corr, flashN)), TRAIN_GAMMA)));
   const wts = feats.map(f => 1 / Math.max(1e-9, f[0] + f[1] + f[2]));
   const Fw = feats.map((f, i) => f.map(v => v * wts[i])), Tw = train.map((t, i) => t.map(v => v * wts[i]));
   const FtF = tdot(Fw, Fw), FtT = tdot(Fw, Tw);
@@ -873,16 +1031,21 @@ function buildChain(stock: FilmStockId, opts: FilmOptions): Chain {
     return [0, 1, 2].map(k => f.reduce((a, v, j) => a + v * Mfit[j][k], 0)) as Vec3;
   };
 
-  const runXyz = (rgb: Vec3) => invert(scan(exposeNegative(neg, toXyz(rgb), ev, D, tmp, corr)));
+  const runXyz = (rgb: Vec3) => invert(scan(exposeNegative(negP, toXyz(rgb), evN, D, tmp, corr, flashN)));
   // Scanner grey balance (deviation from upstream, which leaves a small residual
   // cast here): whatever a grey card scans to is adapted onto D65, like a lab
   // operator clicking the grey card. Brightness is untouched.
   const balance = neutralAxis(runXyz, keep);
+  if (trims) comp = lights.map(l => 0.3 * l);
   return { run: rgb => toDisplay(balance(runXyz(rgb)), sat, true) };
 }
 
+/** Print Lab fields in a stable order (only when any is set, so existing cache keys don't change). */
+const PL_KEYS = ["negative", "print", "push", "bleach", "flashNeg", "flashPrint", "printDensity", "printTrims"] as const;
+const plKey = (o: FilmOptions) => (PL_KEYS.some(k => o[k] !== undefined) ? `|pl:${JSON.stringify(PL_KEYS.map(k => o[k] ?? null))}` : "");
+
 const optsKey = (stock: FilmStockId, opts: FilmOptions = {}) =>
-  `${stock}|${opts.exposure ?? 0}|${(opts.printerLights ?? [0, 0, 0]).join(",")}|${opts.crossover ?? DEFAULT_CROSSOVER}|${opts.saturation ?? ""}`;
+  `${stock}|${opts.exposure ?? 0}|${(opts.printerLights ?? [0, 0, 0]).join(",")}|${opts.crossover ?? DEFAULT_CROSSOVER}|${opts.saturation ?? ""}${plKey(opts)}`;
 
 function chainFor(stock: FilmStockId, opts: FilmOptions = {}): Chain {
   const key = optsKey(stock, opts);

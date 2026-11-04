@@ -12,7 +12,7 @@ import { fitToGamut } from "./logspaces";
 import { gradePre, gradePost, type Grade } from "./grade";
 import { skinLine, skinSettings } from "./skincore";
 import { STYLE_RECIPES, type StyleFamily } from "./styles";
-import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId, type FilmOptions } from "./filmsim/sim";
+import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, resolveChain, FILM_STOCKS, PRINT_LAB_NEGATIVES, COLOR_PRINTS, BW_PRINT, isBwFilm, type FilmStockId, type FilmOptions } from "./filmsim/sim";
 
 export type Vec3 = [number, number, number];
 
@@ -106,6 +106,20 @@ export interface LabParams {
   frame?: "none" | "film" | "print" | "instant"; // border drawn around the picture
   /** The colourist's grade: wheels/CDL, log contrast, HSL before the film; finish and curves after. See grade.ts. */
   grade?: Grade;
+  /**
+   * Print Lab (film looks): overrides of the look's own negative, print and
+   * processing. Unset = the look's own. See PRINT_LAB_KEYS and docs/LAB.md.
+   */
+  printNeg?: string;     // camera negative (film data id)
+  printStock?: string;   // print stock id, or "scan" for a lab scan
+  push?: number;         // -1 | 0 | 1 | 2 stops of development
+  bleach?: number;       // 0..1 bleach bypass on the print
+  flashNeg?: number;     // 0..1 pre-flash on the negative
+  flashPrint?: number;   // 0..1 pre-flash on the print
+  printDensity?: number; // printer points, + = darker print
+  printR?: number;       // printer light trims, points (+ red = more cyan)
+  printG?: number;       // (+ green = more magenta)
+  printB?: number;       // (+ blue = more yellow)
   aspect: string;      // id from ASPECTS
 }
 
@@ -145,6 +159,9 @@ export function pickLook(p: LabParams, id: string): Partial<LabParams> {
     // The style's grade goes too, unless it has been edited (then it's the user's grade now)
     if (prevPreset.grade && JSON.stringify(p.grade) === JSON.stringify(prevPreset.grade)) out.grade = undefined;
   }
+  // Print Lab overrides belong to the look they were set on: a new look starts from its own print
+  const rec = out as Record<string, unknown>;
+  for (const k of PRINT_LAB_KEYS) if (p[k] !== undefined) rec[k] = undefined;
   if (nextPreset) Object.assign(out, nextPreset);
   // A style's grade becomes the edit's own copy, free to change
   if (nextPreset?.grade) out.grade = JSON.parse(JSON.stringify(nextPreset.grade));
@@ -408,8 +425,18 @@ const BODIES: Stock[] = [
 const STYLES: Stock[] = STYLE_RECIPES.map(r => {
   const base = [...FILM_LOOKS, ...DIGITAL, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))].find(l => l.id === r.base);
   if (!base) throw new Error(`Style ${r.id}: unknown base ${r.base}`);
-  return { ...base, id: r.id, name: r.name, note: r.note, section: "Styles", family: r.family, baseId: r.base, grade: r.grade,
+  const st: Stock = { ...base, id: r.id, name: r.name, note: r.note, section: "Styles", family: r.family, baseId: r.base, grade: r.grade,
     preset: { ...r.preset, grade: r.grade } };
+  // Print Lab recipe: the style's own negative, print and process. The base look's
+  // display finish is tuned to its own negative and print, so it goes when either changes.
+  const bs = base as Stock;
+  if (r.film && bs.sim) {
+    st.simOpts = { ...bs.simOpts, ...r.film };
+    const own = resolveChain(bs.sim, bs.simOpts), now = resolveChain(bs.sim, st.simOpts);
+    if (own.negative !== now.negative || own.print !== now.print) st.finish = r.finish;
+    else if (r.finish) st.finish = r.finish;
+  }
+  return st;
 });
 export const STYLES_BY_FAMILY = (() => {
   const fams = Array.from(new Set(STYLES.map(s => s.family!)));
@@ -598,13 +625,95 @@ const DEFAULT_BOLDNESS = DEFAULT_PARAMS.boldness ?? 1.4;
  * exporters bake it up front); a handful of one-off calls such as swatches run
  * the simulator directly instead of paying for a bake.
  */
-function filmDevelop(lin: Vec3, s: Stock, contrastAdj: number): Vec3 {
+function filmDevelop(lin: Vec3, s: Stock, contrastAdj: number, pl: { opts?: FilmOptions; finish: boolean }): Vec3 {
   // Contrast acts like push/pull: scale scene log exposure around middle grey
   const k = 1 + contrastAdj * 0.5;
   const pushed = k === 1 ? lin : lin.map(v => MID * Math.pow(Math.max(v, 0) / MID, k)) as Vec3;
-  const lut = peekFilmLut(s.sim!, 33, s.simOpts);
-  const out = lut ? sampleFilmLut(lut, pushed) : simulateFilm(pushed, s.sim!, s.simOpts);
-  return s.finish ? applyFinish(out, s.finish) : out;
+  const lut = peekFilmLut(s.sim!, 33, pl.opts);
+  const out = lut ? sampleFilmLut(lut, pushed) : simulateFilm(pushed, s.sim!, pl.opts);
+  return s.finish && pl.finish ? applyFinish(out, s.finish) : out;
+}
+
+// ---------- Print Lab ----------
+/** The LabParams that make up Print Lab (all optional; unset = the look's own). */
+export const PRINT_LAB_KEYS = ["printNeg", "printStock", "push", "bleach", "flashNeg", "flashPrint", "printDensity", "printR", "printG", "printB"] as const;
+export type PrintLabKey = typeof PRINT_LAB_KEYS[number];
+
+/** The film options a look renders with once the edit's Print Lab overrides are applied. */
+function printLabOpts(p: LabParams, s: Stock): FilmOptions | undefined {
+  if (!PRINT_LAB_KEYS.some(k => p[k] !== undefined)) return s.simOpts;
+  const o: FilmOptions = { ...s.simOpts };
+  if (p.printNeg !== undefined) o.negative = p.printNeg;
+  if (p.printStock !== undefined) o.print = p.printStock === "scan" ? null : p.printStock;
+  if (p.push !== undefined) o.push = p.push;
+  if (p.bleach !== undefined) o.bleach = p.bleach;
+  if (p.flashNeg !== undefined) o.flashNeg = p.flashNeg;
+  if (p.flashPrint !== undefined) o.flashPrint = p.flashPrint;
+  if (p.printDensity !== undefined) o.printDensity = p.printDensity;
+  if (p.printR !== undefined || p.printG !== undefined || p.printB !== undefined) {
+    const t = s.simOpts?.printTrims ?? [0, 0, 0];
+    o.printTrims = [p.printR ?? t[0], p.printG ?? t[1], p.printB ?? t[2]];
+  }
+  return o;
+}
+
+const plCache = new WeakMap<LabParams, { look: string; opts?: FilmOptions; finish: boolean }>();
+/**
+ * Print Lab for one edit (cached per params object, since transform() runs per
+ * LUT node): the effective film options, and whether the look's own display
+ * finish still applies. The finish is tuned to the look's own negative and print,
+ * so it's dropped once either is swapped; process options keep it.
+ */
+function printLabFor(p: LabParams, s: Stock): { opts?: FilmOptions; finish: boolean } {
+  const hit = plCache.get(p);
+  if (hit && hit.look === s.id) return hit;
+  const opts = printLabOpts(p, s);
+  let finish = true;
+  if (opts !== s.simOpts && s.sim) {
+    const own = resolveChain(s.sim, s.simOpts), now = resolveChain(s.sim, opts);
+    finish = own.negative === now.negative && own.print === now.print;
+  }
+  const v = { look: s.id, opts, finish };
+  plCache.set(p, v);
+  return v;
+}
+
+/** Kinora's name for each camera negative (from the film look built on it), for the Print Lab pickers. */
+export const PRINT_NEGATIVES: { id: string; name: string; kind: "Cinema" | "Photo" | "Black & White" }[] = PRINT_LAB_NEGATIVES.map(id => {
+  const uses = FILM_LOOKS.filter(l => l.sim && FILM_STOCKS[l.sim].negative === id);
+  const look = uses.find(l => l.section !== "Signature") ?? uses[0];
+  const name = look ? look.name : id;
+  const kind = isBwFilm(id) ? "Black & White" as const : look && look.section === "Photo" ? "Photo" as const : "Cinema" as const;
+  return { id, name, kind };
+});
+/** Print stocks by Kinora name. "scan" is a lab scan (no print). */
+export const PRINT_STOCKS: { id: string; name: string; note: string }[] = [
+  { id: "kodak2383", name: "Standard projection print", note: "The common cinema release print: dense blacks, warm-neutral highlights, rich contrast." },
+  { id: "kodak2393", name: "Premium projection print", note: "The premium release print: deeper blacks, a touch more saturation and snap." },
+  { id: "fuji3513di", name: "Soft projection print", note: "A gentler print for digital intermediates: softer contrast, calmer colour." },
+  { id: "kodakEndura", name: "Portrait colour paper", note: "Colour paper for portraits: clean whites, smooth skin, paper-white highlights." },
+  { id: "fujiCaDp2", name: "Archival colour paper", note: "Archival colour paper: crisp, slightly cooler colour and a bright white." },
+  { id: "scan", name: "Lab scan (no print)", note: "The negative scanned and inverted, like a photo lab scan." },
+  { id: BW_PRINT, name: "B&W print film", note: "Black-and-white print film, for B&W negatives." },
+];
+export const COLOR_PRINT_IDS: readonly string[] = COLOR_PRINTS;
+
+/** What the Print section shows for an edit: the look's chain and the edit's process, resolved. */
+export function printLabState(p: LabParams) {
+  const s = LOOKS.find(x => x.id === p.look);
+  if (!s?.sim) return null;
+  const own = resolveChain(s.sim, s.simOpts);
+  const now = resolveChain(s.sim, printLabOpts(p, s));
+  const o = s.simOpts ?? {};
+  return {
+    reversal: !!now.reversal,
+    negative: now.negative, print: now.print ?? "scan", bw: isBwFilm(now.negative),
+    ownNegative: own.negative, ownPrint: own.print ?? "scan",
+    push: p.push ?? o.push ?? 0, bleach: p.bleach ?? o.bleach ?? 0,
+    flashNeg: p.flashNeg ?? o.flashNeg ?? 0, flashPrint: p.flashPrint ?? o.flashPrint ?? 0,
+    printDensity: p.printDensity ?? o.printDensity ?? 0,
+    trims: [p.printR ?? o.printTrims?.[0] ?? 0, p.printG ?? o.printTrims?.[1] ?? 0, p.printB ?? o.printTrims?.[2] ?? 0] as Vec3,
+  };
 }
 
 const deg = Math.PI / 180;
@@ -661,7 +770,7 @@ export function applyFinish(c: Vec3, f: Finish): Vec3 {
 /** Bake the simulator LUT for the selected look before a long run of transform() calls. */
 function prepareLook(p: LabParams) {
   const s = LOOKS.find(x => x.id === p.look);
-  if (s?.sim) bakeFilmLut(s.sim, 33, s.simOpts);
+  if (s?.sim) bakeFilmLut(s.sim, 33, printLabFor(p, s).opts);
 }
 
 // ---------- the color transform ----------
@@ -696,7 +805,7 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
   // Film white balance: the stock sees the scene light, not the camera's correction of it
   if (p.filmBalance) {
     const st = LOOKS.find(x => x.id === p.look);
-    const m = st?.sim ? filmBalanceMatrix(p.sceneKelvin ?? DEFAULT_SCENE_K, stockBalanceK(st.sim), p.filmBalance) : null;
+    const m = st?.sim ? filmBalanceMatrix(p.sceneKelvin ?? DEFAULT_SCENE_K, stockBalanceK(resolveChain(st.sim, printLabFor(p, st).opts).negative), p.filmBalance) : null;
     if (m) lin = applyMatrix(m, lin).map(v => Math.max(0, v)) as Vec3;
   }
   // Development: the stock forms the image (custom LUTs develop on the neutral base first)
@@ -710,7 +819,7 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
     // pulled toward (boldness < default) the neutral base in display space; at the
     // default boldness the film renders exactly as simulated. Look strength then
     // mixes the result against the neutral base.
-    const sim = filmDevelop(lin, picked, p.contrast);
+    const sim = filmDevelop(lin, picked, p.contrast, printLabFor(p, picked));
     const kb = (p.boldness ?? DEFAULT_BOLDNESS) / DEFAULT_BOLDNESS;
     const bold = sim.map((v, i) => clamp01(encBase[i] + (v - encBase[i]) * kb)) as Vec3;
     o = bold.map((v, i) => mix(encBase[i], v, p.lookStrength)) as Vec3;

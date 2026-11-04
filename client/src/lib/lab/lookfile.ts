@@ -8,7 +8,7 @@
  * look list is reordered or extended; anything the reader doesn't recognise is
  * kept out and reported, never guessed.
  */
-import { BODY_KEYS, DEFAULT_PARAMS, LOOKS, type CustomLut, type LabParams } from "./pipeline";
+import { BODY_KEYS, DEFAULT_PARAMS, LOOKS, PRINT_LAB_KEYS, PRINT_NEGATIVES, PRINT_STOCKS, type CustomLut, type LabParams } from "./pipeline";
 import { LOG_SPACES } from "./logspaces";
 import type { SavedLook } from "./gallery";
 import { sanitizeGrade, type Grade } from "./grade";
@@ -84,11 +84,14 @@ export function readKinora(text: string): ReadResult {
     "textureBypass", "grainType", "clump", "grainShadows", "grainMids", "grainHighs", "printGrain", "crossover", "crossoverHue", "mottle",
     "mottleFreeze", "halationHue", "flicker", "edgeColor", "rolloff", "skinBright", "skinSat", "skinTint",
     "skinProtect", "skinLine", "skinRange", "skinWarmth", "skinAuto",
-    ...BODY_KEYS,
+    ...BODY_KEYS, ...PRINT_LAB_KEYS,
   ]));
   for (const [k, v] of Object.entries(raw.settings ?? {})) {
     if (SOURCE_ONLY.has(k) || k === "look") continue;
     if (!known.has(k)) { warnings.push(`Skipped an unknown setting “${k}”.`); continue; }
+    // Print Lab picks by id; one this Kinora doesn't know is left out (the look's own is used)
+    if (k === "printNeg" && !PRINT_NEGATIVES.some(n => n.id === v)) { warnings.push(`This Kinora doesn't have the negative “${v}”; using the look's own.`); continue; }
+    if (k === "printStock" && !PRINT_STOCKS.some(n => n.id === v)) { warnings.push(`This Kinora doesn't have the print “${v}”; using the look's own.`); continue; }
     (params as unknown as Record<string, unknown>)[k] = v;
   }
   if (raw.grade !== undefined) {

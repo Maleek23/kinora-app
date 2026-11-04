@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
-import type { LabParams } from "@/lib/lab/pipeline";
+import { COLOR_PRINT_IDS, PRINT_LAB_KEYS, PRINT_NEGATIVES, PRINT_STOCKS, printLabState, type LabParams } from "@/lib/lab/pipeline";
 import type { SkinMeasure } from "@/lib/lab/skin";
 import {
   HSL_VECTORS, LOG_MID, WHEEL_RING_CSS, curveFunction, wheelsToCdl,
@@ -75,6 +75,8 @@ export function GradePanel({ params, setParams, lightNotes, skin }: {
         <HslControls grade={g} setGrade={setGrade} />
       </Section>
 
+      <PrintSection params={params} setParams={setParams} />
+
       <SkinSection params={params} setParams={setParams} skin={skin} />
 
       <Section title="Finish" onReset={() => clearGrade(["fade", "splitShadow", "splitShadowHue", "splitHighlight", "splitHighlightHue", "splitBalance"])} testId="grade-finish">
@@ -91,6 +93,77 @@ export function GradePanel({ params, setParams, lightNotes, skin }: {
         <CurvesEditor curves={g.curves} onChange={c => setGrade({ curves: c })} />
       </Section>
     </div>
+  );
+}
+
+/**
+ * Print Lab: any negative through any print, with the lab's processing options.
+ * Everything here is colour, so it is baked into LUT and log exports.
+ */
+function PrintSection({ params, setParams }: { params: LabParams; setParams: (p: Partial<LabParams>) => void }) {
+  const st = printLabState(params);
+  const reset = () => setParams(Object.fromEntries(PRINT_LAB_KEYS.map(k => [k, undefined])) as Partial<LabParams>);
+  const sel = "min-h-[44px] w-full rounded-lg border border-[var(--lab-line)] bg-[var(--lab-raised)] px-3 text-sm text-[var(--lab-fg)]";
+  if (!st) return (
+    <Section title="Print" onReset={reset} testId="grade-print">
+      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Print Lab works on film looks. Pick a look from Cinema, Photo or Black &amp; White (or a style built on one) to choose its negative, print and processing.</p>
+    </Section>
+  );
+  const scan = st.print === "scan";
+  const prints = st.bw ? PRINT_STOCKS.filter(x => x.id === "kodak2302") : PRINT_STOCKS.filter(x => x.id === "scan" || COLOR_PRINT_IDS.includes(x.id));
+  const note = PRINT_STOCKS.find(x => x.id === st.print)?.note;
+  const kinds = ["Cinema", "Photo", "Black & White"] as const;
+  // Picking the look's own negative/print clears the override, so the look stays as designed
+  const pickNeg = (id: string) => setParams({ printNeg: id === st.ownNegative ? undefined : id, printStock: undefined });
+  const pickPrint = (id: string) => setParams({ printStock: id === st.ownPrint && st.negative === st.ownNegative ? undefined : id });
+  return (
+    <Section title="Print" onReset={reset} testId="grade-print">
+      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Print Lab: run any negative through any print, then process it like a film lab would. The print is timed on a grey card, so mid grey stays put while contrast and colour change.</p>
+      {st.reversal ? (
+        <p className="text-xs leading-relaxed text-[var(--lab-muted)]">This is slide or instant film, viewed directly with no print. Pick a negative to print it instead.</p>
+      ) : null}
+      <label className="grid gap-1 text-[13px] font-medium">Negative
+        <select value={st.reversal ? "" : st.negative} onChange={e => pickNeg(e.target.value)} className={sel} data-testid="print-negative">
+          {st.reversal && <option value="" disabled>Slide (viewed directly)</option>}
+          {kinds.map(k => (
+            <optgroup key={k} label={k}>
+              {PRINT_NEGATIVES.filter(n => n.kind === k).map(n => <option key={n.id} value={n.id}>{n.name}{n.id === st.ownNegative ? " (look's own)" : ""}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {!st.reversal && <>
+        <label className="grid gap-1 text-[13px] font-medium">Print
+          <select value={st.print} onChange={e => pickPrint(e.target.value)} className={sel} data-testid="print-stock">
+            {prints.map(x => <option key={x.id} value={x.id}>{x.name}{x.id === st.ownPrint && st.negative === st.ownNegative ? " (look's own)" : ""}</option>)}
+          </select>
+        </label>
+        {note && <p className="-mt-2 text-xs leading-relaxed text-[var(--lab-muted)]">{note}</p>}
+        <div className="grid gap-2">
+          <span className="text-[13px] font-medium">Development</span>
+          <div className="flex flex-wrap gap-2" data-testid="print-push">
+            {[[-1, "Pull −1"], [0, "Normal"], [1, "Push +1"], [2, "Push +2"]].map(([v, l]) => (
+              <Chip key={v} on={st.push === v} onClick={() => setParams({ push: v as number })}>{l}</Chip>
+            ))}
+          </div>
+          <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Push: the film is rated faster and developed longer, so it builds more contrast and density with thinner shadows. Pull does the opposite: softer, with more shadow detail.</p>
+        </div>
+        <Slider label="Bleach bypass" min={0} max={1} value={st.bleach} onChange={v => setParams({ bleach: v })} percent disabled={scan || st.bw} />
+        <p className="-mt-2 text-xs leading-relaxed text-[var(--lab-muted)]">{scan || st.bw ? "Needs a colour print." : "Leaves silver in the print with the dyes: denser blacks, harder contrast, less colour."}</p>
+        <Slider label="Pre-flash negative" min={0} max={1} value={st.flashNeg} onChange={v => setParams({ flashNeg: v })} percent />
+        <Slider label="Pre-flash print" min={0} max={1} value={st.flashPrint} onChange={v => setParams({ flashPrint: v })} percent disabled={scan} />
+        <p className="-mt-2 text-xs leading-relaxed text-[var(--lab-muted)]">Flashing the negative lifts and softens the shadows. Flashing the print stock veils the brightest highlights instead.</p>
+        <Slider label="Print density" min={-12} max={12} step={1} digits={0} unit=" pts" value={st.printDensity} onChange={v => setParams({ printDensity: v })} />
+        {!st.bw && (
+          <More label="Printer lights">
+            <Slider label="Red light" min={-8} max={8} step={1} digits={0} unit=" pts" value={st.trims[0]} onChange={v => setParams({ printR: v })} track="linear-gradient(90deg,#d46060,#9a9a9a,#40b8c0)" />
+            <Slider label="Green light" min={-8} max={8} step={1} digits={0} unit=" pts" value={st.trims[1]} onChange={v => setParams({ printG: v })} track="linear-gradient(90deg,#50b060,#9a9a9a,#c050b0)" />
+            <Slider label="Blue light" min={-8} max={8} step={1} digits={0} unit=" pts" value={st.trims[2]} onChange={v => setParams({ printB: v })} track="linear-gradient(90deg,#5070d0,#9a9a9a,#d0b040)" />
+            <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Printer points, as a film timer sets them: one point is a twelfth of a stop of printer light. More red light prints more cyan, more green more magenta, more blue more yellow. Print density moves all three: + is a darker print.</p>
+          </More>
+        )}
+      </>}
+    </Section>
   );
 }
 

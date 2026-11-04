@@ -9,6 +9,15 @@
  *    "Blackmagic Generation 5 Color Science" white paper.
  *  - S-Log3 / S-Gamut3.Cine: Sony technical summary.
  *  - ARRI LogC3 (EI 800) / ARRI Wide Gamut 3: ARRI LogC white paper.
+ *  - Fujifilm F-Log and F-Log2 / F-Gamut (BT.2020 primaries): Fujifilm "F-Log Data
+ *    Sheet" and "F-Log2 Data Sheet".
+ *  - Nikon N-Log / N-Gamut (BT.2020 primaries): Nikon "N-Log Specification Document".
+ *  - Canon Log 2 (v1.2, the curve current cameras record) / Cinema Gamut: Canon
+ *    "Canon Log Gamma Curves" and Cinema Gamut white papers.
+ * All of the above were cross-checked against colour-science 0.4.7 (encoding at
+ * 0, 0.1%, 1%, 18%, 90%, 4x and 16x grey; gamut matrices to Rec.709). Apple Log 2
+ * is not included: Apple's specification for its curve and gamut isn't public in
+ * a form we could verify.
  */
 import type { Vec3 } from "./pipeline";
 
@@ -69,6 +78,20 @@ const LC = { cut: 0.010591, a: 5.555556, b: 0.052272, c: 0.24719, d: 0.385537, e
 // ARRI LogC4
 const LC4 = (() => { const a = (2 ** 18 - 16) / 117.45, b = (1023 - 95) / 1023, c = 95 / 1023;
   return { a, b, c, s: (7 * Math.log(2) * 2 ** (7 - (14 * c) / b)) / (a * b), t: (2 ** (14 * (-c / b) + 6) - 64) / a }; })();
+// Fujifilm F-Log and F-Log2 (reflection in, normalised code value out)
+const FL = { cut1: 0.00089, cut2: 0.100537775223865, a: 0.555556, b: 0.009468, c: 0.344676, d: 0.790453, e: 8.735631, f: 0.092864 };
+const FL2 = { cut1: 0.000889, cut2: 0.100686685370811, a: 5.555556, b: 0.064829, c: 0.245281, d: 0.384316, e: 8.799461, f: 0.092864 };
+const fujiLog = (k: typeof FL) => ({
+  decode: (t: number) => (t < k.cut2 ? (t - k.f) / k.e : (Math.pow(10, (t - k.d) / k.c) - k.b) / k.a),
+  encode: (l: number) => (l < k.cut1 ? k.e * l + k.f : k.c * Math.log10(k.a * l + k.b) + k.d),
+});
+// Nikon N-Log
+const NL = { cut1: 0.328, cut2: 452 / 1023, a: 650 / 1023, b: 0.0075, c: 150 / 1023, d: 619 / 1023 };
+// Canon Log 2 v1.2 (constants in legal range, applied to code values as recorded)
+const CL2 = { a: 0.24136077, b: 87.09937546, c: 0.092864125 };
+const BT2020: Prim = { r: [0.708, 0.292], g: [0.17, 0.797], b: [0.131, 0.046], w: D65 };
+const CINEMA_GAMUT: Prim = { r: [0.74, 0.27], g: [0.17, 1.14], b: [0.08, -0.1], w: D65 };
+
 // Apple Log profile
 const AL = { R0: -0.05641088, Rt: 0.01, sigma: 47.28711236, beta: 0.00964052, gamma: 0.08550479, delta: 0.69336945 };
 
@@ -129,7 +152,33 @@ export const LOG_SPACES: LogSpace[] = [
       : t <= 0.15277891 ? (t - 0.12512219) / 1.9754798 : (Math.pow(10, (t - 0.12240537) / 0.36726845) - 1) / 14.98325),
     encode: l => { const x = l / 0.9; return x < -0.014 ? -0.36726845 * Math.log10(-x * 14.98325 + 1) + 0.12783901
       : x <= 0.014 ? 1.9754798 * x + 0.12512219 : 0.36726845 * Math.log10(x * 14.98325 + 1) + 0.12240537; },
-    toRec709: toRec709({ r: [0.74, 0.27], g: [0.17, 1.14], b: [0.08, -0.1], w: D65 }),
+    toRec709: toRec709(CINEMA_GAMUT),
+  },
+  {
+    id: "clog2", name: "Canon Log 2 / Cinema Gamut",
+    hint: "Canon Cinema EOS and EOS R footage in Canon Log 2 with Cinema Gamut.",
+    decode: t => 0.9 * (t < CL2.c ? -(Math.pow(10, (CL2.c - t) / CL2.a) - 1) / CL2.b : (Math.pow(10, (t - CL2.c) / CL2.a) - 1) / CL2.b),
+    encode: l => { const x = l / 0.9; return x < 0 ? -(CL2.a * Math.log10(-x * CL2.b + 1)) + CL2.c : CL2.a * Math.log10(x * CL2.b + 1) + CL2.c; },
+    toRec709: toRec709(CINEMA_GAMUT),
+  },
+  {
+    id: "flog", name: "Fujifilm F-Log / F-Gamut",
+    hint: "Fujifilm X and GFX footage in F-Log (F-Gamut).",
+    ...fujiLog(FL),
+    toRec709: toRec709(BT2020),
+  },
+  {
+    id: "flog2", name: "Fujifilm F-Log2 / F-Gamut",
+    hint: "Fujifilm X-H2S, X-H2, X-T5, GFX100 II and later in F-Log2 (F-Gamut).",
+    ...fujiLog(FL2),
+    toRec709: toRec709(BT2020),
+  },
+  {
+    id: "nlog", name: "Nikon N-Log / N-Gamut",
+    hint: "Nikon Z footage in N-Log (N-Gamut, BT.2020 primaries).",
+    decode: t => (t < NL.cut2 ? Math.pow(t / NL.a, 3) - NL.b : Math.exp((t - NL.d) / NL.c)),
+    encode: l => (l < NL.cut1 ? NL.a * Math.cbrt(l + NL.b) : NL.c * Math.log(l) + NL.d),
+    toRec709: toRec709(BT2020),
   },
   {
     id: "applelog", name: "Apple Log (iPhone)",

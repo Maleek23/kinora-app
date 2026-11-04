@@ -12,7 +12,7 @@ import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, bakeLogLut, lastLogSpace, rememberLogSpace, shortName, writeLogCube } from "@/lib/lab/logexport";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, PRINT_LAB_KEYS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
@@ -512,10 +512,23 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   // Auto skin balance: this shot's measured skin hue offset (never saved with a look)
   const [skinMeasure, setSkinMeasure] = useState<SkinMeasure | null>(null);
   const [skinMask, setSkinMask] = useState(false);
-  const eff = useMemo(() => ({ ...params, sceneKelvin: params.sceneKelvin ?? estK, skinAutoHue: skinMeasure?.offset ?? 0 }), [params, estK, skinMeasure]);
+  // Print Lab re-runs the film simulator (~0.2 s per change), so slider drags are
+  // debounced: the preview follows once the value has rested for a moment.
+  const printSig = JSON.stringify(PRINT_LAB_KEYS.map(k => params[k] ?? null));
+  const [printDeb, setPrintDeb] = useState(printSig);
+  useEffect(() => {
+    if (printSig === printDeb) return;
+    const t = setTimeout(() => setPrintDeb(printSig), 180);
+    return () => clearTimeout(t);
+  }, [printSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const eff = useMemo(() => {
+    const vals = JSON.parse(printDeb) as (string | number | null)[];
+    const pl = Object.fromEntries(PRINT_LAB_KEYS.map((k, i) => [k, vals[i] ?? undefined])) as Partial<LabParams>;
+    return { ...params, ...pl, sceneKelvin: params.sceneKelvin ?? estK, skinAutoHue: skinMeasure?.offset ?? 0 };
+  }, [params, printDeb, estK, skinMeasure]);
 
   // Re-bake the LUT whenever color settings change
-  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.skinLine, params.skinRange, params.skinWarmth, params.grade, eff.sceneKelvin, custom?.title]);
+  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.skinLine, params.skinRange, params.skinWarmth, params.grade, printDeb, eff.sceneKelvin, custom?.title]);
   const neutralLut = useMemo(() => identityLut(17), []); // the untouched source
   const lookLutRef = useRef<{ key: string; data: Float32Array } | null>(null);
   const lookLut = () => {
@@ -569,7 +582,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     const fast = Date.now() - lastEdit.current.at < 250;
     r.render({
       ...textureState(eff, { video: !!video, off: showOriginal, skinMask }), fast,
-      crop, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, outScale: 1,
+      crop, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, clipSeed: seed, outScale: 1,
       split: split ?? undefined, before: beforeV.current,
     }, Math.round(dispW * dpr), Math.round(dispH * dpr));
     if (fast) { clearTimeout(settleRef.current); settleRef.current = window.setTimeout(() => drawRef.current(), 280); }

@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 
 /** Shared Develop controls: sliders with filled tracks and double-tap reset, chips, groups. */
-export function Slider({ label, value, onChange, min, max, step = 0.01, unit = "", defaultValue = 0, track, percent }: {
+export function Slider({ label, value, onChange, min, max, step = 0.01, unit = "", defaultValue = 0, track, percent, digits = 2, disabled }: {
   label: string; value: number; onChange: (v: number) => void; min: number; max: number; step?: number;
-  unit?: string; defaultValue?: number; track?: string; percent?: boolean;
+  unit?: string; defaultValue?: number; track?: string; percent?: boolean; digits?: number; disabled?: boolean;
 }) {
   const id = `lab-${label.toLowerCase().replace(/\W+/g, "-")}`;
-  const shown = percent ? `${Math.round(value * 100)}%` : `${value > 0 && min < 0 ? "+" : ""}${value.toFixed(2)}${unit}`;
+  const shown = percent ? `${Math.round(value * 100)}%` : `${value > 0 && min < 0 ? "+" : ""}${value.toFixed(digits)}${unit}`;
   const [dragging, setDragging] = useState(false);
   const tap = useRef({ x: 0, last: 0 });
   // Filled track: from the slider's rest point to the value (centre-out for two-sided sliders)
@@ -14,7 +14,7 @@ export function Slider({ label, value, onChange, min, max, step = 0.01, unit = "
   const rest = ((Math.min(max, Math.max(min, defaultValue)) - min) / (max - min)) * 100;
   const fill = { "--from": `${Math.min(pct, rest)}%`, "--to": `${Math.max(pct, rest)}%` } as React.CSSProperties;
   return (
-    <div className="grid gap-1">
+    <div className={`grid gap-1 ${disabled ? "pointer-events-none opacity-45" : ""}`} aria-disabled={disabled || undefined}>
       <div className="flex items-center justify-between">
         <label htmlFor={id} className="text-[13px] font-medium text-[var(--lab-fg)]">{label}</label>
         <button type="button" onClick={() => onChange(defaultValue)} aria-label={`Reset ${label}`} title="Reset"
@@ -25,7 +25,7 @@ export function Slider({ label, value, onChange, min, max, step = 0.01, unit = "
           <span aria-hidden className="pointer-events-none absolute -top-7 z-10 -translate-x-1/2 rounded-full bg-[var(--lab-fg)] px-2 py-0.5 font-mono text-xs tabular-nums text-[var(--lab-bg)] shadow"
             style={{ left: `calc(${pct}% + ${(0.5 - pct / 100) * 26}px)` }}>{shown}</span>
         )}
-        <input id={id} type="range" min={min} max={max} step={step} value={value}
+        <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled}
           onChange={e => onChange(Number(e.target.value))}
           onPointerDown={e => { setDragging(true); tap.current.x = e.clientX; }}
           onPointerUp={e => {

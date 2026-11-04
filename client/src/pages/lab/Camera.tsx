@@ -99,7 +99,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
           const r = rendererRef.current, el = canvasRef.current; if (!r || !el || v.readyState < 2) return;
           r.setImage(v, v.videoWidth, v.videoHeight);
           const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          r.render({ ...texRef.current, fast: true, crop: [0, 0, 1, 1], device: null, seed: Math.random() * 1000 },
+          r.render({ ...texRef.current, fast: true, crop: [0, 0, 1, 1], device: null, seed: Math.random() * 1000, clipSeed: 0 },
             Math.round(el.clientWidth * dpr), Math.round(el.clientHeight * dpr));
         });
         setError(null);

@@ -328,7 +328,7 @@ export async function makeReel(o: ReelOptions): Promise<ReelResult> {
         if (staging.width !== sw || staging.height !== sh) { staging.width = sw; staging.height = sh; }
         cur.draw(sctx, 0, 0, sw, sh);
         r.setImage(staging, sw, sh);
-        r.render({ ...state, seed: (state.seed ?? 0) + written + f, crop: cr, device: null, outScale: 1 }, w, h);
+        r.render({ ...state, clipSeed: state.clipSeed ?? state.seed ?? 0, seed: (state.seed ?? 0) + written + f, crop: cr, device: null, outScale: 1 }, w, h);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
         await onFrame(new Uint8Array(rgba), f);
         f++;

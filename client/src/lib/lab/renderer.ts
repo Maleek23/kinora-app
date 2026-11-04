@@ -544,6 +544,12 @@ export interface RenderState extends Partial<TextureState> {
   crop: [number, number, number, number];
   device: DeviceProfile | null;
   seed: number;
+  /**
+   * The shot's own seed, fixed for a whole clip (seed moves every frame so grain
+   * moves). Things that must not jump between frames, such as the side a glow
+   * leak comes in from, use this. Defaults to seed (photos).
+   */
+  clipSeed?: number;
   /** Kept for callers; texture is now sized as a fraction of the frame. */
   outScale?: number;
   /** Cheaper scatter while the user is dragging a slider. */
@@ -860,8 +866,8 @@ export class LabRenderer {
     const amp = wv * 0.0009;
     gl.uniform2f(L.uWeave, amp * (Math.sin(t * 0.37) * 0.6 + Math.sin(t * 1.13 + 1.7) * 0.4) * s.crop[2],
       amp * 0.7 * (Math.sin(t * 0.29 + 0.4) * 0.6 + Math.sin(t * 0.91 + 2.3) * 0.4) * s.crop[3]);
-    // Light leak glow: from the chosen edge, or one picked by the seed of the shot (stable for a photo)
-    const side = Math.floor(Math.abs(Math.sin(Math.floor(s.seed) * 12.9898) * 43758.5453) % 4);
+    // Light leak glow: from the chosen edge, or one picked by the shot's seed (stable for a photo and for every frame of a clip)
+    const side = Math.floor(Math.abs(Math.sin(Math.floor(s.clipSeed ?? s.seed) * 12.9898) * 43758.5453) % 4);
     const lp = s.leakPos ?? 0.35;
     const glowAt: [number, number] = s.leakEdge
       ? ({ bottom: [lp, 1.1], top: [lp, -0.15], left: [-0.1, lp], right: [1.1, lp] } as const)[s.leakEdge] as [number, number]

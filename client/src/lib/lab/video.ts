@@ -184,7 +184,7 @@ async function exportVideoWebCodecs(o: VideoExportOptions): Promise<VideoExportR
             r.setImage(staging, sw, sh);
           }
           // Grain is seeded per frame so it moves like film instead of sitting on the lens
-          r.render({ ...o.state, seed: o.state.seed + frameIndex++, crop, device: null, outScale }, w, h);
+          r.render({ ...o.state, clipSeed: o.state.clipSeed ?? o.state.seed, seed: o.state.seed + frameIndex++, crop, device: null, outScale }, w, h);
           // Convert to YUV here with the BT.709 matrix (limited range) so the tags on the file
           // match the maths; encoders otherwise pick their own RGB→YUV matrix (often BT.601)
           gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);

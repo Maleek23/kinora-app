@@ -372,7 +372,7 @@ export async function exportBeforeAfterVideo(src: Blob, x: BAExportCommon): Prom
               sample.draw(sctx, 0, 0, sw, sh);
               r.setImage(staging, sw, sh);
             }
-            comp.draw({ ...x.state, seed: (x.state.seed ?? 0) + frameIndex++, outScale }, sample.timestamp - t0, dur);
+            comp.draw({ ...x.state, clipSeed: x.state.clipSeed ?? x.state.seed ?? 0, seed: (x.state.seed ?? 0) + frameIndex++, outScale }, sample.timestamp - t0, dur);
             comp.toI420(yuv);
             return new mb.VideoSample(yuv, { format: "I420", codedWidth: comp.w, codedHeight: comp.h, timestamp: sample.timestamp, duration: sample.duration, colorSpace: BT709 });
           },

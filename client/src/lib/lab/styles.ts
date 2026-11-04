@@ -15,7 +15,8 @@
  * faces keep some of their own colour while everything else stays as styled.
  */
 import type { Grade, Wheel, Pt } from "./grade";
-import type { LabParams } from "./pipeline";
+import type { Finish, LabParams } from "./pipeline";
+import type { FilmOptions } from "./filmsim/sim";
 
 export const STYLE_FAMILIES = ["Film", "Cinema", "Digital eras", "Photo genres", "Creator", "Regional", "Light & time", "Art & print"] as const;
 export type StyleFamily = typeof STYLE_FAMILIES[number];
@@ -27,6 +28,10 @@ export interface StyleRecipe {
   grade: Grade;
   /** Texture and body settings the style brings. */
   preset?: Partial<LabParams>;
+  /** Print Lab recipe (film-based styles): negative, print and processing the style develops with. */
+  film?: FilmOptions;
+  /** Display finish for a Print Lab recipe (the base look's finish is dropped when the negative or print changes). */
+  finish?: Finish;
 }
 
 /** A wheel push: hue in degrees (red 0, yellow 60, green 120, cyan 180, blue 240, magenta 300), amount 0..1, master -1..1. */
@@ -36,6 +41,9 @@ const c = (...p: Pt[]) => p;
 
 const S = (id: string, name: string, family: StyleFamily, base: string, note: string, grade: Grade, preset?: Partial<LabParams>): StyleRecipe =>
   ({ id: `style-${id}`, name, family, base, note, grade, preset });
+/** A cine-print recipe: a Print Lab negative + print + process, then a light grade and texture. */
+const P = (id: string, name: string, base: string, note: string, film: FilmOptions, grade: Grade, preset?: Partial<LabParams>): StyleRecipe =>
+  ({ id: `style-${id}`, name, family: "Cinema", base, note, film, grade, preset });
 
 export const STYLE_RECIPES: StyleRecipe[] = [
   // ---------------------------------------------------------------- Film
@@ -114,6 +122,28 @@ export const STYLE_RECIPES: StyleRecipe[] = [
   S("green-melancholy", "Green Melancholy", "Cinema", "film-5293", "Late-90s urban melancholy: sickly green mids, yellowed light, deep shadows and dense, crushed blacks.",
     { gamma: w(115, 0.3), gain: w(75, 0.18), lift: w(150, 0.2), cdlSat: 0.8, contrast: 0.35, blacks: -0.2, hsl: { blue: hs(-30, 0.6) } },
     { grain: 0.45, grainSize: 1.2, halation: 0.2 }),
+
+  // Cine-print recipes (Print Lab): each names its negative, print and processing,
+  // so all of it shows up, editable, in the Print section.
+  P("sunlit-print", "Sunlit Release Print", "film-250d", "Daylight negative on a standard release print, printed four points light: vivid cyan sky, true reds, creamy whites that hold, and warm, even skin from deep to fair.",
+    { printDensity: -4 },
+    { cdlSat: 1.12, hsl: { blue: hs(-40, 0.85, 1.3), cyan: hs(-12, 1.15, 1.15), red: hs(0, 1.1) }, skinSafe: true, splitHighlightHue: 60, splitHighlight: 0.25, splitShadowHue: 25, splitShadow: 0.25 },
+    { grain: 0.22, halation: 0.25, skinLine: 0.6, skinWarmth: -0.6 }),
+  P("window-cine", "Window Light Cine", "film-250d", "Soft daylight cinema: daylight negative pulled a stop on a soft print, warm walls and skin, quiet teal accents and a long, gentle roll-off into bright windows.",
+    { print: "fuji3513di", push: -1, printDensity: -1 },
+    { gain: w(58, 0.3), gamma: w(60, 0.05), whites: 0.6, hsl: { cyan: hs(0, 1.25), green: hs(25, 0.85), blue: hs(-15, 0.9) }, skinSafe: true,
+      curves: { master: c([0, 0], [0.5, 0.5], [0.85, 0.9], [1, 1]) } },
+    { grain: 0.18, halation: 0.2, rolloff: 0.3, skinLine: 0.8, skinWarmth: -0.9 }),
+  P("faded-summer", "Faded Summer Print", "film-250d", "Gentle vintage: a pulled, pre-flashed negative and a lightly flashed print. Lifted clean shadows, soft teal sky, natural greens and slightly faded warm highlights.",
+    { push: -1, flashNeg: 0.9, flashPrint: 0.25, printDensity: -2 },
+    { gain: w(50, 0.14), lift: w(160, 0.12), hsl: { blue: hs(-22, 0.8, 1.15), cyan: hs(0, 0.95, 1.05), green: hs(-6, 1.4, 1.05), yellow: hs(0, 1.15) }, skinSafe: true,
+      fade: 0.16, whites: 0.5, vibrance: 0.3, splitHighlightHue: 25, splitHighlight: 0.2 },
+    { grain: 0.25, halation: 0.15, rolloff: 0.3, skinLine: 0.8, skinWarmth: -1 }),
+  P("tungsten-print", "Tungsten Night Print", "film-500t", "Fast tungsten negative pushed a stop and printed on a premium print: warm, natural skin under street light, red and cyan lights, deep blacks that keep their detail.",
+    { print: "kodak2393", push: 1, flashNeg: 0.8, printDensity: 3 },
+    { gain: w(52, 0.18), lift: w(195, 0.12), contrast: 0.2,
+      hsl: { blue: hs(-22, 1.25, 1.1), cyan: hs(0, 1.25, 1.1), green: hs(0, 0.85), yellow: hs(0, 0.9), magenta: hs(-10, 0.8), red: hs(8, 1.1) }, skinSafe: true },
+    { grain: 0.35, grainSize: 1.15, halation: 0.5, halationRadius: 0.55, skinLine: 0.8, skinWarmth: -0.6 }),
 
   // ---------------------------------------------------------------- Digital eras
   S("ccd", "CCD Compact", "Digital eras", "dig-ccd", "A 2000s pocket CCD: saturated, crisp, cyan-white highlights clipping hard, a little noise.",
