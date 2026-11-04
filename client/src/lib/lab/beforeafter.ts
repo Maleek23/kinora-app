@@ -142,6 +142,7 @@ export class BAComposer {
   private ctx: CanvasRenderingContext2D;
   private glCanvas: HTMLCanvasElement;
   private tiny: HTMLCanvasElement;
+  private mid?: HTMLCanvasElement;
   readonly w: number; readonly h: number;
   /** Where the picture sits in the output (fit mode leaves a blurred border). */
   readonly rect: { x: number; y: number; w: number; h: number };
@@ -178,14 +179,25 @@ export class BAComposer {
     const f = splitAt(o, t, dur, this.margin);
     this.gl.render({ ...state, crop: this.crop, device: null, split: f.split, splitTan: this.tan, before: f.before }, rect.w, rect.h);
     if (rect.w !== this.w || rect.h !== this.h) {
-      // blurred, slightly darkened copy of the same frame behind the fitted picture
-      const tw = 48, th = Math.max(2, Math.round((tw * this.h) / this.w));
+      // blurred, slightly darkened copy of the same frame behind the fitted picture: blur small, then scale up smoothly
+      const tw = 96, th = Math.max(2, Math.round((tw * this.h) / this.w));
       if (this.tiny.width !== tw) { this.tiny.width = tw; this.tiny.height = th; }
       const tctx = this.tiny.getContext("2d")!;
       const cover = Math.max(tw / rect.w, th / rect.h);
-      tctx.drawImage(this.glCanvas, (tw - rect.w * cover) / 2, (th - rect.h * cover) / 2, rect.w * cover, rect.h * cover);
+      tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = "high";
+      const canFilter = "filter" in tctx;
+      if (canFilter) tctx.filter = "blur(3px)";
+      // overdraw past the edges so the blur doesn't pull in transparent black
+      const bw = rect.w * cover * 1.15, bh = rect.h * cover * 1.15;
+      tctx.drawImage(this.glCanvas, (tw - bw) / 2, (th - bh) / 2, bw, bh);
+      if (canFilter) tctx.filter = "none";
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(this.tiny, 0, 0, this.w, this.h);
+      // two upscale steps read as a soft blur even where canvas filters aren't supported
+      const mid = this.mid ??= document.createElement("canvas");
+      if (mid.width !== tw * 4) { mid.width = tw * 4; mid.height = th * 4; }
+      const mctx = mid.getContext("2d")!; mctx.imageSmoothingEnabled = true; mctx.imageSmoothingQuality = "high";
+      mctx.drawImage(this.tiny, 0, 0, mid.width, mid.height);
+      ctx.drawImage(mid, 0, 0, this.w, this.h);
       ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.fillRect(0, 0, this.w, this.h);
     }
     ctx.drawImage(this.glCanvas, rect.x, rect.y, rect.w, rect.h);
