@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { X, RefreshCw, Layers, Eye, EyeOff } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { X, RefreshCw, Layers, Eye, EyeOff, ChevronLeft, ChevronRight, Film, Music, Shuffle, Volume2, VolumeX } from "lucide-react";
 import { DEFAULT_PARAMS, LOOKS, bakeLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
 import { SectionChips, type LookFilter } from "./SectionChips";
 import { textureState } from "@/lib/lab/texture";
 import { LabRenderer } from "@/lib/lab/renderer";
-import { onEachFrame } from "@/lib/lab/video";
+import { onEachFrame, recorderFormat } from "@/lib/lab/video";
+import { makeReel } from "@/lib/lab/reel";
+import { download } from "@/lib/lab/looklib";
+import { clickSound, meterFrame, rolls, surpriseLook, tick, type MeterReading, type Roll } from "@/lib/lab/shoot";
+import { ExposureDial, LightMeter, LookDial, ModeSwitch, type ShootMode } from "./ShootDials";
 import { isNativeCamera } from "@/lib/native/camera";
 import { NativeCameraView } from "./NativeCamera";
 import { useCameraLookStrip } from "./cameraLooks";
@@ -16,31 +20,58 @@ import { useCameraLookStrip } from "./cameraLooks";
  * multi-exposure capture). Shots are saved as untouched originals with the look
  * attached, so they stay fully editable.
  */
-type CameraProps = { onCapture: (blob: Blob, params: LabParams) => void; onClose: () => void };
+/** Extra details about a capture: stay in the camera (Roll), which roll it's on, a name. */
+export interface CaptureOpts { stay?: boolean; rollId?: string; rollName?: string; name?: string }
+type CameraProps = {
+  onCapture: (blob: Blob, params: LabParams, opts?: CaptureOpts) => void;
+  onClose: () => void;
+  /** A roll was finished (or ended early): show it as a contact sheet. */
+  onRollDone?: (rollId: string) => void;
+};
+
+const clipFormat = (): { mime: string } | null => {
+  if (typeof MediaRecorder === "undefined") return null;
+  for (const mime of ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp9", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4"])
+    if (MediaRecorder.isTypeSupported(mime)) return { mime };
+  return recorderFormat();
+};
 
 /** Inside the iPhone app the native RAW camera is used; in a browser, the web camera. */
 export function CameraView(props: CameraProps) {
   return isNativeCamera() ? <NativeCameraView {...props} /> : <WebCameraView {...props} />;
 }
 
-function WebCameraView({ onCapture, onClose }: CameraProps) {
+function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const rendererRef = useRef<LabRenderer | null>(null);
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [look, setLook] = useState(DEFAULT_PARAMS.look);
   const [section, setSection] = useState<LookFilter>("All");
-  // Hidden looks stay out of the viewfinder strip, favourites first; each shows a photo through the look
+  // Hidden looks stay out of the viewfinder dial, favourites first; each shows a photo through the look
   const { strip, thumbFor } = useCameraLookStrip(section);
   const [liveLook, setLiveLook] = useState(true);
   const [merge, setMerge] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [mode, setMode] = useState<ShootMode>(() => (rolls.current() ? "roll" : "photo"));
+  const [ev, setEv] = useState(0);
+  const [roll, setRoll] = useState<Roll | null>(() => rolls.current());
+  const [meter, setMeter] = useState<MeterReading | null>(null);
+  const meterPoint = useRef<[number, number] | null>(null);
+  const [click, setClick] = useState(() => clickSound.enabled());
+
+  // In Roll mode the roll decides the look, and "see it after" keeps the viewfinder neutral
+  const shotLook = mode === "roll" && roll ? roll.look : look;
+  const showLook = mode === "roll" && roll ? !roll.seeAfter : liveLook;
+  const shotParams = (): LabParams => ({ ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, shotLook), exposure: ev });
+
   // Texture the chosen look is designed with, shown live in the viewfinder
   const texRef = useRef(textureState({}, { off: true }));
   // Bodies and digital looks bring their whole camera (lens, filter, flash, frame) to the viewfinder too
-  const picked = LOOKS.find(l => l.id === look);
+  const picked = LOOKS.find(l => l.id === shotLook);
   const tex = picked?.texture || picked?.preset ? { ...(picked?.texture ?? {}), ...(picked?.preset ?? {}) } : undefined;
-  texRef.current = textureState({ ...(tex ?? {}), look }, { off: !liveLook || !tex });
+  texRef.current = textureState({ ...(tex ?? {}), look: shotLook }, { off: !showLook || !tex });
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [flash, setFlash] = useState(false);
@@ -55,6 +86,7 @@ function WebCameraView({ onCapture, onClose }: CameraProps) {
           video: { facingMode: facing, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false,
         });
         if (!alive) { stream.getTracks().forEach(t => t.stop()); return; }
+        streamRef.current = stream;
         const v = document.createElement("video");
         v.srcObject = stream; v.muted = true; v.playsInline = true;
         await v.play();
@@ -62,9 +94,9 @@ function WebCameraView({ onCapture, onClose }: CameraProps) {
         if (!rendererRef.current) rendererRef.current = new LabRenderer(canvasRef.current!);
         setSize({ w: v.videoWidth, h: v.videoHeight });
         stop = onEachFrame(v, () => {
-          const r = rendererRef.current; if (!r || v.readyState < 2) return;
+          const r = rendererRef.current, el = canvasRef.current; if (!r || !el || v.readyState < 2) return;
           r.setImage(v, v.videoWidth, v.videoHeight);
-          const el = canvasRef.current!; const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
           r.render({ ...texRef.current, fast: true, crop: [0, 0, 1, 1], device: null, seed: Math.random() * 1000 },
             Math.round(el.clientWidth * dpr), Math.round(el.clientHeight * dpr));
         });
@@ -76,91 +108,336 @@ function WebCameraView({ onCapture, onClose }: CameraProps) {
           : (e as Error).message || "The camera couldn't start.");
       }
     })();
-    return () => { alive = false; stop(); stream?.getTracks().forEach(t => t.stop()); videoRef.current = null; };
+    return () => { alive = false; stop(); stream?.getTracks().forEach(t => t.stop()); videoRef.current = null; streamRef.current = null; };
   }, [facing]);
 
-  // Live look in the viewfinder (or neutral, for "see it after")
+  // Live look (with exposure compensation) in the viewfinder, or neutral for "see it after"
   useEffect(() => {
-    rendererRef.current?.setLut(bakeLut({ ...DEFAULT_PARAMS, look: liveLook ? look : "neutral" }, null, 25), 25);
-  }, [look, liveLook, size.w]);
+    rendererRef.current?.setLut(bakeLut({ ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, showLook ? shotLook : "neutral"), exposure: ev }, null, 25), 25);
+  }, [shotLook, showLook, ev, size.w]);
 
-  const shoot = async () => {
-    const v = videoRef.current; if (!v || busy) return;
-    setFlash(true); setTimeout(() => setFlash(false), 120);
+  // Light meter: an averaging read of a small copy of the live frame, a few times a second
+  useEffect(() => {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 36;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    const id = window.setInterval(() => {
+      const v = videoRef.current; if (!v || v.readyState < 2) return;
+      ctx.drawImage(v, 0, 0, 64, 36);
+      const r = meterFrame(ctx.getImageData(0, 0, 64, 36).data, 64, 36, meterPoint.current);
+      setMeter({ ...r, stops: r.stops + ev });
+    }, 300);
+    return () => clearInterval(id);
+  }, [ev]);
+
+  const onViewfinderTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    meterPoint.current = [Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))];
+    tick();
+  };
+
+  const grabStill = async (): Promise<Blob> => {
+    const v = videoRef.current!;
     const w = v.videoWidth, h = v.videoHeight;
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const ctx = c.getContext("2d", { willReadFrequently: true })!;
-    try {
-      if (merge) {
-        // Average a short burst: random sensor noise cancels out, detail stays
-        const frames = 6, sum = new Float32Array(w * h * 4);
-        setBusy("Merging…");
-        for (let k = 0; k < frames; k++) {
-          await new Promise(res => requestAnimationFrame(() => setTimeout(res, 34)));
-          ctx.drawImage(v, 0, 0, w, h);
-          const d = ctx.getImageData(0, 0, w, h).data;
-          for (let i = 0; i < d.length; i++) sum[i] += d[i];
-        }
-        const out = ctx.createImageData(w, h);
-        for (let i = 0; i < sum.length; i++) out.data[i] = sum[i] / frames;
-        ctx.putImageData(out, 0, 0);
-      } else {
+    if (merge && mode === "photo") {
+      // Average a short burst: random sensor noise cancels out, detail stays
+      const frames = 6, sum = new Float32Array(w * h * 4);
+      setBusy("Merging…");
+      for (let k = 0; k < frames; k++) {
+        await new Promise(res => requestAnimationFrame(() => setTimeout(res, 34)));
         ctx.drawImage(v, 0, 0, w, h);
+        const d = ctx.getImageData(0, 0, w, h).data;
+        for (let i = 0; i < d.length; i++) sum[i] += d[i];
       }
-      const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.95));
-      if (!blob) throw new Error("The photo couldn't be saved.");
-      onCapture(blob, { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, look) });
+      const out = ctx.createImageData(w, h);
+      for (let i = 0; i < sum.length; i++) out.data[i] = sum[i] / frames;
+      ctx.putImageData(out, 0, 0);
+    } else {
+      ctx.drawImage(v, 0, 0, w, h);
+    }
+    const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.95));
+    if (!blob) throw new Error("The photo couldn't be saved.");
+    return blob;
+  };
+
+  const shoot = async () => {
+    const v = videoRef.current; if (!v || busy) return;
+    tick(true);
+    setFlash(true); setTimeout(() => setFlash(false), 120);
+    try {
+      const blob = await grabStill();
+      if (mode === "roll" && roll) {
+        const n = roll.count + 1;
+        const next = { ...roll, count: n };
+        onCapture(blob, shotParams(), { stay: true, rollId: roll.id, rollName: roll.name, name: `${roll.name} · ${String(n).padStart(2, "0")}` });
+        if (n >= roll.size) { rolls.save(null); setRoll(null); onRollDone?.(roll.id); }
+        else { rolls.save(next); setRoll(next); }
+      } else {
+        onCapture(blob, shotParams());
+      }
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(null); }
   };
 
+  // ---------------------------------------------------------------- roll
+  const [rollSize, setRollSize] = useState<24 | 36>(36);
+  const [rollSeeAfter, setRollSeeAfter] = useState(false);
+  const startRoll = (surprise: boolean) => {
+    const id = surprise ? surpriseLook(strip.map(l => l.id)) : look;
+    const name = LOOKS.find(l => l.id === id)?.name ?? "Roll";
+    const r = rolls.start(id, name, rollSize, rollSeeAfter, surprise);
+    setRoll(r); tick(true);
+  };
+  const finishRoll = () => {
+    if (!roll) return;
+    rolls.save(null); const id = roll.id; setRoll(null);
+    if (roll.count > 0) onRollDone?.(id);
+  };
+
+  // ---------------------------------------------------------------- reel
+  type Clip = { id: string; blob: Blob; thumb: string; dur: number };
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [recording, setRecording] = useState(false);
+  const recRef = useRef<{ rec: MediaRecorder; started: number; timer: number; stopping?: boolean; dur?: number } | null>(null);
+  const audioRef = useRef<MediaStream | null>(null);
+  const [aspect, setAspect] = useState<"9:16" | "source">("9:16");
+  const [crossfade, setCrossfade] = useState(true);
+  const [music, setMusic] = useState<File | null>(null);
+  const [reel, setReel] = useState<{ blob: Blob; duration: number; params: LabParams; notice?: string } | null>(null);
+
+  // The clips' own sound: ask for the microphone once, only in Reel mode
+  useEffect(() => {
+    if (mode !== "reel" || audioRef.current) return;
+    navigator.mediaDevices?.getUserMedia({ audio: true }).then(s => { audioRef.current = s; }).catch(() => { /* silent clips */ });
+  }, [mode]);
+  useEffect(() => () => { audioRef.current?.getTracks().forEach(t => t.stop()); }, []);
+
+  // When a clip stops itself at 4 s, a tap the user made before that moment meant "stop", not "record another"
+  const autoStoppedAt = useRef(0);
+  const stopClip = useCallback((auto = false) => {
+    const r = recRef.current; if (!r || r.stopping) return;
+    if (auto) autoStoppedAt.current = performance.now();
+    const elapsed = performance.now() - r.started;
+    // Clips are at least a second long
+    if (elapsed < 1000) { window.setTimeout(() => stopClip(), 1000 - elapsed); return; }
+    clearTimeout(r.timer);
+    // Stop now: the length is what was asked for, and the next tap starts a new clip even
+    // while the recorder is still flushing this one
+    r.stopping = true; r.dur = Math.min(4, elapsed / 1000);
+    if (r.rec.state !== "inactive") r.rec.stop();
+    recRef.current = null;
+    setRecording(false);
+  }, []);
+
+  const startClip = () => {
+    const stream = streamRef.current, v = videoRef.current;
+    // Clips are recorded in a format WebCodecs can decode back for the reel: VP9/VP8 WebM where the
+    // browser records it (Chrome, Edge, Firefox), otherwise MP4 (Safari, which decodes H.264 itself)
+    const fmt = clipFormat();
+    if (!stream || !v || !fmt) { setError("This browser can't record clips. Try Chrome, Edge or Safari 17+."); return; }
+    if (clips.length >= 15) return;
+    const tracks = [...stream.getVideoTracks(), ...(audioRef.current?.getAudioTracks() ?? [])];
+    const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: fmt.mime, videoBitsPerSecond: 10_000_000 });
+    const chunks: Blob[] = [];
+    // A thumbnail of the clip's first frame
+    const c = document.createElement("canvas"); c.width = 96; c.height = Math.round(96 * v.videoHeight / Math.max(1, v.videoWidth));
+    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+    const thumb = c.toDataURL("image/jpeg", 0.7);
+    const started = performance.now();
+    const entry: { rec: MediaRecorder; started: number; timer: number; stopping?: boolean; dur?: number } = { rec, started, timer: 0 };
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      const type = (chunks[0]?.type || fmt.mime).split(";")[0];
+      const blob = new Blob(chunks, { type });
+      setClips(cs => [...cs, { id: `${Date.now()}-${cs.length}`, blob, thumb, dur: entry.dur ?? Math.min(4, (performance.now() - started) / 1000) }]);
+    };
+    rec.start(200);
+    entry.timer = window.setTimeout(() => stopClip(true), 4000); // clips stop on their own at 4 s
+    recRef.current = entry;
+    setRecording(true); tick(true);
+  };
+
+  const moveClip = (i: number, d: number) => setClips(cs => {
+    const j = i + d; if (j < 0 || j >= cs.length) return cs;
+    const n = [...cs]; [n[i], n[j]] = [n[j], n[i]]; return n;
+  });
+
+  const buildReel = async () => {
+    if (!clips.length || busy) return;
+    const params = shotParams();
+    try {
+      setBusy("Building reel… 0%");
+      // The reel is stored untouched with the look attached (re-gradable in Develop)
+      const r = await makeReel({ clips: clips.map(c => c.blob), lengths: clips.map(c => c.dur), aspect, crossfade: crossfade ? 6 : 0, music,
+        onProgress: f => setBusy(`Building reel… ${Math.round(f * 100)}%`) });
+      const name = `Reel ${new Date().toLocaleTimeString()}`;
+      onCapture(r.blob, params, { stay: true, name });
+      setReel({ blob: r.blob, duration: r.duration, params, notice: r.notice });
+    } catch (e) { setError((e as Error).message || "The reel couldn't be built."); }
+    finally { setBusy(null); }
+  };
+
+  const downloadGraded = async () => {
+    if (!reel || busy) return;
+    try {
+      setBusy("Grading reel… 0%");
+      const r = await makeReel({
+        clips: [reel.blob], aspect: "source", crossfade: 0,
+        lut: bakeLut(reel.params, null, 33), lutSize: 33,
+        state: { ...textureState({ ...(tex ?? {}), look: shotLook }, { video: true, off: !tex }), seed: 1 },
+        onProgress: f => setBusy(`Grading reel… ${Math.round(f * 100)}%`),
+      });
+      const file = new File([r.blob], `kinora_reel.${r.ext}`, { type: r.blob.type });
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "Kinora reel" }); return; } catch { /* fall back to download */ }
+      }
+      download(r.blob, file.name);
+    } catch (e) { setError((e as Error).message || "The reel couldn't be graded."); }
+    finally { setBusy(null); }
+  };
+
+  const changeMode = (m: ShootMode) => { if (recording) return; setMode(m); setReel(null); };
+  const dialLooks = strip.map(l => ({ id: l.id, label: l.name, thumb: thumbFor(l.id) }));
+  const fmtDur = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+  const reelSeconds = clips.reduce((a, c) => a + Math.min(4, c.dur), 0);
+
   return (
     <div className="darkroom fixed inset-0 z-[70] bg-[#0f0f10] text-[#ededee]" style={{ colorScheme: "dark" }}>
-      {/* viewfinder, full-bleed */}
+      {/* viewfinder, full-bleed; tap to meter a point */}
       <div className="absolute inset-0 flex items-center justify-center">
         {error
           ? <p className="max-w-sm px-6 text-center text-sm text-white/80" role="alert">{error}</p>
-          : <canvas ref={canvasRef} className="max-h-full max-w-full" style={{ aspectRatio: size.w && size.h ? `${size.w} / ${size.h}` : "3 / 4", width: "100%", objectFit: "contain" }} aria-label="Viewfinder" />}
+          : <canvas ref={canvasRef} onClick={onViewfinderTap} className="max-h-full max-w-full" style={{ aspectRatio: size.w && size.h ? `${size.w} / ${size.h}` : "3 / 4", width: "100%", objectFit: "contain" }} aria-label="Viewfinder: tap to meter a point" />}
         {flash && <div className="pointer-events-none absolute inset-0 bg-white/70" />}
+        {recording && <span className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 rounded-full bg-red-600/90 px-3 py-1 text-xs" role="status">● Recording clip</span>}
       </div>
 
       {/* top bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
-        <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
-        <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1">
-          <button type="button" onClick={() => setLiveLook(x => !x)} aria-pressed={liveLook}
-            className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors duration-150 ${liveLook ? "bg-white/15" : "hover:bg-white/10"}`}>
-            {liveLook ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}{liveLook ? "Look live" : "See it after"}
-          </button>
-          <button type="button" onClick={() => setMerge(x => !x)} aria-pressed={merge}
-            className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors duration-150 ${merge ? "bg-white text-black" : "hover:bg-white/10"}`}>
-            <Layers className="h-4 w-4" /> Merge
-          </button>
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
+          <div className="pointer-events-auto"><ModeSwitch value={mode} onChange={changeMode} disabled={recording} /></div>
+          <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1">
+            {mode !== "roll" && (
+              <button type="button" onClick={() => setLiveLook(x => !x)} aria-pressed={liveLook}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors duration-150 ${liveLook ? "bg-white/15" : "hover:bg-white/10"}`}>
+                {liveLook ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}<span className="hidden sm:inline">{liveLook ? "Look live" : "See it after"}</span>
+              </button>
+            )}
+            {mode === "photo" && (
+              <button type="button" onClick={() => setMerge(x => !x)} aria-pressed={merge}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors duration-150 ${merge ? "bg-white text-black" : "hover:bg-white/10"}`}>
+                <Layers className="h-4 w-4" /> Merge
+              </button>
+            )}
+            <button type="button" onClick={() => { const n = !click; setClick(n); clickSound.set(n); if (n) tick(true); }} aria-pressed={click} aria-label={click ? "Dial sounds on" : "Dial sounds off"}
+              className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10">{click ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
+          </div>
         </div>
+        <div className="pointer-events-auto self-start"><LightMeter reading={meter} /></div>
+        {mode === "roll" && roll && (
+          <div className="glass pointer-events-auto flex items-center gap-2 self-start rounded-full py-1 pl-3 pr-1 text-sm" data-testid="roll-counter">
+            <Film className="h-4 w-4" /><span className="font-mono tabular-nums">{String(roll.count).padStart(2, "0")}/{roll.size}</span>
+            <span className="max-w-[160px] truncate text-white/75">{roll.seeAfter ? "Look hidden until developed" : roll.name}</span>
+            <button type="button" onClick={finishRoll} className="min-h-[44px] rounded-full px-3 text-xs hover:bg-white/10" data-testid="roll-finish">{roll.count ? "Develop roll" : "Cancel roll"}</button>
+          </div>
+        )}
       </div>
 
       {/* bottom controls */}
       <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))]">
-        {busy && <span className="glass self-center rounded-full px-3 py-1 text-xs">{busy}</span>}
-        <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
-          <SectionChips value={section} onChange={setSection} dark />
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1">
-            {strip.map(l => (
-              <button key={l.id} type="button" onClick={() => setLook(l.id)} aria-pressed={look === l.id}
-                className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3.5 text-sm transition-colors duration-150 ${look === l.id ? "bg-white text-black" : "text-white/85 hover:bg-white/10"}`}>
-                {thumbFor(l.id)
-                  ? <img src={thumbFor(l.id)} alt="" className="h-8 w-8 rounded-full object-cover" draggable={false} />
-                  : <span className="h-8 w-8 rounded-full bg-white/15" aria-hidden />}
-                {l.name}
-              </button>
-            ))}
+        {busy && <span className="glass self-center rounded-full px-3 py-1 text-xs" role="status">{busy}</span>}
+
+        {mode === "roll" && !roll ? (
+          <div className="glass flex flex-col gap-3 rounded-[16px] p-3" data-testid="roll-setup">
+            <p className="text-sm">Load a roll. Every frame develops with one look, like a film.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-full bg-white/10 p-1" role="radiogroup" aria-label="Exposures">
+                {([24, 36] as const).map(n => (
+                  <button key={n} type="button" role="radio" aria-checked={rollSize === n} onClick={() => setRollSize(n)}
+                    className={`min-h-[44px] rounded-full px-3.5 text-sm ${rollSize === n ? "bg-white text-black" : ""}`}>{n} exp.</button>
+                ))}
+              </div>
+              <label className="flex min-h-[44px] items-center gap-2 text-sm">
+                <input type="checkbox" checked={rollSeeAfter} onChange={e => setRollSeeAfter(e.target.checked)} className="h-5 w-5 accent-white" /> See it after
+              </label>
+            </div>
+            <SectionChips value={section} onChange={setSection} dark />
+            <LookDial looks={dialLooks} value={look} onChange={setLook} />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => startRoll(false)} data-testid="roll-start"
+                className="min-h-[44px] flex-1 rounded-full bg-white px-4 text-sm font-medium text-black">Load {LOOKS.find(l => l.id === look)?.name ?? "roll"}</button>
+              <button type="button" onClick={() => startRoll(true)} data-testid="roll-surprise"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/30 px-4 text-sm"><Shuffle className="h-4 w-4" /> Surprise me</button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
+            {!(mode === "roll" && roll) && <SectionChips value={section} onChange={setSection} dark />}
+            {!(mode === "roll" && roll) && <LookDial looks={dialLooks} value={look} onChange={setLook} />}
+            <ExposureDial value={ev} onChange={setEv} />
+          </div>
+        )}
+
+        {mode === "reel" && (
+          <div className="glass flex flex-col gap-2 rounded-[16px] p-2" data-testid="reel-panel">
+            {reel ? (
+              <div className="flex flex-wrap items-center gap-2 p-1">
+                <span className="text-sm" data-testid="reel-ready">Reel ready · {fmtDur(reel.duration)} · saved to Develop</span>
+                {reel.notice && <span className="w-full text-xs text-white/70">{reel.notice}</span>}
+                <button type="button" onClick={downloadGraded} className="min-h-[44px] rounded-full bg-white px-4 text-sm font-medium text-black" data-testid="reel-download">Download graded</button>
+                <button type="button" onClick={() => { setReel(null); setClips([]); }} className="min-h-[44px] rounded-full border border-white/30 px-4 text-sm">New reel</button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-1.5 overflow-x-auto" aria-label="Clips">
+                  {clips.length === 0 && <span className="px-1 text-xs text-white/70">Tap the red button to record a 1–4 second clip. Up to 15.</span>}
+                  {clips.map((c, i) => (
+                    <div key={c.id} className="relative flex shrink-0 flex-col items-center gap-0.5" data-testid="reel-clip">
+                      <img src={c.thumb} alt={`Clip ${i + 1}`} className="h-12 rounded-[6px] object-cover" />
+                      <span className="font-mono text-[10px] text-white/70">{c.dur.toFixed(1)}s</span>
+                      <div className="flex">
+                        <button type="button" aria-label={`Move clip ${i + 1} earlier`} onClick={() => moveClip(i, -1)} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"><ChevronLeft className="h-4 w-4" /></button>
+                        <button type="button" aria-label={`Delete clip ${i + 1}`} onClick={() => setClips(cs => cs.filter(x => x.id !== c.id))} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"><X className="h-4 w-4" /></button>
+                        <button type="button" aria-label={`Move clip ${i + 1} later`} onClick={() => moveClip(i, 1)} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10"><ChevronRight className="h-4 w-4" /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {clips.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex rounded-full bg-white/10 p-1" role="radiogroup" aria-label="Reel shape">
+                      {([["9:16", "9:16"], ["source", "Original"]] as const).map(([v, l]) => (
+                        <button key={v} type="button" role="radio" aria-checked={aspect === v} onClick={() => setAspect(v)}
+                          className={`min-h-[44px] rounded-full px-3 text-sm ${aspect === v ? "bg-white text-black" : ""}`}>{l}</button>
+                      ))}
+                    </div>
+                    <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" checked={crossfade} onChange={e => setCrossfade(e.target.checked)} className="h-5 w-5 accent-white" /> Crossfade</label>
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-white/30 px-3 text-sm">
+                      <Music className="h-4 w-4" />{music ? music.name.slice(0, 18) : "Add your audio"}
+                      <input type="file" accept="audio/*" className="sr-only" onChange={e => setMusic(e.target.files?.[0] ?? null)} data-testid="reel-music" />
+                    </label>
+                    <button type="button" onClick={buildReel} disabled={!!busy || recording} data-testid="reel-make"
+                      className="ml-auto min-h-[44px] rounded-full bg-white px-4 text-sm font-medium text-black disabled:opacity-40">Make reel · {fmtDur(reelSeconds)}</button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center justify-around px-6 pt-1">
           <span className="w-11" />
-          <button type="button" onClick={shoot} disabled={!!busy || !!error} aria-label="Take photo" data-testid="lab-shutter"
-            className="h-[72px] w-[72px] rounded-full border-4 border-white bg-white/90 shadow-[0_2px_16px_rgba(0,0,0,.4)] transition-transform duration-150 active:scale-95 disabled:opacity-40" />
-          <button type="button" onClick={() => setFacing(f => (f === "environment" ? "user" : "environment"))} aria-label="Switch camera"
+          {mode === "reel"
+            ? <button type="button" onClick={e => { if (recording) stopClip(); else if (e.timeStamp > autoStoppedAt.current + 300) startClip(); }} disabled={!!busy || !!error || (!recording && clips.length >= 15) || !!reel}
+                aria-label={recording ? "Stop clip" : "Record clip"} aria-pressed={recording} data-testid="reel-record"
+                className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white transition-transform duration-150 active:scale-95 disabled:opacity-40">
+                <span className={recording ? "h-7 w-7 rounded-md bg-red-500" : "h-14 w-14 rounded-full bg-red-500"} />
+              </button>
+            : <button type="button" onClick={shoot} disabled={!!busy || !!error || (mode === "roll" && !roll)} aria-label="Take photo" data-testid="lab-shutter"
+                className="h-[72px] w-[72px] rounded-full border-4 border-white bg-white/90 shadow-[0_2px_16px_rgba(0,0,0,.4)] transition-transform duration-150 active:scale-95 disabled:opacity-40" />}
+          <button type="button" onClick={() => setFacing(f => (f === "environment" ? "user" : "environment"))} aria-label="Switch camera" disabled={recording}
             className="glass flex h-11 w-11 items-center justify-center rounded-full"><RefreshCw className="h-5 w-5" /></button>
         </div>
       </div>

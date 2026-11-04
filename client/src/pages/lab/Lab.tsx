@@ -18,9 +18,12 @@ import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { GAUGES, textureState, type Gauge } from "@/lib/lab/texture";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
-import { CameraView } from "./Camera";
+import { CameraView, type CaptureOpts } from "./Camera";
+import { RollView } from "./RollView";
 import { Chip, Group, More, Slider } from "./controls";
 import { GradePanel } from "./GradePanel";
+import { BeforeAfterExport, CompareBadge, SplitOverlay, runBeforeAfter, useCrossfade, type BAKind } from "./BeforeAfter";
+import type { BAOptions } from "@/lib/lab/beforeafter";
 import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
 import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildLook, combine, measure, type Analysis, type LookProfile, type LookStrengths } from "@/lib/lab/analyzer";
 import { dngToImage, isDng } from "@/lib/lab/dng";
@@ -116,6 +119,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const applyLookId = q.get("apply"); // a saved look to put on the photo being opened (from My looks)
   const newLookId = q.get("new"); // a look just saved from Look Lab, highlighted in My looks
   const camera = q.get("camera") === "1";
+  const rollId = q.get("roll");
   // Photos just imported can reach the URL a render before they reach `items`.
   const justAdded = useRef(new Set<string>());
   useEffect(() => {
@@ -139,7 +143,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   }, [focused]);
 
   const [importMsg, setImportMsg] = useState<string | null>(null);
-  const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = DEFAULT_PARAMS, replaceNav = false) => {
+  const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = DEFAULT_PARAMS, replaceNav = false, opts: CaptureOpts = {}) => {
     const now = Date.now();
     const added: GalleryItem[] = [];
     setImportMsg(null);
@@ -160,6 +164,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
       const info = f.type.startsWith("image/") ? await readSourceInfo(f) : null;
       added.push({
         id, name, created: now - i, blob: f, info,
+        ...(opts.rollId ? { rollId: opts.rollId, rollName: opts.rollName } : {}),
         params: {
           ...params, unbake: params.unbake || (/image\/(jpe?g|heic|heif)/.test(f.type) ? 0.5 : 0),
           ...(info?.gamut === "p3" ? { sourceGamut: "p3" as const } : {}),
@@ -172,8 +177,18 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     for (const it of added) await gallery.put(it);
     setItems(prev => [...added, ...prev]);
     added.forEach(a => justAdded.current.add(a.id));
-    if (added.length === 1) { setActive(added[0]); openPhoto(added[0], replaceNav); }
+    if (added.length === 1 && !opts.stay) { setActive(added[0]); openPhoto(added[0], replaceNav); }
   }, [openPhoto]);
+
+  // A roll's frames develop together: changing its look changes every frame
+  const setRollLook = useCallback((id: string, look: string) => {
+    setItems(prev => prev.map(i => {
+      if (i.rollId !== id) return i;
+      const next = { ...i, params: { ...i.params, ...pickLook(i.params, look) } };
+      gallery.saveEdits(next.id, next.params, next.custom ?? null);
+      return next;
+    }));
+  }, []);
 
   const loadSample = useCallback(async () => {
     const blob = await (await fetch(SAMPLE)).blob();
@@ -200,25 +215,38 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
       {camera && (
         <CameraView
           onClose={closeCamera}
-          onCapture={(blob, params) => { addFiles([blob], [`Shot ${new Date().toLocaleTimeString()}`], params, true); }}
+          onCapture={(blob, params, opts) => { addFiles([blob], [opts?.name ?? `Shot ${new Date().toLocaleTimeString()}`], params, true, opts ?? {}); }}
+          onRollDone={id => navigate(`/lab?roll=${encodeURIComponent(id)}`, { replace: true })}
         />
       )}
       {active
         ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId}
             onApplied={() => navigate(`/lab?photo=${encodeURIComponent(active.id)}`, { replace: true })} />
+        : rollId
+          ? <RollView rollId={rollId} items={items.filter(i => i.rollId === rollId)} onBack={back} onOpen={it => openPhoto(it)} onLook={look => setRollLook(rollId, look)} />
         : view === "library"
           ? <ToLooks newId={newLookId} />
-          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/looks")} onCamera={() => navigate("/lab?camera=1")} />}
+          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/looks")} onCamera={() => navigate("/lab?camera=1")} onRoll={id => navigate(`/lab?roll=${encodeURIComponent(id)}`)} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- gallery
 
-function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera }: {
+function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera, onRoll }: {
   inShell: boolean; items: GalleryItem[]; loaded: boolean; notice?: string | null;
   onOpen: (i: GalleryItem) => void; onAdd: (f: File[]) => void; onSample: () => void; onRemove: (id: string) => void; onLibrary: () => void; onCamera: () => void;
+  onRoll: (id: string) => void;
 }) {
+  // Rolls shot in Shoot, newest first, each opening as a contact sheet
+  const rollList = useMemo(() => {
+    const m = new Map<string, { id: string; name: string; count: number; latest: number }>();
+    for (const i of items) if (i.rollId) {
+      const r = m.get(i.rollId) ?? { id: i.rollId, name: i.rollName ?? "Roll", count: 0, latest: 0 };
+      r.count++; r.latest = Math.max(r.latest, i.created); m.set(i.rollId, r);
+    }
+    return [...m.values()].sort((a, b) => b.latest - a.latest);
+  }, [items]);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const groups = useMemo(() => groupByDate(items), [items]);
@@ -279,6 +307,19 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
             <p className=" text-xs font-medium text-[var(--lab-muted)]">Files stay on this device</p>
           </div>
         )}
+        {rollList.length > 0 && (
+          <section className="mt-5" aria-label="Rolls">
+            <h2 className="mb-2 text-xs font-medium text-[var(--lab-muted)]">Rolls</h2>
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1">
+              {rollList.map(r => (
+                <button key={r.id} type="button" onClick={() => onRoll(r.id)} data-testid="roll-open"
+                  className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]">
+                  <Film className="h-4 w-4" />{r.name}<span className="font-mono text-xs text-[var(--lab-muted)]">{r.count}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {groups.map(g => (
           <section key={g.label} className="mt-5">
             <h2 className="mb-2 text-xs font-medium text-[var(--lab-muted)]">{g.label}</h2>
@@ -336,6 +377,17 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   const [sheet, setSheet] = useState<"device" | "export" | null>(null);
   const [custom, setCustom] = useState<CustomLut | null>(item.custom ?? null);
   const [showOriginal, setShowOriginal] = useState(false);
+  // Before/after: a draggable split (null = off) and a latched tap-toggle that crossfades the whole frame
+  const [split, setSplit] = useState<number | null>(null);
+  const [latched, setLatched] = useState(false);
+  const [badge, setBadge] = useState<"before" | "after" | null>(null);
+  const beforeV = useCrossfade(latched ? 1 : 0, () => drawRef.current());
+  useEffect(() => {
+    if (latched) { setBadge("before"); return; }
+    setBadge(b => (b ? "after" : null));
+    const t = setTimeout(() => setBadge(null), 1400);
+    return () => clearTimeout(t);
+  }, [latched]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [srcSize, setSrcSize] = useState({ w: 0, h: 0 });
@@ -468,6 +520,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     r.render({
       ...textureState(params, { video: !!video, off: showOriginal }), fast,
       crop, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, outScale: 1,
+      split: split ?? undefined, before: beforeV.current,
     }, Math.round(dispW * dpr), Math.round(dispH * dpr));
     if (fast) { clearTimeout(settleRef.current); settleRef.current = window.setTimeout(() => drawRef.current(), 280); }
   };
@@ -549,6 +602,17 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     download(blob, file.name);
   };
 
+  // Before/after export (the "Before / After" section of the export sheet)
+  const exportBA = (o: BAOptions, kind: BAKind, onProgress: (f: number) => void) => {
+    videoRef.current?.pause();
+    return runBeforeAfter({
+      kind, src: item.blob, video, base: slug(o.lookName || "kinora"),
+      common: { opts: o, lut: bakeLut(eff, custom, 33), lutSize: 33, state: { ...textureState(params, { video }), seed }, cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress },
+      decode: b => decode(b, Math.min(4096, rendererRef.current?.gl.getParameter(rendererRef.current.gl.MAX_TEXTURE_SIZE) as number || 4096), item.params.sourceGamut === "p3"),
+      download,
+    });
+  };
+
   const holdOriginal = {
     onPointerDown: () => setShowOriginal(true),
     onPointerUp: () => setShowOriginal(false),
@@ -589,6 +653,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
         {error ? <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-[var(--lab-muted)]">{error}</p> : (
           <div className="absolute inset-x-0 flex items-center justify-center" style={{ top: insetTop, bottom: insetBottom }}>
             <DeviceFrame frame={device.frame} w={dispW} h={dispH}>
+              <div className="relative" style={{ width: dispW, height: dispH }}>
               <canvas
                 ref={canvasRef}
                 style={{ width: dispW, height: dispH }}
@@ -596,11 +661,14 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                 {...holdOriginal}
                 aria-label={`${video ? "Video" : "Photo"} preview. Press and hold to see the original.`}
               />
+              {split !== null && <SplitOverlay value={split} onChange={setSplit} />}
+              </div>
             </DeviceFrame>
           </div>
         )}
         {showOriginal && <span className="glass pointer-events-none absolute left-1/2 top-[76px] -translate-x-1/2 rounded-full px-3 py-1 text-xs">Original</span>}
-        {device.id !== "screen" && !showOriginal && (
+        {badge && !showOriginal && <CompareBadge before={badge === "before"} />}
+        {device.id !== "screen" && !showOriginal && !badge && (
           <span className="glass pointer-events-none absolute left-1/2 top-[76px] -translate-x-1/2 rounded-full px-3 py-1 text-xs">Simulating {device.name}</span>
         )}
 
@@ -612,9 +680,13 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
             <IconButton glass label="Redo" onClick={redo} disabled={!hist.future.length}><Redo2 className="h-4 w-4" /></IconButton>
           </div>
           <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1">
-            <button type="button" {...holdOriginal} aria-label="Hold to compare with the original" title="Hold to compare with the original" data-testid="lab-compare"
-              className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150 ${showOriginal ? "bg-white/15" : "hover:bg-white/10"}`}>
+            <button type="button" onClick={() => setLatched(l => !l)} aria-pressed={latched} aria-label="Compare with the original (tap to switch)" title="Tap to switch between before and after" data-testid="lab-compare"
+              className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150 ${latched || showOriginal ? "bg-white/15" : "hover:bg-white/10"}`}>
               <SplitSquareHorizontal className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => setSplit(v => (v === null ? 0.5 : null))} aria-pressed={split !== null} aria-label="Before/after split" title="Drag a split line between before and after" data-testid="lab-split"
+              className={`flex min-h-[44px] items-center rounded-full px-3 text-xs font-medium transition-colors duration-150 ${split !== null ? "bg-white/15" : "hover:bg-white/10"}`}>
+              Split
             </button>
             <button type="button" onClick={() => setSheet("device")} className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm hover:bg-white/10" data-testid="lab-device">
               <MonitorSmartphone className="h-4 w-4" /><span className="hidden max-w-[9rem] truncate sm:inline">{device.name}</span>
@@ -808,7 +880,9 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
           </div>
         </Sheet>
       )}
-      {sheet === "export" && <ExportSheet onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)} />}
+      {sheet === "export" && <ExportSheet onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)}>
+        <BeforeAfterExport video={video} lookName={LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "After"} duration={time.d} busy={false} run={exportBA} />
+      </ExportSheet>}
     </div>
   );
 }
@@ -1252,8 +1326,8 @@ function ToLooks({ newId }: { newId?: string | null }) {
   return null;
 }
 
-function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onClose }: {
-  video: boolean; defaultName: string;
+function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onClose, children }: {
+  video: boolean; defaultName: string; children?: React.ReactNode;
   onKinora: (name: string) => Promise<unknown> | void;
   onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
   onLogExport: (spaceId: string, size: number, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
@@ -1300,6 +1374,7 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onCl
           </button>
         ))}
       </div>
+      {children}
       <div className="mt-3 grid gap-2 rounded-[10px] border border-[var(--lab-line)] p-3" data-testid="lab-resolve-export">
         <div className="text-sm font-medium">DaVinci Resolve (camera log)</div>
         <p className="text-xs text-[var(--lab-muted)]">This look as a LUT for log footage: camera log in, Rec.709 Gamma 2.4 out. Colour only; add grain and halation in Resolve.</p>

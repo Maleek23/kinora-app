@@ -16,6 +16,9 @@ export interface GalleryItem {
   custom?: CustomLut | null; // imported or reference-matched look, so it survives reopening
   /** What the file said about itself on import (camera, exposure, colour profile, scene light). */
   info?: SourceInfo | null;
+  /** Shot on a roll in Shoot (Roll mode): frames of one roll develop together. */
+  rollId?: string;
+  rollName?: string;
 }
 
 const DB = "chroma-lab", STORE = "photos", EDITS = "edits", LOOKS = "looks";

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { X, RefreshCw, Minus, Plus, Eye, EyeOff } from "lucide-react";
+import { X, RefreshCw, Eye, EyeOff, Film, Shuffle } from "lucide-react";
 import { DEFAULT_PARAMS, pickLook, type LabParams } from "@/lib/lab/pipeline";
 import { SectionChips, type LookFilter } from "./SectionChips";
 import { useCameraLookStrip } from "./cameraLooks";
+import { ExposureDial, LookDial } from "./ShootDials";
+import { rolls, surpriseLook, tick, type Roll } from "@/lib/lab/shoot";
+import { LOOKS } from "@/lib/lab/pipeline";
+import type { CaptureOpts } from "./Camera";
 import { KinoraCamera, readNativeFile, type CameraCapabilities, type CaptureFormat, type Lens } from "@/lib/native/camera";
 import { bakeLiveCube, bakeStillCube, floatsToBase64, LIVE_CUBE_SIZE, type LiveInputSpace } from "@/lib/native/livelut";
 
@@ -19,16 +23,21 @@ const RAW_GAIN = 2;
  * decodes it; elsewhere it's Rec.709 video. Each shot keeps the RAW (re-editable
  * in Develop) and also saves a graded copy to Photos.
  */
-export function NativeCameraView({ onCapture, onClose }: {
-  onCapture: (blob: Blob, params: LabParams) => void;
+export function NativeCameraView({ onCapture, onClose, onRollDone }: {
+  onCapture: (blob: Blob, params: LabParams, opts?: CaptureOpts) => void;
   onClose: () => void;
+  onRollDone?: (rollId: string) => void;
 }) {
   const [caps, setCaps] = useState<CameraCapabilities | null>(null);
   const [lens, setLens] = useState<Lens>("wide");
   const [position, setPosition] = useState<"back" | "front">("back");
   const [format, setFormat] = useState<CaptureFormat>("proraw");
-  const [mode, setMode] = useState<"photo" | "video">("photo");
-  const [look, setLook] = useState(DEFAULT_PARAMS.look);
+  const [mode, setMode] = useState<"photo" | "roll" | "video">(() => (rolls.current() ? "roll" : "photo"));
+  const [roll, setRoll] = useState<Roll | null>(() => rolls.current());
+  const [rollSize, setRollSize] = useState<24 | 36>(36);
+  const [pickedLook, setLook] = useState(DEFAULT_PARAMS.look);
+  // In Roll mode the roll decides the look
+  const look = mode === "roll" && roll ? roll.look : pickedLook;
   const [strength, setStrength] = useState(1);
   const [section, setSection] = useState<LookFilter>("All");
   const { strip, thumbFor } = useCameraLookStrip(section);
@@ -85,14 +94,25 @@ export function NativeCameraView({ onCapture, onClose }: {
     return () => clearTimeout(t);
   }, [caps, look, strength, inputSpace]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "See it after" on a roll keeps the viewfinder plain
+  const showLook = mode === "roll" && roll ? !roll.seeAfter : liveLook;
   useEffect(() => {
-    if (caps) KinoraCamera.setLiveLookEnabled({ enabled: liveLook }).catch(() => {});
-  }, [caps, liveLook]);
+    if (caps) KinoraCamera.setLiveLookEnabled({ enabled: showLook }).catch(() => {});
+  }, [caps, showLook]);
 
-  const changeBias = (d: number) => {
-    const next = Math.max(caps?.exposureBias.min ?? -2, Math.min(caps?.exposureBias.max ?? 2, Math.round((bias + d) * 3) / 3));
+  const setExposure = (v: number) => {
+    const next = Math.max(caps?.exposureBias.min ?? -2, Math.min(caps?.exposureBias.max ?? 2, Math.round(v * 3) / 3));
     setBias(next);
     KinoraCamera.setControls({ exposureBias: next }).catch(() => {});
+  };
+  const startRoll = (surprise: boolean) => {
+    const id = surprise ? surpriseLook(strip.map(l => l.id)) : pickedLook;
+    setRoll(rolls.start(id, LOOKS.find(l => l.id === id)?.name ?? "Roll", rollSize, !liveLook, surprise)); tick(true);
+  };
+  const finishRoll = () => {
+    if (!roll) return;
+    rolls.save(null); const id = roll.id, had = roll.count > 0; setRoll(null);
+    if (had) onRollDone?.(id);
   };
 
   const flash = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(n => (n === msg ? null : n)), 2600); };
@@ -104,7 +124,13 @@ export function NativeCameraView({ onCapture, onClose }: {
       const r = await KinoraCamera.capture({ format, saveGraded: true });
       const blob = await readNativeFile(r.developedPath);
       const params = lookParams();
-      onCapture(blob, r.raw ? { ...params, unbake: 0, sourceGain: r.gain } : params);
+      const shot = r.raw ? { ...params, unbake: 0, sourceGain: r.gain } : params;
+      if (mode === "roll" && roll) {
+        const n = roll.count + 1;
+        onCapture(blob, shot, { stay: true, rollId: roll.id, rollName: roll.name, name: `${roll.name} · ${String(n).padStart(2, "0")}` });
+        if (n >= roll.size) { rolls.save(null); setRoll(null); onRollDone?.(roll.id); }
+        else { const next = { ...roll, count: n }; rolls.save(next); setRoll(next); }
+      } else onCapture(blob, shot);
       if (r.gradedSaved) flash("Graded copy saved to Photos · RAW kept in Develop");
     } catch (e) { setError((e as Error).message || "The photo couldn't be taken."); }
     finally { setBusy(null); }
@@ -127,7 +153,7 @@ export function NativeCameraView({ onCapture, onClose }: {
 
   const formats = (["proraw", "bayer", "heif"] as CaptureFormat[]).filter(f =>
     f === "heif" || (f === "proraw" ? caps?.proRaw : caps?.bayerRaw));
-  const badge = liveLook && cubeReady ? (inputSpace === "apple-log" ? "Live look · Apple Log" : "Live look") : null;
+  const badge = showLook && cubeReady ? (inputSpace === "apple-log" ? "Live look · Apple Log" : "Live look") : null;
 
   return (
     <div className="native-camera-ui darkroom fixed inset-0 z-[70] text-[#ededee]" style={{ colorScheme: "dark" }}>
@@ -140,7 +166,7 @@ export function NativeCameraView({ onCapture, onClose }: {
             className="glass pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm">
             {liveLook ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}{liveLook ? "Look live" : "See it after"}
           </button>
-          {mode === "photo" && (
+          {mode !== "video" && (
             <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1" role="radiogroup" aria-label="Capture format">
               {formats.map(f => (
                 <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => setFormat(f)}
@@ -164,25 +190,31 @@ export function NativeCameraView({ onCapture, onClose }: {
               ))}
             </div>
           )}
-          <div className="glass flex items-center rounded-full p-1" aria-label="Exposure">
-            <button type="button" onClick={() => changeBias(-1 / 3)} aria-label="Darker" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><Minus className="h-4 w-4" /></button>
-            <span className="w-14 text-center font-mono text-sm tabular-nums">{bias > 0 ? "+" : ""}{bias.toFixed(1)}</span>
-            <button type="button" onClick={() => changeBias(1 / 3)} aria-label="Brighter" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><Plus className="h-4 w-4" /></button>
-          </div>
+          <div className="glass min-w-[220px] flex-1 rounded-full px-1"><ExposureDial value={bias} onChange={setExposure} /></div>
         </div>
         <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
           <SectionChips value={section} onChange={setSection} dark />
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1">
-            {strip.map(l => (
-              <button key={l.id} type="button" onClick={() => setLook(l.id)} aria-pressed={look === l.id}
-                className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3.5 text-sm ${look === l.id ? "bg-white text-black" : "text-white/85 hover:bg-white/10"}`}>
-                {thumbFor(l.id)
-                  ? <img src={thumbFor(l.id)} alt="" className="h-8 w-8 rounded-full object-cover" draggable={false} />
-                  : <span className="h-8 w-8 rounded-full bg-white/15" aria-hidden />}
-                {l.name}
-              </button>
-            ))}
-          </div>
+          {mode === "roll" && roll
+            ? (
+              <div className="flex items-center gap-2 px-1 text-sm" data-testid="roll-counter">
+                <Film className="h-4 w-4" /><span className="font-mono tabular-nums">{String(roll.count).padStart(2, "0")}/{roll.size}</span>
+                <span className="truncate text-white/75">{roll.seeAfter ? "Look hidden until developed" : roll.name}</span>
+                <button type="button" onClick={finishRoll} className="ml-auto min-h-[44px] rounded-full px-3 text-xs hover:bg-white/10">{roll.count ? "Develop roll" : "Cancel roll"}</button>
+              </div>
+            )
+            : <LookDial looks={strip.map(l => ({ id: l.id, label: l.name, thumb: thumbFor(l.id) }))} value={pickedLook} onChange={setLook} />}
+          {mode === "roll" && !roll && (
+            <div className="flex flex-wrap items-center gap-2 px-1">
+              <div className="flex rounded-full bg-white/10 p-1" role="radiogroup" aria-label="Exposures">
+                {([24, 36] as const).map(n => (
+                  <button key={n} type="button" role="radio" aria-checked={rollSize === n} onClick={() => setRollSize(n)}
+                    className={`min-h-[44px] rounded-full px-3 text-sm ${rollSize === n ? "bg-white text-black" : ""}`}>{n} exp.</button>
+                ))}
+              </div>
+              <button type="button" onClick={() => startRoll(false)} className="min-h-[44px] rounded-full bg-white px-4 text-sm font-medium text-black">Load roll</button>
+              <button type="button" onClick={() => startRoll(true)} className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/30 px-3 text-sm"><Shuffle className="h-4 w-4" /> Surprise me</button>
+            </div>
+          )}
           <label className="flex items-center gap-3 px-1 text-xs text-white/80">
             Strength
             <input type="range" min={0} max={1} step={0.05} value={strength} onChange={e => setStrength(Number(e.target.value))}
@@ -190,24 +222,24 @@ export function NativeCameraView({ onCapture, onClose }: {
             <span className="w-9 text-right font-mono tabular-nums">{Math.round(strength * 100)}%</span>
           </label>
           <p className="px-1 text-xs text-white/70">
-            {mode === "photo"
+            {mode !== "video"
               ? "RAW keeps everything the sensor saw for Develop; a graded copy goes to Photos."
               : "Video records with the look baked in (colour only) and saves to Photos."}
           </p>
         </div>
         <div className="flex items-center justify-around px-6 pt-1">
-          {caps?.video
+          {caps
             ? (
               <div className="glass flex rounded-full p-1" role="radiogroup" aria-label="Mode">
-                {(["photo", "video"] as const).map(m => (
+                {(caps.video ? (["photo", "roll", "video"] as const) : (["photo", "roll"] as const)).map(m => (
                   <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} disabled={recording}
                     className={`min-h-[44px] rounded-full px-3 text-sm capitalize ${mode === m ? "bg-white text-black" : "hover:bg-white/10"}`}>{m}</button>
                 ))}
               </div>
             )
             : <span className="w-11" />}
-          {mode === "photo"
-            ? <button type="button" onClick={shoot} disabled={!!busy || !caps} aria-label="Take photo" data-testid="lab-shutter"
+          {mode !== "video"
+            ? <button type="button" onClick={shoot} disabled={!!busy || !caps || (mode === "roll" && !roll)} aria-label="Take photo" data-testid="lab-shutter"
                 className="h-[72px] w-[72px] rounded-full border-4 border-white bg-white/90 shadow-[0_2px_16px_rgba(0,0,0,.4)] transition-transform duration-150 active:scale-95 disabled:opacity-40" />
             : <button type="button" onClick={record} disabled={!!busy || !caps} aria-label={recording ? "Stop recording" : "Start recording"} aria-pressed={recording}
                 className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white transition-transform duration-150 active:scale-95 disabled:opacity-40">
