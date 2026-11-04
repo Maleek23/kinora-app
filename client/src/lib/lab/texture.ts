@@ -9,6 +9,7 @@
  * and a full-resolution export look the same.
  */
 import { LOOKS, type LabParams } from "./pipeline";
+import { skinRender, type SkinRender } from "./skin";
 
 export type Gauge = "8" | "16" | "35" | "65";
 export const GAUGES: { id: Gauge; name: string; note: string }[] = [
@@ -40,6 +41,8 @@ export interface TextureState {
   mist: number; mistSpread: number; glow: number; smear: number; noise: number; flash: number;
   dateStamp: boolean; dateCorner: "br" | "bl" | "tr" | "tl"; stampDate: string;
   frame: "none" | "film" | "print" | "instant";
+  /** Adaptive skin (protect, auto balance, mask overlay). Colour, not texture: kept when texture is bypassed. */
+  skin?: SkinRender;
 }
 
 export const NO_TEXTURE: TextureState = {
@@ -63,9 +66,12 @@ export const isMonoLook = (id: string): boolean => {
  * the new stages default to off so they keep rendering as before, plus a light
  * 35mm resolution falloff whenever grain is on (grain implies film).
  */
-export function textureState(p: Partial<LabParams>, opts: { video?: boolean; off?: boolean } = {}): TextureState {
-  if (opts.off || p.textureBypass) return { ...NO_TEXTURE };
+export function textureState(p: Partial<LabParams>, opts: { video?: boolean; off?: boolean; skinMask?: boolean } = {}): TextureState {
+  if (opts.off) return { ...NO_TEXTURE };
+  const skin = skinRender(p, !!opts.skinMask);
+  if (p.textureBypass) return { ...NO_TEXTURE, skin };
   return {
+    skin,
     grain: p.grain ?? 0, grainSize: p.grainSize ?? 1,
     halation: p.halation ?? 0, halationRadius: p.halationRadius ?? 0.5,
     softness: p.softness ?? 0, vignette: p.vignette ?? 0,

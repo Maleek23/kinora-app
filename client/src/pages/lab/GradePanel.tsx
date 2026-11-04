@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import type { LabParams } from "@/lib/lab/pipeline";
+import type { SkinMeasure } from "@/lib/lab/skin";
 import {
   HSL_VECTORS, LOG_MID, WHEEL_RING_CSS, curveFunction, wheelsToCdl,
   type Curves, type Grade, type HslVector, type Pt, type Wheel,
@@ -13,11 +14,13 @@ import { Chip, More, Slider } from "./controls";
  * colour finishing and curves shape the final print. Old Tone/Color sliders keep
  * their exact behaviour; the grade adds to them.
  */
-export function GradePanel({ params, setParams, lightNotes }: {
+export function GradePanel({ params, setParams, lightNotes, skin }: {
   params: LabParams;
   setParams: (p: Partial<LabParams>) => void;
   /** Source notes (phone processing, metadata, film white balance explanation) rendered under Light. */
   lightNotes?: React.ReactNode;
+  /** Skin mask overlay toggle and this shot's auto-balance measurement (Develop only). */
+  skin?: { mask: boolean; setMask: (on: boolean) => void; measure: SkinMeasure | null };
 }) {
   const g = params.grade ?? {};
   const setGrade = (patch: Partial<Grade>) => setParams({ grade: { ...(params.grade ?? {}), ...patch } });
@@ -66,17 +69,13 @@ export function GradePanel({ params, setParams, lightNotes }: {
         </More>
       </Section>
 
-      <Section title="Colour" onReset={() => setParams({ saturation: 0, skinBright: 0, skinSat: 0, skinTint: 0, grade: stripped(params.grade, ["vibrance", "hsl", "skinSafe"]) })} testId="grade-colour">
+      <Section title="Colour" onReset={() => setParams({ saturation: 0, grade: stripped(params.grade, ["vibrance", "hsl", "skinSafe"]) })} testId="grade-colour">
         <Slider label="Saturation" min={-1} max={1} value={params.saturation} onChange={v => setParams({ saturation: v })} />
         <Slider label="Vibrance" min={-1} max={1} value={g.vibrance ?? 0} onChange={v => setGrade({ vibrance: v })} />
         <HslControls grade={g} setGrade={setGrade} />
-        <More label="Skin">
-          <Slider label="Skin brightness" min={-1} max={1} value={params.skinBright ?? 0} onChange={v => setParams({ skinBright: v })} />
-          <Slider label="Skin saturation" min={-1} max={1} value={params.skinSat ?? 0} onChange={v => setParams({ skinSat: v })} />
-          <Slider label="Skin tint" min={-1} max={1} value={params.skinTint ?? 0} onChange={v => setParams({ skinTint: v })} track="linear-gradient(90deg,#d6b24a,#9a9a9a,#c460a4)" />
-          <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Only skin tones move, softly masked. Tint: left toward golden, right toward rosy.</p>
-        </More>
       </Section>
+
+      <SkinSection params={params} setParams={setParams} skin={skin} />
 
       <Section title="Finish" onReset={() => clearGrade(["fade", "splitShadow", "splitShadowHue", "splitHighlight", "splitHighlightHue", "splitBalance"])} testId="grade-finish">
         <Slider label="Fade" min={0} max={1} value={g.fade ?? 0} onChange={v => setGrade({ fade: v })} percent />
@@ -94,6 +93,48 @@ export function GradePanel({ params, setParams, lightNotes }: {
     </div>
   );
 }
+
+/** Adaptive skin: keep faces believable under any look (see skin.ts). */
+function SkinSection({ params, setParams, skin }: {
+  params: LabParams; setParams: (p: Partial<LabParams>) => void;
+  skin?: { mask: boolean; setMask: (on: boolean) => void; measure: SkinMeasure | null };
+}) {
+  const auto = params.skinAuto ?? 0, m = skin?.measure;
+  const status = !auto ? null
+    : !m ? "Measuring the skin in this shot…"
+    : m.hue === null ? "No skin found in this shot, so nothing moves."
+    : Math.abs(m.offset) < 1.5 ? `Skin found in ${pct(m.coverage)} of the frame. It already sits on the skin line.`
+    : `Skin found in ${pct(m.coverage)} of the frame. Turned ${Math.round(Math.abs(m.offset * auto))}° toward the skin line (${m.offset > 0 ? "less red" : "less yellow"}).`;
+  return (
+    <Section title="Skin" onReset={() => setParams({ skinProtect: 0, skinLine: 0, skinRange: 0.5, skinWarmth: 0, skinAuto: 0, skinBright: 0, skinSat: 0, skinTint: 0 })} testId="grade-skin">
+      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Keeps faces believable under any look. Protect finds the skin in the original and brings part of its colour back; the look keeps its light and mood.</p>
+      <Slider label="Protect" min={0} max={1} value={params.skinProtect ?? 0} onChange={v => setParams({ skinProtect: v })} percent />
+      <Slider label="Skin line" min={0} max={1} value={params.skinLine ?? 0} onChange={v => setParams({ skinLine: v })} percent />
+      <Slider label="Hue range" min={0} max={1} defaultValue={0.5} value={params.skinRange ?? 0.5} onChange={v => setParams({ skinRange: v })} percent />
+      <Slider label="Warmth" min={-1} max={1} value={params.skinWarmth ?? 0} onChange={v => setParams({ skinWarmth: v })} track="linear-gradient(90deg,#c46a7a,#9a9a9a,#d6a84a)" />
+      <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <span>Auto balance</span>
+        <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={auto > 0} onChange={e => setParams({ skinAuto: e.target.checked ? 0.6 : 0 })} data-testid="skin-auto" />
+      </label>
+      {auto > 0 && <Slider label="Auto balance strength" min={0.05} max={1} defaultValue={0.6} value={auto} onChange={v => setParams({ skinAuto: v })} percent />}
+      {status && <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="skin-auto-status">{status}</p>}
+      {skin && (
+        <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+          <span>Show skin mask</span>
+          <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={skin.mask} onChange={e => skin.setMask(e.target.checked)} data-testid="skin-mask" />
+        </label>
+      )}
+      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Skin line pulls skin-coloured hues together and tames over-saturated skin; Hue range sets how wide that band is and Warmth leans the target rosier or more golden. Those three are pure colour, so they go into LUT exports. Protect and Auto balance need to see the picture: they're in photo, video and before/after exports, not in .cube files.</p>
+      <More label="Fine-tune">
+        <Slider label="Skin brightness" min={-1} max={1} value={params.skinBright ?? 0} onChange={v => setParams({ skinBright: v })} />
+        <Slider label="Skin saturation" min={-1} max={1} value={params.skinSat ?? 0} onChange={v => setParams({ skinSat: v })} />
+        <Slider label="Skin tint" min={-1} max={1} value={params.skinTint ?? 0} onChange={v => setParams({ skinTint: v })} track="linear-gradient(90deg,#d6b24a,#9a9a9a,#c460a4)" />
+        <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Only skin tones move, softly masked. Tint: left toward golden, right toward rosy.</p>
+      </More>
+    </Section>
+  );
+}
+const pct = (f: number) => (f < 0.01 ? "under 1%" : `${Math.round(f * 100)}%`);
 
 const HUE_TRACK = "linear-gradient(90deg,#e04848,#d8c040,#40c050,#40c0c8,#4060e0,#c048c0,#e04848)";
 

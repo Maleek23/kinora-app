@@ -9,6 +9,10 @@
  *
  * Names are Kinora's own and describe colour, light and era. Regional styles
  * describe colour habits only.
+ *
+ * The deliberately extreme styles (Cross Process, Day for Night, Music Video
+ * Neon, Neon Night, Infrared Glow) bring a modest skin Protect (see skin.ts):
+ * faces keep some of their own colour while everything else stays as styled.
  */
 import type { Grade, Wheel, Pt } from "./grade";
 import type { LabParams } from "./pipeline";
@@ -40,7 +44,7 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { grain: 0.55, grainSize: 1.3, mottle: 0.35, fog: 0.2 }),
   S("cross", "Cross Process", "Film", "film-e100", "Slide film developed as a negative: acid yellow-green highlights, cyan shadows, hard contrast.",
     { lift: w(200, 0.24), gain: w(72, 0.18), contrast: 0.38, cdlSat: 1.15, hsl: { red: hs(-8, 1.2), blue: hs(-20, 1.05) } },
-    { grain: 0.35, grainSize: 1.1 }),
+    { grain: 0.35, grainSize: 1.1, skinProtect: 0.35 }),
   S("pushed", "Pushed Two Stops", "Film", "film-p800", "Fast colour film pushed in the developer: hard blacks, coarse grain, cool shadows and hot skin.",
     { lift: w(170, 0.25), gain: w(25, 0.2), contrast: 0.55, blacks: -0.3, cdlSat: 1.1 },
     { grain: 0.7, grainSize: 1.45, halation: 0.3 }),
@@ -75,7 +79,7 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { grain: 0.45, grainSize: 1.2, halation: 0.1 }),
   S("day-night", "Day for Night", "Cinema", "kinora-k1", "Daylight shot dark and blue to play as moonlight: deep navy, low colour, bright skies held down.",
     { gain: w(225, 0.45, -0.5), gamma: w(220, 0.25, -0.3), lift: w(230, 0.15), cdlSat: 0.5, contrast: 0.2 },
-    { grain: 0.3, halation: 0.15 }),
+    { grain: 0.3, halation: 0.15, skinProtect: 0.4 }),
   S("two-strip", "Two-Strip Colour", "Cinema", "film-5250", "Early two-colour process: only red-orange and blue-green, no true yellows or blues, warm skin.",
     { cdlSat: 1.05, contrast: 0.15, hsl: { yellow: hs(-28, 0.9), green: hs(55, 0.75), blue: hs(-50, 0.8), magenta: hs(45, 0.8), cyan: hs(0, 1.1) },
       curves: { hueHue: c([0, 0.5], [0.12, 0.42], [0.33, 0.62], [0.5, 0.5], [0.66, 0.38], [0.85, 0.6]) } },
@@ -97,7 +101,7 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { grain: 0.35, grainSize: 1.1 }),
   S("music-neon", "Music Video Neon", "Cinema", "neutral", "Saturated club colour: magenta shadows, cyan highlights, glowing lights.",
     { lift: w(295, 0.4), gain: w(180, 0.28), cdlSat: 1.35, contrast: 0.3, hsl: { red: hs(-22, 1.3), blue: hs(28, 1.3) } },
-    { bloom: 0.35, halation: 0.3, glow: 0.2, grain: 0.15 }),
+    { bloom: 0.35, halation: 0.3, glow: 0.2, grain: 0.15, skinProtect: 0.4 }),
   S("nordic-noir", "Nordic Noir", "Cinema", "film-e500", "A cold crime drama: blue-grey steel, drained greens, hard dark tones and no warmth anywhere.",
     { gain: w(190, 0.25, -0.2), gamma: w(195, 0.18), lift: w(190, 0.15), cdlSat: 0.45, contrast: 0.35, blacks: -0.25, hsl: { red: hs(0, 0.7) } },
     { grain: 0.3, vignette: 0.3 }),
@@ -213,7 +217,7 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { grain: 0.45, halation: 0.5 }),
   S("neon-night", "Neon Night", "Light & time", "kinora-k1", "Rain-slick neon: green-cyan shadows, magenta and red signs, glowing light.",
     { lift: w(165, 0.38), gamma: w(175, 0.08), gain: w(320, 0.14, -0.15), cdlSat: 1.2, contrast: 0.3, splitHighlightHue: 320, splitHighlight: 0.9, hsl: { red: hs(-20, 1.4), blue: hs(25, 1.3), magenta: hs(0, 1.4) } },
-    { halation: 0.45, bloom: 0.35, grain: 0.25 }),
+    { halation: 0.45, bloom: 0.35, grain: 0.25, skinProtect: 0.35 }),
   S("fluorescent", "Fluorescent", "Light & time", "film-s400", "Office tubes and late shops: sickly green light, flat, skin a little pale.",
     { gain: w(125, 0.2), gamma: w(130, 0.14), lift: w(150, 0.08), cdlSat: 0.8, contrast: 0.05, hsl: { red: hs(0, 0.8) } },
     { grain: 0.3 }),
@@ -249,7 +253,7 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { grain: 0.1 }),
   S("infrared", "Infrared Glow", "Art & print", "film-ir40", "False-colour infrared: foliage turned red-gold, strange skies, a glowing haze around light.",
     { contrast: 0.2, cdlSat: 1.1 },
-    { halation: 0.5, glow: 0.35, grain: 0.3 }),
+    { halation: 0.5, glow: 0.35, grain: 0.3, skinProtect: 0.4 }),
   S("ir-mono", "Infrared Mono", "Art & print", "mono", "Black-and-white infrared: white glowing leaves, near-black skies, a dreamlike halo.",
     { contrast: 0.25, hsl: { green: hs(0, 1, 2), yellow: hs(0, 1, 1.6), blue: hs(0, 1, 0.3), cyan: hs(0, 1, 0.45) } },
     { glow: 0.5, grain: 0.35 }),

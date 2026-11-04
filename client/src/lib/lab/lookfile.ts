@@ -17,7 +17,7 @@ export const KINORA_FORMAT = "kinora-look";
 export const KINORA_VERSION = 1;
 
 /** Settings that belong to one photo, never to a look. */
-const SOURCE_ONLY = new Set(["sourceGain", "sceneKelvin", "sourceGamut", "aspect", "stampDate"]);
+const SOURCE_ONLY = new Set(["sourceGain", "sceneKelvin", "sourceGamut", "aspect", "stampDate", "skinAutoHue"]);
 
 export interface KinoraFile {
   format: typeof KINORA_FORMAT;
@@ -82,6 +82,7 @@ export function readKinora(text: string): ReadResult {
     "boldness", "unbake", "filmBalance", "vignette", "softness", "gauge", "bloom", "irradiation", "acutance", "aberration", "chromaBleed", "weave", "fog", "leak",
     "textureBypass", "grainType", "clump", "grainShadows", "grainMids", "grainHighs", "printGrain", "crossover", "crossoverHue", "mottle",
     "mottleFreeze", "halationHue", "flicker", "edgeColor", "rolloff", "skinBright", "skinSat", "skinTint",
+    "skinProtect", "skinLine", "skinRange", "skinWarmth", "skinAuto",
     ...BODY_KEYS,
   ]));
   for (const [k, v] of Object.entries(raw.settings ?? {})) {

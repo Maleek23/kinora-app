@@ -10,6 +10,7 @@
 import { DEFAULT_SCENE_K, applyMatrix, filmBalanceMatrix, stockBalanceK } from "./filmbalance";
 import { fitToGamut } from "./logspaces";
 import { gradePre, gradePost, type Grade } from "./grade";
+import { skinLine, skinSettings } from "./skincore";
 import { STYLE_RECIPES, type StyleFamily } from "./styles";
 import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, type FilmStockId, type FilmOptions } from "./filmsim/sim";
 
@@ -72,6 +73,14 @@ export interface LabParams {
   skinBright?: number;   // -1..1 skin tones only, soft-masked
   skinSat?: number;      // -1..1
   skinTint?: number;     // -1..1 toward magenta (+) or yellow (-)
+  /** Adaptive skin (see skin.ts). Skin line, range and warmth are colour (in the LUT); protect and auto balance are per image (renderer). */
+  skinProtect?: number;  // 0..1 restore source skin hue/colour inside the skin mask
+  skinLine?: number;     // 0..1 pull skin-like hues onto the vectorscope skin line, cap skin saturation
+  skinRange?: number;    // 0..1 width of the hue band treated as skin (default 0.5)
+  skinWarmth?: number;   // -1..1 skin target: rosier (-) or more golden (+)
+  skinAuto?: number;     // 0..1 auto skin balance strength (measured per shot)
+  /** Hidden: this shot's measured skin hue offset in degrees (auto balance). Never part of a look. */
+  skinAutoHue?: number;
   /** Camera body (lens, diffusion filter, sensor, extras). Spatial: photo/video export and preview, not in LUTs. */
   cornerSoft?: number;   // 0..1 lens: corners grow softer (cheap compact lenses)
   distortion?: number;   // 0..1 lens: gentle barrel distortion
@@ -724,6 +733,8 @@ export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null
   if (p.saturation !== 0) o = sat(o, 1 + p.saturation);
   // Finishing after the print: vibrance, split tone, fade, curves
   o = gradePost(o, grade);
+  // Skin line last, so it acts on whatever the look made of the skin
+  if (p.skinLine) o = skinLine(o.map(clamp01) as Vec3, skinSettings(p));
   return o.map(clamp01) as Vec3;
 }
 
@@ -757,7 +768,7 @@ function skinAdjust(o: Vec3, bright: number, satAmt: number, tint: number): Vec3
 }
 
 /** Params for a LUT meant for other footage: drops anything that belongs to this one source. */
-export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined, sceneKelvin: undefined, sourceGamut: undefined, stampDate: undefined });
+export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined, sceneKelvin: undefined, sourceGamut: undefined, stampDate: undefined, skinAutoHue: undefined });
 
 /** A LUT that leaves colour untouched (used to show the original). */
 export function identityLut(size = 17): Float32Array {

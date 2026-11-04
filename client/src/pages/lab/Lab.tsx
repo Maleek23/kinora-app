@@ -17,6 +17,7 @@ import {
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { GAUGES, textureState, type Gauge } from "@/lib/lab/texture";
+import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { CameraView, type CaptureOpts } from "./Camera";
@@ -508,16 +509,46 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     for (let i = 0, j = 0; i < src.data.length; i += 4, j += 3) for (let k = 0; k < 3; k++) { const c = src.data[i + k] / 255; lin[j + k] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
     setEstK(estimateSceneKelvin(lin));
   }, [srcSize.w, srcSize.h]); // eslint-disable-line react-hooks/exhaustive-deps
-  const eff = useMemo(() => ({ ...params, sceneKelvin: params.sceneKelvin ?? estK }), [params, estK]);
+  // Auto skin balance: this shot's measured skin hue offset (never saved with a look)
+  const [skinMeasure, setSkinMeasure] = useState<SkinMeasure | null>(null);
+  const [skinMask, setSkinMask] = useState(false);
+  const eff = useMemo(() => ({ ...params, sceneKelvin: params.sceneKelvin ?? estK, skinAutoHue: skinMeasure?.offset ?? 0 }), [params, estK, skinMeasure]);
 
   // Re-bake the LUT whenever color settings change
-  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.grade, eff.sceneKelvin, custom?.title]);
+  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.skinLine, params.skinRange, params.skinWarmth, params.grade, eff.sceneKelvin, custom?.title]);
   const neutralLut = useMemo(() => identityLut(17), []); // the untouched source
+  const lookLutRef = useRef<{ key: string; data: Float32Array } | null>(null);
+  const lookLut = () => {
+    if (lookLutRef.current?.key !== colorKey) lookLutRef.current = { key: colorKey, data: bakeLut(eff, custom, 33) };
+    return lookLutRef.current.data;
+  };
   useEffect(() => {
     const r = rendererRef.current; if (!r) return;
     if (showOriginal) r.setLut(neutralLut, 17);
-    else r.setLut(bakeLut(eff, custom, 33), 33);
+    else r.setLut(lookLut(), 33);
   }, [colorKey, showOriginal, custom]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Measure where the skin lands after the look: one small copy of a photo, or a
+  // few frames across a clip pooled into one value (so playback never flickers)
+  const skinFrames = useRef<{ blob: Blob; frames: SourcePixels[] } | null>(null);
+  const skinAutoOn = (params.skinAuto ?? 0) > 0;
+  useEffect(() => {
+    if (!skinAutoOn || !srcSize.w) { setSkinMeasure(null); return; }
+    let alive = true;
+    const t = setTimeout(async () => {
+      let frames = skinFrames.current?.blob === item.blob ? skinFrames.current.frames : null;
+      if (!frames) {
+        frames = video ? await grabVideoFrames(item.blob, 5, 160) : (() => { const s = getSource(160); return s ? [s] : []; })();
+        skinFrames.current = { blob: item.blob, frames };
+      }
+      if (!alive) return;
+      const meter = new SkinMeter(), ss = skinSettings(params);
+      const look = { data: lookLut(), size: 33 }, src = sourceLut(params);
+      for (const f of frames) meter.add(f.data, f.width, f.height, look, src, ss);
+      setSkinMeasure(meter.result(ss));
+    }, 250);
+    return () => { alive = false; clearTimeout(t); };
+  }, [skinAutoOn, colorKey, params.skinProtect, params.skinRange, srcSize.w, srcSize.h, item.blob]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ratio = ASPECTS.find(a => a.id === params.aspect)?.ratio ?? null;
   const crop = cropFor(ratio, srcSize.w || 1, srcSize.h || 1);
@@ -537,7 +568,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     // While a slider is moving, render the wide scatter at lower resolution; redraw in full once it settles
     const fast = Date.now() - lastEdit.current.at < 250;
     r.render({
-      ...textureState(params, { video: !!video, off: showOriginal }), fast,
+      ...textureState(eff, { video: !!video, off: showOriginal, skinMask }), fast,
       crop, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, outScale: 1,
       split: split ?? undefined, before: beforeV.current,
     }, Math.round(dispW * dpr), Math.round(dispH * dpr));
@@ -581,7 +612,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
       videoRef.current?.pause();
       const { blob, ext, notice } = await exportVideo({
         src: item.blob, lut: bakeLut(eff, custom, 33), lutSize: 33,
-        state: { ...textureState(params, { video: true }), crop: [0, 0, 1, 1], seed },
+        state: { ...textureState(eff, { video: true }), crop: [0, 0, 1, 1], seed },
         cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
       });
       const file = new File([blob], `${base}.${ext}`, { type: blob.type });
@@ -609,7 +640,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     r.setImage(full); r.setLut(bakeLut(eff, custom, 33), 33);
     const fc = cropFor(ratio, full.width, full.height);
     const w = Math.round(full.width * fc[2]), h = Math.round(full.height * fc[3]);
-    r.render({ ...textureState(params), crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
+    r.render({ ...textureState(eff), crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
     full.close();
     const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.92));
     r.gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -626,7 +657,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     videoRef.current?.pause();
     return runBeforeAfter({
       kind, src: item.blob, video, base: slug(o.lookName || "kinora"),
-      common: { opts: o, lut: bakeLut(eff, custom, 33), lutSize: 33, state: { ...textureState(params, { video }), seed }, cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress },
+      common: { opts: o, lut: bakeLut(eff, custom, 33), lutSize: 33, state: { ...textureState(eff, { video }), seed }, cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress },
       decode: b => decode(b, Math.min(4096, rendererRef.current?.gl.getParameter(rendererRef.current.gl.MAX_TEXTURE_SIZE) as number || 4096), item.params.sourceGamut === "p3"),
       download,
     });
@@ -762,7 +793,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
         <div className={`overflow-y-auto overscroll-contain px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-1 transition-[max-height] duration-200 ease-out lg:max-h-none lg:flex-1 lg:px-5 ${panelOpen ? "max-h-[60dvh]" : "max-h-[32dvh]"}`}>
           {tab === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} thumbSrc={thumbSrc} />}
           {tab === "grade" && (
-            <GradePanel params={params} setParams={setParams} lightNotes={<>
+            <GradePanel params={params} setParams={setParams} skin={{ mask: skinMask, setMask: setSkinMask, measure: skinMeasure }} lightNotes={<>
               <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-film-balance-note">{
                 LOOKS.find(l => l.id === params.look)?.sim
                   ? `Film white balance: film can't white-balance, so tungsten stocks shot in daylight go teal and daylight stocks under lamps go orange. 100% renders it as the film and a lab scan would${eff.sceneKelvin ? ` (light here: about ${Math.round(eff.sceneKelvin / 100) * 100} K${params.sceneKelvin ? ", from the photo's metadata" : ", estimated"})` : ""}.`

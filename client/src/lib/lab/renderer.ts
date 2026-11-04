@@ -8,6 +8,8 @@
  *             resolution falloff (MTF) and acutance (edge contrast from
  *             development) — all in linear light, before the look
  *   look      negative + print: the baked 3D LUT
+ *   skin      protect / auto balance inside a skin mask read from the source
+ *             before the look (see skin.ts)
  *   print     base fog, light leak
  *   grain     multiplied in density, per dye layer, sized by gauge
  *   display   device emulation
@@ -20,6 +22,7 @@
 
 import type { DeviceProfile } from "./pipeline";
 import { GAUGE_SCALE, type Gauge, type TextureState } from "./texture";
+import { MASK_GAIN, SKIN_GLSL, type SkinRender } from "./skincore";
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -88,6 +91,25 @@ void main() {
   outColor = vec4(acc / ws, 1.0);
 }`;
 
+/** Skin likelihood of the source (rendered neutral, before the look), downsampled; blurred afterwards into the mask. */
+const FRAG_SKIN = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+in vec2 vUv; out vec4 outColor;
+uniform sampler2D uImage;
+uniform sampler3D uSrcLut;
+uniform float uSrcLutSize, uSkinRange;
+uniform vec2 uStep;
+${SKIN_GLSL}
+void main() {
+  float m = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(i == 0 || i == 2 ? -uStep.x : uStep.x, i < 2 ? -uStep.y : uStep.y);
+    m += skinLik(skOklab(srcLut(texture(uImage, vUv + o).rgb)), uSkinRange);
+  }
+  outColor = vec4(vec3(m * 0.25), 1.0);
+}`;
+
 const FRAG = `#version 300 es
 precision highp float;
 precision highp sampler3D;
@@ -114,7 +136,10 @@ uniform float uStamp, uStampN, uStampH; uniform float uStampD[9]; uniform vec2 u
 uniform float uSplit, uSplitTan, uBefore; // before/after: x < split shows the untouched source (split < 0: off); uBefore crossfades the whole frame to it
 uniform float uDevGamma, uDevBlack, uDevWhite, uDevSat;
 uniform vec3 uDevWb;
+uniform sampler3D uSrcLut; uniform sampler2D uSkinTex;
+uniform float uSrcLutSize, uSkin, uSkinProtect, uSkinBal, uSkinRange, uSkinShow;
 ${COMMON}
+${SKIN_GLSL}
 
 vec3 lut(vec3 c) {
   vec3 coord = clamp(c, 0.0, 1.0) * ((uLutSize - 1.0) / uLutSize) + 0.5 / uLutSize;
@@ -315,6 +340,25 @@ void main() {
 
   vec3 c = lut(toSrgb(srcLin));
 
+  // Skin: inside the mask (read from the source before the look), keep the look's
+  // lightness and bring back part of the source skin colour; auto balance turns
+  // what's left toward the skin line. Everything outside the mask is untouched.
+  float skinM = 0.0;
+  if (uSkin > 0.5) {
+    vec3 st = skOklab(srcLut(toSrgb(srcLin)));
+    float lik = skinLik(st, uSkinRange);
+    skinM = clamp(texture(uSkinTex, U).r * ${MASK_GAIN.toFixed(2)}, 0.0, 1.0) * skSmooth(0.03, 0.3, lik);
+    if (skinM > 0.0 && (uSkinProtect > 0.0 || uSkinBal != 0.0)) {
+      vec3 lk = skOklab(c);
+      float Cl = length(lk.yz), Cs = length(st.yz);
+      vec2 tgt = Cs > 1e-5 ? st.yz * (min(Cs, 1.5 * Cl) / Cs) : vec2(0.0);
+      vec2 ab = mix(lk.yz, tgt, uSkinProtect * skinM);
+      float t = radians(uSkinBal * skinM), co = cos(t), si = sin(t);
+      ab = vec2(ab.x * co - ab.y * si, ab.x * si + ab.y * co);
+      c = skFromOklab(vec3(lk.x, ab));
+    }
+  }
+
   // Print: base fog lifts the blacks with a warm cast; a light leak washes in from one edge
   vec3 cl = toLin(c);
   if (uFog > 0.0) cl += uFog * 0.03 * vec3(1.0, 0.82, 0.62) * (1.0 - cl);
@@ -425,6 +469,9 @@ void main() {
     if (b > 0.0) c = mix(c, clamp(texture(uImage, U).rgb, 0.0, 1.0), b);
   }
 
+  // Skin mask overlay (Develop only): the picture greyed, skin tinted pink
+  if (uSkinShow > 0.5 && inside) c = mix(vec3(luma(c)) * 0.55, vec3(1.0, 0.28, 0.62), skinM * 0.85);
+
   // The border, drawn over everything outside the picture window
   if (uFrame > 0.5 && !inside) {
     float pn = hash(floor((vUv - uCrop.xy) / uTexel)) - 0.5;
@@ -459,6 +506,8 @@ export interface RenderState extends Partial<TextureState> {
   splitTan?: number;
   /** 0..1: crossfade the whole frame toward the untouched source (1 = before). */
   before?: number;
+  /** Adaptive skin: protect, auto balance, mask overlay (see skin.ts). Omit for off. */
+  skin?: SkinRender;
 }
 
 type Target = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
@@ -468,6 +517,11 @@ export class LabRenderer {
   private prog: WebGLProgram;
   private progSrc: WebGLProgram;
   private progBlur: WebGLProgram;
+  private progSkin: WebGLProgram;
+  private locSkin: Record<string, WebGLUniformLocation | null> = {};
+  private srcLutTex: WebGLTexture;
+  private srcLutData: Float32Array | null = null;
+  private srcLutSize = 2;
   private imgTex: WebGLTexture;
   private lutTex: WebGLTexture;
   private lutSize = 33;
@@ -500,14 +554,17 @@ export class LabRenderer {
     this.prog = link(VERT, FRAG);
     this.progSrc = link(VERT_FS, FRAG_SRC);
     this.progBlur = link(VERT_FS, FRAG_BLUR);
+    this.progSkin = link(VERT_FS, FRAG_SKIN);
     const names = ["uImage", "uHalTex", "uHalTexN", "uBloomTex", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uHalTint", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
       "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uBleed", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
-      "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore"];
+      "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore",
+      "uSrcLut", "uSkinTex", "uSrcLutSize", "uSkin", "uSkinProtect", "uSkinBal", "uSkinRange", "uSkinShow"];
     for (const n of names) this.loc[n] = gl.getUniformLocation(this.prog, n);
     for (const n of ["uImage", "uStep", "uMode"]) this.locSrc[n] = gl.getUniformLocation(this.progSrc, n);
     for (const n of ["uTex", "uDir", "uSigma"]) this.locBlur[n] = gl.getUniformLocation(this.progBlur, n);
+    for (const n of ["uImage", "uSrcLut", "uSrcLutSize", "uSkinRange", "uStep"]) this.locSkin[n] = gl.getUniformLocation(this.progSkin, n);
 
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -518,6 +575,60 @@ export class LabRenderer {
     this.black = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.black);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    // The source LUT sampler always needs a 3D texture bound, even with skin off
+    this.srcLutTex = gl.createTexture()!;
+    this.upload3d(this.srcLutTex, 8, new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1]), 2);
+  }
+
+  private upload3d(tex: WebGLTexture, unit: number, data: Float32Array, size: number) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_3D, tex);
+    // Half floats keep the LUT filterable on every WebGL2 device (float32 linear filtering is optional)
+    const half = new Uint16Array(data.length);
+    for (let i = 0; i < data.length; i++) half[i] = toHalf(data[i]);
+    // Rows of an odd-sized RGB16F LUT (33 × 6 bytes) aren't 4-byte aligned; WebGL rejects the upload otherwise
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB16F, size, size, size, 0, gl.RGB, gl.HALF_FLOAT, half);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
+  }
+
+  /** The neutral source rendering the skin mask reads (re-uploaded only when it changes). */
+  private setSrcLut(data: Float32Array, size: number) {
+    if (this.srcLutData === data) return;
+    this.srcLutData = data; this.srcLutSize = size;
+    this.upload3d(this.srcLutTex, 8, data, size);
+  }
+
+  /** Skin mask: likelihood of the neutral source at reduced resolution, then a soft blur. */
+  private skinMask(sk: SkinRender, fast: boolean): WebGLTexture {
+    const gl = this.gl;
+    const factor = fast ? 8 : 4;
+    const w = Math.max(8, Math.round(this.imgW / factor)), h = Math.max(8, Math.round(this.imgH / factor));
+    const a = this.target("skinA", w, h), b = this.target("skinB", w, h);
+    gl.useProgram(this.progSkin);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, w, h);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, this.srcLutTex);
+    gl.uniform1i(this.locSkin.uImage, 0); gl.uniform1i(this.locSkin.uSrcLut, 8);
+    gl.uniform1f(this.locSkin.uSrcLutSize, this.srcLutSize);
+    gl.uniform1f(this.locSkin.uSkinRange, sk.range);
+    gl.uniform2f(this.locSkin.uStep, factor * 0.25 / this.imgW, factor * 0.25 / this.imgH);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Feather: sigma about 0.6% of the long edge, so a face reads as one soft region
+    const sigmaPx = Math.max(0.8, 0.006 * Math.max(w, h));
+    const stepPx = Math.max(1, sigmaPx * 3 / 12);
+    gl.useProgram(this.progBlur);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.locBlur.uTex, 0);
+    gl.uniform1f(this.locBlur.uSigma, sigmaPx / stepPx);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb); gl.bindTexture(gl.TEXTURE_2D, a.tex);
+    gl.uniform2f(this.locBlur.uDir, stepPx / w, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.bindTexture(gl.TEXTURE_2D, b.tex);
+    gl.uniform2f(this.locBlur.uDir, 0, stepPx / h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return a.tex;
   }
 
   /** Upload a still, or the current frame of a playing video (call once per frame). */
@@ -534,18 +645,8 @@ export class LabRenderer {
   }
 
   setLut(data: Float32Array, size: number) {
-    const gl = this.gl;
     this.lutSize = size;
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, this.lutTex);
-    // Half floats keep the LUT filterable on every WebGL2 device (float32 linear filtering is optional)
-    const half = new Uint16Array(data.length);
-    for (let i = 0; i < data.length; i++) half[i] = toHalf(data[i]);
-    // Rows of an odd-sized RGB16F LUT (33 × 6 bytes) aren't 4-byte aligned; WebGL rejects the upload otherwise
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB16F, size, size, size, 0, gl.RGB, gl.HALF_FLOAT, half);
-    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
+    this.upload3d(this.lutTex, 1, data, size);
   }
 
   get sourceSize() { return { w: this.imgW, h: this.imgH }; }
@@ -640,6 +741,9 @@ export class LabRenderer {
     if ((s.mist ?? 0) > 0) mistTex = this.scatter("mist", s.fast ? 8 : 4, 0.004 + 0.02 * (s.mistSpread ?? 0.5));
     if ((s.glow ?? 0) > 0) glowTex = this.scatter("glow", s.fast ? 16 : 8, 0.022);
     if ((s.smear ?? 0) > 0) smearTex = this.scatter("smear", s.fast ? 8 : 4, 0.22);
+    const sk = s.skin;
+    let skinTex = this.black;
+    if (sk) { this.setSrcLut(sk.lut, sk.lutSize); skinTex = this.skinMask(sk, !!s.fast); }
 
     if (this.canvas.width !== outW || this.canvas.height !== outH) { this.canvas.width = outW; this.canvas.height = outH; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -653,6 +757,15 @@ export class LabRenderer {
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, mistTex);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, glowTex);
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, smearTex);
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, this.srcLutTex);
+    gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, skinTex);
+    gl.uniform1i(L.uSrcLut, 8); gl.uniform1i(L.uSkinTex, 9);
+    gl.uniform1f(L.uSrcLutSize, this.srcLutSize);
+    gl.uniform1f(L.uSkin, sk ? 1 : 0);
+    gl.uniform1f(L.uSkinProtect, sk?.protect ?? 0);
+    gl.uniform1f(L.uSkinBal, sk?.balance ?? 0);
+    gl.uniform1f(L.uSkinRange, sk?.range ?? 0.5);
+    gl.uniform1f(L.uSkinShow, sk?.show ? 1 : 0);
     gl.uniform1i(L.uImage, 0); gl.uniform1i(L.uLut, 1); gl.uniform1i(L.uHalTex, 2); gl.uniform1i(L.uBloomTex, 3); gl.uniform1i(L.uHalTexN, 4);
     gl.uniform1i(L.uMistTex, 5); gl.uniform1i(L.uGlowTex, 6); gl.uniform1i(L.uSmearTex, 7);
     gl.uniform1f(L.uLutSize, this.lutSize);
