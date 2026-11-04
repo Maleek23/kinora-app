@@ -308,6 +308,8 @@ const bitrateFor = (w: number, h: number) => Math.max(2_000_000, Math.round(12_0
 export interface BAExportCommon {
   opts: BAOptions;
   lut: Float32Array; lutSize: number;
+  /** Headroom LUT (bakeHeadLut) for light-leak exposure above source white. */
+  headLut?: Float32Array | null;
   /** Texture state (grain, halation …) as the editor uses it, without crop/device. */
   state: Omit<RenderState, "crop" | "device" | "outScale">;
   /** The photo's own crop for a source of w×h. */
@@ -347,7 +349,7 @@ export async function exportBeforeAfterVideo(src: Blob, x: BAExportCommon): Prom
     const audioCodecs = format.getSupportedAudioCodecs();
     const audioCodec = audioTrack ? await mb.getFirstEncodableAudioCodec(ext === "mp4" ? ["aac", ...audioCodecs] : ["opus", ...audioCodecs]) : null;
     const r = comp.gl, gl = r.gl;
-    r.setLut(x.lut, x.lutSize);
+    r.setLut(x.lut, x.lutSize, x.headLut ? { data: x.headLut, size: x.lutSize } : null);
     const outScale = dw / (x.previewWidth || dw);
     let direct = true, frameIndex = 0;
     const staging = document.createElement("canvas"); const sctx = staging.getContext("2d")!;
@@ -405,7 +407,7 @@ export async function exportBeforeAfterPhoto(img: ImageBitmap, x: BAExportCommon
     output.addVideoTrack(source, { frameRate: fps });
     await output.start();
     const r = comp.gl;
-    r.setImage(img); r.setLut(x.lut, x.lutSize);
+    r.setImage(img); r.setLut(x.lut, x.lutSize, x.headLut ? { data: x.headLut, size: x.lutSize } : null);
     const outScale = img.width / (x.previewWidth || img.width);
     const dur = Math.min(8, Math.max(4, x.opts.photoSeconds || 5));
     const n = Math.round(dur * fps);
@@ -432,7 +434,7 @@ export async function exportBeforeAfterStill(img: ImageBitmap, x: BAExportCommon
   if (layout === "split") {
     const comp = new BAComposer(opts, img.width, img.height, x.cropFor(img.width, img.height));
     try {
-      comp.gl.setImage(img); comp.gl.setLut(x.lut, x.lutSize);
+      comp.gl.setImage(img); comp.gl.setLut(x.lut, x.lutSize, x.headLut ? { data: x.headLut, size: x.lutSize } : null);
       comp.draw({ ...x.state, outScale: img.width / (x.previewWidth || img.width) }, 0, 1);
       return await toJpeg(comp.out);
     } finally { comp.dispose(); }
@@ -450,7 +452,7 @@ export async function exportBeforeAfterStill(img: ImageBitmap, x: BAExportCommon
   ctx.fillStyle = "#0b0b0c"; ctx.fillRect(0, 0, out.width, out.height);
   const glc = document.createElement("canvas"); const r = new LabRenderer(glc);
   try {
-    r.setImage(img); r.setLut(x.lut, x.lutSize);
+    r.setImage(img); r.setLut(x.lut, x.lutSize, x.headLut ? { data: x.headLut, size: x.lutSize } : null);
     const outScale = (img.width / (x.previewWidth || img.width)) * s;
     for (const [i, b] of [[0, 1], [1, 0]] as const) {
       r.render({ ...x.state, crop: c0, device: null, outScale, before: b }, pw, ph);

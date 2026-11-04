@@ -36,6 +36,8 @@ export function onEachFrame(video: HTMLVideoElement, cb: () => void): () => void
 export interface VideoExportOptions {
   src: Blob;
   lut: Float32Array; lutSize: number;
+  /** Headroom LUT (bakeHeadLut) for light-leak exposure above source white. */
+  headLut?: Float32Array | null;
   state: Omit<RenderState, "outScale" | "device">;
   cropFor: (w: number, h: number) => [number, number, number, number];
   previewWidth: number; // source width the texture settings were tuned at
@@ -152,7 +154,7 @@ async function exportVideoWebCodecs(o: VideoExportOptions): Promise<VideoExportR
   const canvas = document.createElement("canvas");
   const r = new LabRenderer(canvas);
   const gl = r.gl;
-  r.setLut(o.lut, o.lutSize);
+  r.setLut(o.lut, o.lutSize, o.headLut ? { data: o.headLut, size: o.lutSize } : null);
   const outScale = dw / (o.previewWidth || dw);
   // Some browsers can't upload a VideoFrame to WebGL; then go through a 2D canvas once per frame
   let direct = true;
@@ -242,7 +244,7 @@ async function exportVideoRealtime(o: VideoExportOptions): Promise<VideoExportRe
   try {
     const r = new LabRenderer(canvas);
     gl = r.gl;
-    r.setLut(o.lut, o.lutSize);
+    r.setLut(o.lut, o.lutSize, o.headLut ? { data: o.headLut, size: o.lutSize } : null);
 
     // Route the clip's audio into the recording without playing it out loud
     const stream = canvas.captureStream(30);

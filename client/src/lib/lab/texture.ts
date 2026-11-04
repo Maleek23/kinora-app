@@ -2,9 +2,10 @@
  * Kinora film texture: maps an edit's texture settings to the renderer.
  *
  * The renderer runs the stages in the order they happen to film:
- *   lens & emulsion (aberration, bloom, irradiation, halation from the base,
- *   resolution/MTF, acutance)  ->  the look (negative + print, the 3D LUT)
- *   ->  fog / light leak (a glow, or an end-of-roll edge burn)  ->  grain, multiplied in density.
+ *   lens & filter (aberration, diffusion filter)  ->  exposure (bloom, halation,
+ *   light leaks, irradiation, MTF, acutance, DIR couplers)  ->  development (grain
+ *   from particles)  ->  the look (negative + print, the 3D LUT)  ->  print (fog,
+ *   crossover, mottle, print grain). See docs/LAB.md, "Physical effects".
  * Sizes are fractions of the frame and depend on the film gauge, so a preview
  * and a full-resolution export look the same.
  */
@@ -19,12 +20,17 @@ export const GAUGES: { id: Gauge; name: string; note: string }[] = [
   { id: "8", name: "8mm", note: "Heavy grain, home-movie softness" },
 ];
 
-/** Per-gauge scale: grain particle size and MTF blur as a fraction of the frame's long edge. */
-export const GAUGE_SCALE: Record<Gauge, { grain: number; mtf: number }> = {
-  "65": { grain: 0.00045, mtf: 0.00035 },
-  "35": { grain: 0.0008, mtf: 0.0006 },
-  "16": { grain: 0.0016, mtf: 0.0011 },
-  "8": { grain: 0.003, mtf: 0.002 },
+/**
+ * Per-gauge scale: grain dye-cloud size and MTF blur as a fraction of the frame's long
+ * edge, plus the physical frame width and perforation pitch (mm) for effects whose
+ * size is set in millimetres (halation, sprocket holes, DIR diffusion).
+ * Frames: 65mm 52.5, Super 35 24.9, Super 16 12.5, Super 8 5.8 mm wide.
+ */
+export const GAUGE_SCALE: Record<Gauge, { grain: number; mtf: number; frameMm: number; perfMm: number }> = {
+  "65": { grain: 0.00045, mtf: 0.00035, frameMm: 52.5, perfMm: 4.75 },
+  "35": { grain: 0.0008, mtf: 0.0006, frameMm: 24.9, perfMm: 4.75 },
+  "16": { grain: 0.0016, mtf: 0.0011, frameMm: 12.5, perfMm: 7.62 },
+  "8": { grain: 0.003, mtf: 0.002, frameMm: 5.8, perfMm: 4.23 },
 };
 
 export interface TextureState {
@@ -33,7 +39,15 @@ export interface TextureState {
   gauge: Gauge; bloom: number; irradiation: number; acutance: number; aberration: number; chromaBleed: number;
   weave: number; fog: number; leak: number; mono: boolean;
   /** Light leak: a soft glow, or an end-of-roll edge burn; edge, depth, position along the edge, slow drift (video). */
-  leakType: "glow" | "burn"; leakEdge?: "bottom" | "top" | "left" | "right"; leakSize: number; leakPos: number; leakDrift: number;
+  leakType: "glow" | "burn" | "lip"; leakEdge?: "bottom" | "top" | "left" | "right"; leakSize: number; leakPos: number; leakDrift: number;
+  /** Sprocket-hole shadowing of an edge or lip leak (0..1); the roll's seed for the leak's ragged shape. */
+  leakSprocket?: number; leakSeed?: number;
+  /** Diffusion filter family for the mist amount. */
+  mistType?: "mist" | "black" | "glimmer" | "bloom";
+  /** DIR couplers: inter-layer inhibition (0..1). */
+  layerInteraction?: number;
+  /** Development push (stops) from Print Lab: coarser grain. */
+  push?: number;
   grainType: "smooth" | "crystal"; clump: number;
   grainShadows: number; grainMids: number; grainHighs: number; printGrain: number;
   crossover: number; crossoverHue: number; mottle: number; mottleFreeze: boolean;
@@ -56,6 +70,14 @@ export const NO_TEXTURE: TextureState = {
   cornerSoft: 0, distortion: 0, lensFalloff: 0, flare: 0, mist: 0, mistSpread: 0.5, glow: 0, smear: 0, noise: 0, flash: 0,
   dateStamp: false, dateCorner: "br", stampDate: "", frame: "none",
 };
+
+/** A stable small number per photo or clip (its gallery id): its frame on the roll, for the leak's shape. */
+export function frameSeed(id: string | number | undefined): number {
+  const s = String(id ?? "");
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 9973) + 1;
+}
 
 /** Is this look black and white (one grain layer)? */
 export const isMonoLook = (id: string): boolean => {
@@ -83,7 +105,8 @@ export function textureState(p: Partial<LabParams>, opts: { video?: boolean; off
     aberration: p.aberration ?? 0, chromaBleed: p.chromaBleed ?? 0, weave: opts.video ? p.weave ?? 0 : 0,
     fog: p.fog ?? 0, leak: p.leak ?? 0, mono: isMonoLook(p.look ?? ""),
     leakType: p.leakType ?? "glow", leakEdge: p.leakEdge, leakSize: p.leakSize ?? 0.4, leakPos: p.leakPos ?? 0.35,
-    leakDrift: opts.video ? p.leakDrift ?? 0 : 0,
+    leakDrift: opts.video ? p.leakDrift ?? 0 : 0, leakSprocket: p.leakSprocket ?? 0, leakSeed: p.leakSeed ?? 0,
+    mistType: p.mistType ?? "black", layerInteraction: p.layerInteraction ?? 0, push: p.push ?? 0,
     grainType: p.grainType ?? "smooth", clump: p.clump ?? 0,
     grainShadows: p.grainShadows ?? 1, grainMids: p.grainMids ?? 1, grainHighs: p.grainHighs ?? 1,
     printGrain: p.printGrain ?? 0, crossover: p.crossover ?? 0, crossoverHue: p.crossoverHue ?? 220,

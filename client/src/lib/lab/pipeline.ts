@@ -53,12 +53,15 @@ export interface LabParams {
   fog?: number;         // 0..1 base fog: lifted, warm-tinted blacks
   leak?: number;        // 0..1 light leak: soft warm glow from one edge, or an edge burn (leakType)
   /** Light leak kind: a soft glow, or an end-of-roll edge burn (ragged red → orange → yellow → white from one edge). */
-  leakType?: "glow" | "burn";
+  leakType?: "glow" | "burn" | "lip";
   /** Edge the leak comes in from. Unset: the glow picks an edge per shot. */
   leakEdge?: "bottom" | "top" | "left" | "right";
   leakSize?: number;     // 0..1 how far the burn reaches into the frame
   leakPos?: number;      // 0..1 where along the edge it reaches furthest
   leakDrift?: number;    // 0..1 video: the burn's shape drifts slowly (0 = fixed)
+  leakSprocket?: number; // 0..1 edge/lip leak: sprocket holes shade the light (periodic lobes)
+  leakSeed?: number;     // the roll: fixes the leak's ragged shape (0 = the default roll)
+  layerInteraction?: number; // 0..1 DIR couplers: inter-layer inhibition (colour separation, edge contrast)
   /** Turn all texture off without losing the values. */
   textureBypass?: boolean;
   /** Grain structure: a smooth field, or discrete crystals (particle model). */
@@ -95,6 +98,8 @@ export interface LabParams {
   flare?: number;        // 0..1 lens: veiling flare, lifts the blacks with scene light
   mist?: number;         // 0..1 black-mist style filter: lights bleed into nearby darks
   mistSpread?: number;   // 0..1 how far the mist glow reaches
+  /** Diffusion filter family (default black mist, as before). */
+  mistType?: "mist" | "black" | "glimmer" | "bloom";
   glow?: number;         // 0..1 soft-glow filter: broad glow that lowers highlight contrast
   smear?: number;        // 0..1 digital sensor: vertical streaks from blown highlights
   noise?: number;        // 0..1 digital sensor noise (instead of film grain)
@@ -396,7 +401,7 @@ const DIGITAL: Stock[] = [
 ];
 
 /** Settings a camera body owns; picking a body sets them, leaving one clears them. */
-export const BODY_KEYS = ["cornerSoft", "distortion", "lensFalloff", "flare", "mist", "mistSpread", "glow", "smear", "noise", "flash", "dateStamp", "dateCorner", "frame"] as const;
+export const BODY_KEYS = ["cornerSoft", "distortion", "lensFalloff", "flare", "mist", "mistSpread", "mistType", "glow", "smear", "noise", "flash", "dateStamp", "dateCorner", "frame"] as const;
 
 /** A whole camera: a film or digital look plus lens, filter and extras. Names are Kinora's own. */
 function body(id: string, name: string, baseId: string, note: string, preset: Partial<LabParams>): Stock {
@@ -905,6 +910,30 @@ export function bakeLut(p: LabParams, custom: CustomLut | null, size = 33): Floa
   }
   return out;
 }
+
+/**
+ * Headroom LUT: the same transform over a log2 shaper spanning source-linear
+ * 2^-10 .. 2^8 (white = 1). The renderer adds exposure of its own before the look
+ * (light leaks), which can reach far above source white; there the film's own
+ * shoulder, not the edge of the regular LUT, decides what prints. Only used where
+ * a pixel's exposure passes source white. Baked only when a leak is on.
+ */
+export const HEAD_STOPS: readonly [number, number] = [-10, 8];
+const encodeOpen = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+export function bakeHeadLut(p: LabParams, custom: CustomLut | null, size = 33): Float32Array {
+  prepareLook(p);
+  const [lo, hi] = HEAD_STOPS;
+  const enc = Array.from({ length: size }, (_, i) => encodeOpen(Math.pow(2, lo + (hi - lo) * i / (size - 1))));
+  const out = new Float32Array(size ** 3 * 3);
+  let i = 0;
+  for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
+    const v = transform([enc[r], enc[g], enc[b]], p, custom);
+    out[i++] = v[0]; out[i++] = v[1]; out[i++] = v[2];
+  }
+  return out;
+}
+/** Does this edit need the headroom LUT (it adds light-leak exposure)? */
+export const needsHeadLut = (p: Partial<LabParams>) => !p.textureBypass && (p.leak ?? 0) > 0;
 
 // ---------- devices: how the same file reads on different screens ----------
 export interface DeviceProfile {

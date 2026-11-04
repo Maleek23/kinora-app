@@ -12,11 +12,11 @@ import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, bakeLogLut, lastLogSpace, rememberLogSpace, shortName, writeLogCube } from "@/lib/lab/logexport";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, PRINT_LAB_KEYS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, PRINT_LAB_KEYS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
-import { GAUGES, textureState, type Gauge } from "@/lib/lab/texture";
+import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
@@ -524,8 +524,10 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   const eff = useMemo(() => {
     const vals = JSON.parse(printDeb) as (string | number | null)[];
     const pl = Object.fromEntries(PRINT_LAB_KEYS.map((k, i) => [k, vals[i] ?? undefined])) as Partial<LabParams>;
-    return { ...params, ...pl, sceneKelvin: params.sceneKelvin ?? estK, skinAutoHue: skinMeasure?.offset ?? 0 };
-  }, [params, printDeb, estK, skinMeasure]);
+    // Each photo is its own frame on the roll (and a clip keeps one shape throughout): the
+    // leak's ragged shape follows the roll's seed plus this frame's
+    return { ...params, ...pl, sceneKelvin: params.sceneKelvin ?? estK, skinAutoHue: skinMeasure?.offset ?? 0, leakSeed: (params.leakSeed ?? 0) + frameSeed(item.id) };
+  }, [params, printDeb, estK, skinMeasure, item.id]);
 
   // Re-bake the LUT whenever color settings change
   const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.skinLine, params.skinRange, params.skinWarmth, params.grade, printDeb, eff.sceneKelvin, custom?.title]);
@@ -535,11 +537,20 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     if (lookLutRef.current?.key !== colorKey) lookLutRef.current = { key: colorKey, data: bakeLut(eff, custom, 33) };
     return lookLutRef.current.data;
   };
+  // Light leaks add exposure above source white: their headroom LUT, baked only while a leak is on
+  const wantHead = needsHeadLut(eff);
+  const headLutRef = useRef<{ key: string; data: Float32Array } | null>(null);
+  const headLut = () => {
+    if (!wantHead) return null;
+    if (headLutRef.current?.key !== colorKey) headLutRef.current = { key: colorKey, data: bakeHeadLut(eff, custom, 33) };
+    return headLutRef.current.data;
+  };
+  const headFor = () => { const h = headLut(); return h ? { data: h, size: 33 } : null; };
   useEffect(() => {
     const r = rendererRef.current; if (!r) return;
-    if (showOriginal) r.setLut(neutralLut, 17);
-    else r.setLut(lookLut(), 33);
-  }, [colorKey, showOriginal, custom]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (showOriginal) r.setLut(neutralLut, 17, null);
+    else r.setLut(lookLut(), 33, headFor());
+  }, [colorKey, showOriginal, custom, wantHead]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Measure where the skin lands after the look: one small copy of a photo, or a
   // few frames across a clip pooled into one value (so playback never flickers)
@@ -624,7 +635,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     if (t.id === "video") {
       videoRef.current?.pause();
       const { blob, ext, notice } = await exportVideo({
-        src: item.blob, lut: bakeLut(eff, custom, 33), lutSize: 33,
+        src: item.blob, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
         state: { ...textureState(eff, { video: true }), crop: [0, 0, 1, 1], seed },
         cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
       });
@@ -650,7 +661,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     const r = new LabRenderer(c);
     // Phones often cap textures at 4096 px; a larger upload fails and renders black
     const full = await decode(item.blob, Math.min(8192, r.gl.getParameter(r.gl.MAX_TEXTURE_SIZE) as number), item.params.sourceGamut === "p3");
-    r.setImage(full); r.setLut(bakeLut(eff, custom, 33), 33);
+    r.setImage(full); r.setLut(bakeLut(eff, custom, 33), 33, wantHead ? { data: bakeHeadLut(eff, custom, 33), size: 33 } : null);
     const fc = cropFor(ratio, full.width, full.height);
     const w = Math.round(full.width * fc[2]), h = Math.round(full.height * fc[3]);
     r.render({ ...textureState(eff), crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
@@ -670,7 +681,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     videoRef.current?.pause();
     return runBeforeAfter({
       kind, src: item.blob, video, base: slug(o.lookName || "kinora"),
-      common: { opts: o, lut: bakeLut(eff, custom, 33), lutSize: 33, state: { ...textureState(eff, { video }), seed }, cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress },
+      common: { opts: o, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null, state: { ...textureState(eff, { video }), seed }, cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress },
       decode: b => decode(b, Math.min(4096, rendererRef.current?.gl.getParameter(rendererRef.current.gl.MAX_TEXTURE_SIZE) as number || 4096), item.params.sourceGamut === "p3"),
       download,
     });
@@ -832,12 +843,19 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
               <Group title="Body">
                 <Slider label="Corner softness" min={0} max={1} value={params.cornerSoft ?? 0} onChange={v => setParams({ cornerSoft: v })} />
                 <Slider label="Lens falloff" min={0} max={1} value={params.lensFalloff ?? 0} onChange={v => setParams({ lensFalloff: v })} />
-                <Slider label="Mist filter" min={0} max={1} value={params.mist ?? 0} onChange={v => setParams({ mist: v })} />
+                <Slider label="Diffusion filter" min={0} max={1} value={params.mist ?? 0} onChange={v => setParams({ mist: v })} />
+                {(params.mist ?? 0) > 0 && (
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Diffusion filter family">
+                    {([["mist", "Mist"], ["black", "Black Mist"], ["glimmer", "Glimmer"], ["bloom", "Bloom"]] as const).map(([id, name]) => (
+                      <Chip key={id} on={(params.mistType ?? "black") === id} onClick={() => setParams({ mistType: id })}>{name}</Chip>
+                    ))}
+                  </div>
+                )}
                 <Slider label="Flash" min={0} max={1} value={params.flash ?? 0} onChange={v => setParams({ flash: v })} />
                 <More label="More lens & filter">
                   <Slider label="Barrel distortion" min={0} max={1} value={params.distortion ?? 0} onChange={v => setParams({ distortion: v })} />
                   <Slider label="Lens flare" min={0} max={1} value={params.flare ?? 0} onChange={v => setParams({ flare: v })} />
-                  <Slider label="Mist spread" min={0} max={1} value={params.mistSpread ?? 0.5} defaultValue={0.5} onChange={v => setParams({ mistSpread: v })} />
+                  <Slider label="Diffusion spread" min={0} max={1} value={params.mistSpread ?? 0.5} defaultValue={0.5} onChange={v => setParams({ mistSpread: v })} />
                   <Slider label="Soft glow filter" min={0} max={1} value={params.glow ?? 0} onChange={v => setParams({ glow: v })} />
                   <Slider label="Sensor noise" min={0} max={1} value={params.noise ?? 0} onChange={v => setParams({ noise: v })} />
                   <Slider label="Highlight streaks" min={0} max={1} value={params.smear ?? 0} onChange={v => setParams({ smear: v })} />
@@ -893,6 +911,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                   <Slider label="Colour fringing" min={0} max={1} value={params.aberration ?? 0} onChange={v => setParams({ aberration: v })} />
                   <Slider label="Tape colour bleed" min={0} max={1} value={params.chromaBleed ?? 0} onChange={v => setParams({ chromaBleed: v })} />
                   <Slider label="Edge colour" min={0} max={1} value={params.edgeColor ?? 0} onChange={v => setParams({ edgeColor: v })} />
+                  <Slider label="Layer interaction" min={0} max={1} value={params.layerInteraction ?? 0} onChange={v => setParams({ layerInteraction: v })} />
                 </More>
               </Group>
               <Group title="Ageing">
@@ -906,15 +925,18 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                     <div className="flex flex-wrap gap-2" role="group" aria-label="Light leak kind">
                       <Chip on={(params.leakType ?? "glow") === "glow"} onClick={() => setParams({ leakType: "glow" })}>Glow</Chip>
                       <Chip on={params.leakType === "burn"} onClick={() => setParams({ leakType: "burn", leakEdge: params.leakEdge ?? "bottom" })}>Edge burn</Chip>
+                      <Chip on={params.leakType === "lip"} onClick={() => setParams({ leakType: "lip", leakEdge: params.leakEdge ?? "left" })}>Canister lip</Chip>
+                      <Chip on={false} onClick={() => setParams({ leakSeed: 1 + Math.floor(Math.random() * 9999) })}>New roll</Chip>
                     </div>
                     <div className="flex flex-wrap gap-2" role="group" aria-label="Light leak edge">
                       {([["bottom", "Bottom"], ["top", "Top"], ["left", "Left"], ["right", "Right"]] as const).map(([id, name]) => (
-                        <Chip key={id} on={params.leakEdge === id || (!params.leakEdge && params.leakType === "burn" && id === "bottom")} onClick={() => setParams({ leakEdge: id })}>{name}</Chip>
+                        <Chip key={id} on={params.leakEdge === id || (!params.leakEdge && params.leakType === "burn" && id === "bottom") || (!params.leakEdge && params.leakType === "lip" && id === "left")} onClick={() => setParams({ leakEdge: id })}>{name}</Chip>
                       ))}
                     </div>
-                    {params.leakType === "burn" && <Slider label="Burn depth" min={0} max={1} value={params.leakSize ?? 0.4} defaultValue={0.4} onChange={v => setParams({ leakSize: v })} />}
+                    {(params.leakType === "burn" || params.leakType === "lip") && <Slider label="Burn depth" min={0} max={1} value={params.leakSize ?? 0.4} defaultValue={0.4} onChange={v => setParams({ leakSize: v })} />}
+                    {(params.leakType === "burn" || params.leakType === "lip") && <Slider label="Sprocket holes" min={0} max={1} value={params.leakSprocket ?? 0} onChange={v => setParams({ leakSprocket: v })} />}
                     <Slider label="Along the edge" min={0} max={1} value={params.leakPos ?? 0.35} defaultValue={0.35} onChange={v => setParams({ leakPos: v })} />
-                    {video && params.leakType === "burn" && <Slider label="Burn drift" min={0} max={1} value={params.leakDrift ?? 0} onChange={v => setParams({ leakDrift: v })} />}
+                    {video && (params.leakType === "burn" || params.leakType === "lip") && <Slider label="Burn drift" min={0} max={1} value={params.leakDrift ?? 0} onChange={v => setParams({ leakDrift: v })} />}
                   </>)}
                   <Slider label="Mottle" min={0} max={1} value={params.mottle ?? 0} onChange={v => setParams({ mottle: v })} />
                   {video && (

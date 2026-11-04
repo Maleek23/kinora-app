@@ -2,17 +2,25 @@
  * WebGL2 renderer for Kinora: the film pass, stage by stage, in the order it
  * happens to real film.
  *
- *   capture   lateral chromatic aberration, gate weave, vignette (lens)
- *   emulsion  bloom (veiling glare), halation (light bouncing back off the
- *             base, red-orange), irradiation (scatter inside the emulsion),
- *             resolution falloff (MTF) and acutance (edge contrast from
- *             development) — all in linear light, before the look
- *   look      negative + print: the baked 3D LUT
+ *   capture   lateral chromatic aberration, gate weave, diffusion filter
+ *             (Mist / Black Mist / Glimmer / Bloom), vignette (lens)
+ *   exposure  bloom (veiling glare), halation (multi-bounce reflection off the
+ *             base into the red layer), light leaks (stray light through a gap,
+ *             diffused through the base), irradiation, MTF, acutance and DIR
+ *             couplers (layer interaction): all as exposure in linear light,
+ *             before the film's curves
+ *   develop   grain from particles: binomial development of each layer's
+ *             grains (Gaussian approximation) on the negative, as exposure
+ *   look      negative + print: the baked 3D LUT (and its headroom LUT for
+ *             leak exposure above source white)
  *   skin      protect / auto balance inside a skin mask read from the source
  *             before the look (see skin.ts)
- *   print     base fog, light leak (glow or edge burn)
- *   grain     multiplied in density, per dye layer, sized by gauge
+ *   print     base fog, crystal grain, print grain, crossover, mottle
  *   display   device emulation
+ *
+ * Nothing is painted on: the look (the stock's curves and printer balance)
+ * turns every added exposure into colour, so leaks and halos follow the photo's
+ * own light and the stock. See docs/LAB.md, "Physical effects".
  *
  * Halation and bloom come from small blurred copies of the frame (separable
  * Gaussian passes at reduced resolution), so wide scatter stays cheap. Every
@@ -44,6 +52,11 @@ const COMMON = `
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+// A display-referred source stores lamps, sun and specular glints at (or near) white,
+// though in the scene they were many times brighter. Scatter (halation, diffusion
+// filters) is a fixed fraction of the light, so its source is the scene light, recovered
+// with a smooth expansion: x1 below 0.5 linear, x8 at clip.
+float sceneGain(vec3 lin) { float t = smoothstep(0.5, 1.0, max(lin.r, max(lin.g, lin.b))); return 1.0 + 7.0 * t * t; }
 `;
 
 /** Downsample the source into a scatter source: highlights for halation, the whole frame for bloom. */
@@ -52,7 +65,7 @@ precision highp float;
 in vec2 vUv; out vec4 outColor;
 uniform sampler2D uImage;
 uniform vec2 uStep;   // source texel * downsample factor / 2
-uniform float uMode;  // 0 = halation (highlights only), 1 = bloom (all light), 2 = mist (soft highlights), 3 = smear (blown only)
+uniform float uMode;  // 0 = scene light (halation, diffusion filters), 1 = bloom (all light), 3 = smear (blown only)
 ${COMMON}
 void main() {
   vec3 a = texture(uImage, vUv + vec2(-uStep.x, -uStep.y)).rgb;
@@ -62,14 +75,11 @@ void main() {
   vec3 lin = (toLin(a) + toLin(b) + toLin(c) + toLin(d)) * 0.25;
   float l = luma(lin);
   if (uMode < 0.5) {
-    // Only light strong enough to reach the base and bounce back
-    lin *= smoothstep(0.42, 0.95, l);
+    // All light scatters; the brightest scene light (recovered above white) dominates
+    lin *= sceneGain(lin);
   } else if (uMode > 2.5) {
     // A digital sensor only streaks where it's fully blown
     lin = vec3(smoothstep(0.82, 0.99, l));
-  } else if (uMode > 1.5) {
-    // A mist filter is lit up by the brightest things: lights, glare, near-white
-    lin *= smoothstep(0.45, 1.1, l);
   }
   outColor = vec4(lin, 1.0);
 }`;
@@ -116,9 +126,9 @@ precision highp sampler3D;
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uImage;
-uniform sampler2D uHalTex, uHalTexN, uBloomTex;
-uniform sampler3D uLut;
-uniform float uLutSize;
+uniform sampler2D uHalTex, uHalTexN, uHalTex3, uBloomTex, uNoiseTex, uDifBTex;
+uniform sampler3D uLut, uHeadLut;
+uniform float uLutSize, uHead, uHeadSize, uGrainNorm;
 uniform vec2 uTexel;      // 1 / source size
 uniform vec4 uCrop;       // visible part of the source, so frame-relative effects follow the output frame
 uniform float uLongEdge;  // long edge of the visible source, in source pixels
@@ -126,7 +136,13 @@ uniform float uSeed;
 uniform float uGrain, uGrainCell, uMono;
 uniform float uHalation, uBloom, uIrr, uMtfR, uMtfMix, uAcut, uAber, uBleed, uFog, uLeak;
 uniform vec2 uWeave, uLeakPos;
-uniform float uBurn, uBurnEdge, uBurnSize, uBurnPos, uBurnT;
+uniform float uLeakKind, uLeakEdge, uLeakSize, uLeakAlong, uLeakT, uSprocket, uSprocketPitch;
+uniform vec2 uLeakSeed;
+uniform vec3 uLeakF, uHalW, uHalA;
+uniform vec2 uDifW;
+uniform float uDifP, uDifMode, uDir, uDirR;
+uniform float uGrainK, uGrainPx, uGrainArea, uDmax;
+uniform vec4 uNoiseOff;
 uniform float uGrainType, uClump, uPrintGrain, uPrintCell, uCross, uMottle, uMottleSeed, uMottleCell, uFlick, uEdge;
 uniform vec3 uZone, uCrossDir, uHalTint;
 uniform float uVignette;
@@ -146,6 +162,11 @@ vec3 lut(vec3 c) {
   vec3 coord = clamp(c, 0.0, 1.0) * ((uLutSize - 1.0) / uLutSize) + 0.5 / uLutSize;
   return texture(uLut, coord).rgb;
 }
+// Headroom LUT: log2 shaper over source-linear 2^-10 .. 2^8 (see bakeHeadLut)
+vec3 lutHead(vec3 lin) {
+  vec3 x = clamp((log2(max(lin, 1e-6)) + 10.0) / 18.0, 0.0, 1.0);
+  return texture(uHeadLut, x * ((uHeadSize - 1.0) / uHeadSize) + 0.5 / uHeadSize).rgb;
+}
 float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -157,41 +178,65 @@ float fbm(vec2 p) {
   return n / 0.9375;
 }
 
-// End-of-roll edge burn: light reached the film from one edge. The exposure is
-// strongest at the edge and runs out in ragged, flame-like fingers; weak exposure
-// prints red, then orange and yellow, and the edge itself burns out to a creamy
-// white. The shape is fixed for a shot (no per-frame seed), drifting slowly in
-// video only when asked to. Returns the leak colour (display) and its cover.
-vec4 edgeBurn(vec2 Q, vec2 sz) {
+// Light leak as exposure. Stray light reaches the film through a gap and spreads
+// through the base before it reaches the emulsion, so the leak is an exposure
+// field added to every layer before development; the stock's own curves and
+// printer balance turn it into colour. Returned in source-linear units (1.0 =
+// source white) per unit of uLeak exposure; the caller weights it per layer.
+//   kind 0 back-door gap: a broad wash from outside the frame
+//   kind 1 edge gap: light along a whole edge (end-of-roll burn)
+//   kind 2 canister lip: a narrow slot of light at one point on an edge
+// Diffusion through the base: Gaussian core (erfc of the depth for a line source)
+// plus an exponential tail. The front is ragged: fractal noise, seeded per roll,
+// warps the depth and modulates the exposure log-normally.
+float erfcA(float x) { // Abramowitz-Stegun 7.1.26, x >= 0 mirrored
+  float z = abs(x), t = 1.0 / (1.0 + 0.3275911 * z);
+  float y = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * exp(-z * z);
+  return x >= 0.0 ? y : 2.0 - y;
+}
+float leakField(vec2 Q, vec2 sz) {
   float sh = min(sz.x, sz.y);
   vec2 pp = Q * sz;
-  float e = uBurnEdge;
+  float t = uLeakT; vec2 sd = uLeakSeed;
+  if (uLeakKind < 0.5) {
+    // Back-door gap: soft and wide, light already spread by the camera body
+    float d = length((Q - uLeakPos) * vec2(1.0, 1.3));
+    float n = fbm(Q * 2.3 + sd + t * 0.05);
+    return (0.62 * exp(-d * d * 3.5) + 0.38 * exp(-d / 0.32)) * exp(0.9 * (n - 0.5));
+  }
+  float e = uLeakEdge;
   // u: along the edge, v: depth from the edge, both in short-edge units
   float v = e < 0.5 ? sz.y - pp.y : e < 1.5 ? pp.y : e < 2.5 ? pp.x : sz.x - pp.x;
   float u = e < 1.5 ? pp.x : pp.y;
   float len = e < 1.5 ? sz.x : sz.y;
   v /= sh; float un = u / len; u /= sh;
-  float t = uBurnT;
-  // Reach: deepest around the chosen position, a slow wobble along the edge
-  float reach = (0.05 + 0.25 * uBurnSize) * (0.78 + 0.4 * exp(-pow((un - uBurnPos) / 0.42, 2.0)));
-  reach *= 0.85 + 0.3 * fbm(vec2(u * 2.0 + t * 0.15, 3.7));
-  if (v > reach * 1.6) return vec4(0.0);
-  // Ragged front: fine feathery streaks pointing into the frame, over a gentler mid-scale wander
-  float nf = fbm(vec2(u * 75.0 + t * 0.6, v * 36.0 - t * 0.4));
-  float nm = fbm(vec2(u * 16.0 - t * 0.2, v * 5.0 + 11.3));
-  float x = v / reach - 0.42 * (nf - 0.5) * smoothstep(0.3, 0.9, v / reach) - 0.22 * (nm - 0.5);
-  float I = clamp(1.08 - x, 0.0, 1.1);
-  if (I <= 0.0) return vec4(0.0);
-  // Weak exposure prints a narrow band of red, then a short run through orange and
-  // yellow; most of the burnt edge is a creamy white
-  vec3 col = mix(vec3(0.6, 0.04, 0.03), vec3(0.93, 0.1, 0.07), smoothstep(0.0, 0.14, I));
-  col = mix(col, vec3(1.0, 0.38, 0.1), smoothstep(0.22, 0.34, I));
-  col = mix(col, vec3(1.0, 0.8, 0.3), smoothstep(0.32, 0.46, I));
-  col = mix(col, vec3(1.0, 0.93, 0.62), smoothstep(0.48, 0.64, I));
-  col = mix(col, vec3(1.0, 0.965, 0.86), smoothstep(0.62, 0.85, I));
-  // Pale wisps ride ahead of the red where the exposure feathers out
-  col = mix(col, vec3(1.0, 0.9, 0.78), smoothstep(0.6, 0.78, nf) * (1.0 - smoothstep(0.15, 0.35, I)) * 0.7);
-  return vec4(col, smoothstep(0.0, 0.4, I));
+  // Diffusion length through the base
+  float R = 0.05 + 0.25 * uLeakSize;
+  // Ragged front: fine feathery streaks pointing into the frame, over a gentler wander
+  float nf = fbm(vec2(u * 75.0 + t * 0.6, v * 36.0 - t * 0.4) + sd);
+  float nm = fbm(vec2(u * 16.0 - t * 0.2, v * 5.0 + 11.3) + sd.yx);
+  float nw = fbm(vec2(u * 2.0 + t * 0.15, 3.7) + sd * 0.37);
+  float x = v - R * (0.42 * (nf - 0.5) * smoothstep(0.3, 0.9, v / R) + 0.22 * (nm - 0.5));
+  float src, P;
+  if (uLeakKind < 1.5) {
+    // Edge gap: strongest around the chosen position, wandering along the edge
+    src = (0.78 + 0.4 * exp(-pow((un - uLeakAlong) / 0.42, 2.0))) * (0.85 + 0.3 * nw);
+    P = 0.75 * 0.5 * erfcA((x - 0.55 * R) / (0.4 * R)) + 0.25 * exp(-max(x, 0.0) / (0.22 * R));
+  } else {
+    // Canister lip: a slot of light at one point; spreads as a fan
+    float du = (u - uLeakAlong * len / sh) / (0.1 + 0.25 * uLeakSize);
+    float rr = length(vec2(du, x / (2.5 * R)));
+    src = 1.6 * (0.85 + 0.3 * nw);
+    P = 0.7 * 0.5 * erfcA((rr - 0.4) / 0.3) + 0.3 * exp(-rr / 0.2);
+  }
+  // Sprocket holes in the rebate shade the light piping through the base, leaving
+  // periodic lobes that fade with depth
+  if (uSprocket > 0.0) {
+    float ph = fract(u * sh / max(uSprocketPitch, 1.0));
+    float hole = smoothstep(0.18, 0.3, ph) * (1.0 - smoothstep(0.62, 0.74, ph));
+    src *= 1.0 - uSprocket * 0.8 * hole * exp(-v / max(0.35 * uSprocketPitch / sh, 1e-3));
+  }
+  return src * P * exp(1.1 * (nf - 0.5) * smoothstep(0.0, 1.0, x / R));
 }
 
 // Zero-mean, roughly unit-variance grain field at a given particle size (in source pixels)
@@ -308,6 +353,25 @@ void main() {
     srcLin = mix(srcLin, blur, clamp(uMtfMix + uIrr * 0.55, 0.0, 1.0));
   }
 
+  // DIR couplers (layer interaction): as a layer develops it releases inhibitor that
+  // diffuses a short way and slows development in its own and the other layers.
+  // On negative density (D ~ gamma log10 E) with a small lateral Gaussian:
+  //   self:  D'_m = D_m + a (D_m - G*D_m)       edge contrast; 0 on uniform areas
+  //   inter: D'_m += b (G*D_m - mean_k G*D_k)   inhibition matrix b (I - J/3): colour separation; 0 on neutrals
+  // Both terms vanish on uniform grey patches, so grey ramps keep the stock's curves.
+  if (uDir > 0.0) {
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7854 + 0.2;
+      vec2 o = vec2(cos(a), sin(a)) * uTexel * uDirR;
+      acc += log(max(toLin(sampleSrc(uv + o)), 1e-4)) * 0.6 + log(max(toLin(sampleSrc(uv + o * 2.0)), 1e-4)) * 0.4;
+    }
+    vec3 Lc = acc / 8.0, L0 = log(max(srcLin, 1e-4));
+    float m = (Lc.r + Lc.g + Lc.b) / 3.0;
+    vec3 dL = 0.35 * uDir * (L0 - Lc) + 0.3 * uDir * (Lc - m);
+    srcLin *= exp(dL);
+  }
+
   // Video tape: colour carries far less resolution than brightness and trails sideways.
   // Average the colour along a horizontal run (mostly to the left, so it lags to the
   // right) and put it back under this pixel's own brightness.
@@ -349,13 +413,17 @@ void main() {
     float veil = 0.6 * luma(texture(uBloomTex, vec2(0.5)).rgb) + 0.4 * luma(texture(uBloomTex, U).rgb);
     srcLin = srcLin * (1.0 - 0.04 * uFlare) + uFlare * 0.07 * veil * vec3(1.0, 0.98, 0.95);
   }
-  // Diffusion filters: mist lets bright things bleed into nearby darks (detail stays sharp);
-  // soft glow is broader and lowers contrast in the highlights. Both neutral, unlike halation.
+  // Diffusion filter in front of the lens: a fraction p of the light is deflected into
+  // the filter's spread function K (core + halo + bloom), E' = (1 - p) E + p K*E, on
+  // scene light (recovered above white). Mist veils the shadows; Black Mist's dark
+  // particles absorb most of the veil so only light spilling into darker
+  // surroundings shows; Glimmer is a tight sparkle; Bloom is broad. Neutral.
   if (uMist > 0.0) {
-    // Only where the surroundings are darker than the glow: lights bleed into shadow,
-    // bright areas keep their contrast, so a daylight frame isn't fogged over
-    vec3 m = texture(uMistTex, U).rgb;
-    srcLin += max(m * 1.6 - srcLin, 0.0) * uMist * 0.8;
+    float gn = sceneGain(srcLin);
+    vec3 K = uDifW.x * texture(uMistTex, U).rgb + uDifW.y * texture(uDifBTex, U).rgb;
+    vec3 dS = K - srcLin * gn;
+    if (uDifMode > 0.5) dS = max(dS, 0.0) * 0.85;
+    srcLin = max(srcLin + uDifP * dS / gn, 0.0);
   }
   if (uGlow > 0.0) {
     vec3 g = texture(uGlowTex, U).rgb;
@@ -374,15 +442,64 @@ void main() {
   // Scatter before the film forms the image: bloom (veiling glare) and
   // halation (red-orange, from light reflected off the base back into the red layer)
   if (uBloom > 0.0) srcLin = srcLin * (1.0 - 0.12 * uBloom) + texture(uBloomTex, U).rgb * 0.3 * uBloom;
+  // Halation, before development: light passing the emulsion reflects off the back of the
+  // base and re-exposes it, bounce after bounce, each wider (sigma sqrt k) and weaker (a_k):
+  //   E' = E + h sum_k a_k w (G_{sigma sqrt k}*S - S)+     (S: scene light, w: layer weights)
+  // The red-sensitive layer sits next to the base, so it takes most; the green some,
+  // the blue (behind the yellow filter) almost none. Only light arriving from brighter
+  // surroundings adds; uniform areas are untouched, so the stock's curves hold. The
+  // colour comes from the film: weak red-layer exposure prints red-orange.
   if (uHalation > 0.0) {
-    // Red reaches the base first and spreads widest; green and blue stay tighter
-    float hw = luma(texture(uHalTex, U).rgb), hn = luma(texture(uHalTexN, U).rgb);
-    // Spill shows where light lands on darker surroundings; bright areas stay as they are
-    float spill = 1.0 - 0.8 * smoothstep(0.35, 0.9, luma(srcLin));
-    srcLin += vec3(hw * uHalTint.r, hn * uHalTint.g, hn * uHalTint.b) * uHalation * 2.6 * spill * uFlick;
+    vec3 H = uHalA.x * texture(uHalTex, U).rgb + uHalA.y * texture(uHalTexN, U).rgb + uHalA.z * texture(uHalTex3, U).rgb;
+    vec3 S = srcLin * sceneGain(srcLin);
+    // Per channel: the light that reaches the base is the light the layers above let
+    // through, so a red lamp halates strongly and a blue one hardly at all
+    srcLin += uHalW * max(H - S, 0.0) * uHalation * 0.33 * uFlick;
+  }
+
+  // Light leak: stray-light exposure on every layer, before development
+  if (uLeak > 0.0) {
+    float L = leakField(Q, uImgPx * uFrameRect.zw);
+    srcLin += uLeak * uFlick * L * uLeakF;
+  }
+  vec3 expLin = srcLin;
+
+  // Grain, from particles, on the negative: each layer of a pixel holds n = A_pixel /
+  // A_particle grains, each developed with probability p = D / Dmax, so the developed
+  // count is binomial; a Gaussian with the same mean and variance gives
+  //   sigma_D = Dmax sqrt(p (1 - p) / n)
+  // Each dye cloud is soft (the noise texture is pre-blurred by one cloud), and the
+  // fluctuation enters as exposure (dD / gamma) so the print curve shapes how much shows.
+  if (uGrain > 0.0 && uGrainType < 0.5) {
+    vec3 e = max(srcLin, 1e-5);
+    // Generic negative: gamma 0.6, grey card at 0.95 above base, fog floor 0.1
+    vec3 Dn = clamp(0.95 + 0.6 * log(e / 0.18) / 2.302585, 0.1, uDmax - 0.05);
+    vec3 pr = Dn / uDmax;
+    float l = luma(toSrgb(e));
+    float zs = 1.0 - smoothstep(0.1, 0.4, l), zh = smoothstep(0.55, 0.88, l);
+    float zone = zs * uZone.x + max(0.0, 1.0 - zs - zh) * uZone.y + zh * uZone.z;
+    vec3 sig = uGrainK * uGrainNorm * uGrain * zone * uDmax * sqrt(pr * (1.0 - pr) / uGrainArea);
+    vec2 gp = (vUv - uCrop.xy) / uTexel / uGrainPx;
+    vec4 nA = texture(uNoiseTex, gp / 512.0 + uNoiseOff.xy) * 2.0 - 1.0;
+    vec4 nB = texture(uNoiseTex, mat2(0.8, -0.6, 0.6, 0.8) * gp / (0.9 * 512.0) + uNoiseOff.zw) * 2.0 - 1.0;
+    vec4 nC = texture(uNoiseTex, mat2(0.28, 0.96, -0.96, 0.28) * gp / (1.35 * 512.0) - uNoiseOff.yx) * 2.0 - 1.0;
+    // Layers: red grains finest, blue largest; dye clouds of the three layers overlap,
+    // so a shared part dominates (the print sees them through each other)
+    vec3 z = uMono > 0.5 ? vec3(nA.a) : (0.9 * vec3(nA.a) + 0.38 * vec3(nB.r, nA.g, nC.b)) / 0.977;
+    z *= 4.0; // texture holds z / 4
+    vec3 dl = sig * z / 0.6;
+    // Mean-preserving in exposure: E[10^x] = exp((ln10 sigma)^2 / 2)
+    vec3 s2 = sig / 0.6 * 2.302585;
+    srcLin = e * exp(dl * 2.302585 - 0.5 * s2 * s2);
   }
 
   vec3 c = lut(toSrgb(srcLin));
+  // Exposure above source white (leaks): the film's own shoulder, from the headroom LUT
+  if (uHead > 0.5) {
+    float mx = max(srcLin.r, max(srcLin.g, srcLin.b));
+    if (mx > 0.95) c = mix(c, lutHead(srcLin), smoothstep(0.95, 1.0, mx));
+  }
+  srcLin = expLin;
 
   // Skin: inside the mask (read from the source before the look), keep the look's
   // lightness and bring back part of the source skin colour; auto balance turns
@@ -403,18 +520,9 @@ void main() {
     }
   }
 
-  // Print: base fog lifts the blacks with a warm cast; a light leak washes in from one edge
+  // Print: base fog lifts the blacks with a warm cast
   vec3 cl = toLin(c);
   if (uFog > 0.0) cl += uFog * 0.03 * vec3(1.0, 0.82, 0.62) * (1.0 - cl);
-  if (uLeak > 0.0) {
-    float d = length((Q - uLeakPos) * vec2(1.0, 1.3));
-    float w = exp(-d * d * 3.5);
-    cl = 1.0 - (1.0 - cl) * (1.0 - uLeak * 0.55 * uFlick * w * vec3(1.0, 0.45, 0.12)); // screen
-  }
-  if (uBurn > 0.0) {
-    vec4 b = edgeBurn(Q, uImgPx * uFrameRect.zw);
-    if (b.a > 0.0) cl = 1.0 - (1.0 - cl) * (1.0 - toLin(b.rgb) * min(1.0, b.a * uBurn * 1.25 * uFlick)); // screen
-  }
 
   vec2 px = (vUv - uCrop.xy) / uTexel;
   // Ageing in the dye layers (density space): crossover tints shadows and
@@ -434,11 +542,11 @@ void main() {
   // Grain, multiplied in density: each dye layer's density D = -log10(T)
   // fluctuates with sigma growing as sqrt(D) — so dense (dark) areas carry
   // coarser grain, highlights stay cleaner. Mean-preserving in density.
-  if (uGrain > 0.0) {
+  if (uGrain > 0.0 && uGrainType > 0.5) {
     float l = luma(cl);
     float zs = 1.0 - smoothstep(0.08, 0.35, l), zh = smoothstep(0.5, 0.85, l);
     float zone = zs * uZone.x + max(0.0, 1.0 - zs - zh) * uZone.y + zh * uZone.z;
-    if (uGrainType > 0.5) {
+    {
       // Crystals: each layer is a field of discs; blue-sensitive crystals are the largest
       // Dye clouds sized by gauge; the layers share most clouds, the blue layer's are larger
       vec3 D = -log(max(cl, vec3(1e-3))) / log(10.0);
@@ -448,21 +556,6 @@ void main() {
       if (uMono < 0.5) f.b = mix(fl, crystal(px, D.b, r0 * 1.35, 4.0), 0.15);
       float amt = clamp(uGrain * 0.32 * zone, 0.0, 1.0);
       D *= 1.0 + amt * (f - 1.0);
-      cl = pow(vec3(10.0), -D);
-    } else {
-      vec3 D = -log(max(cl, vec3(1e-3))) / log(10.0);
-      // Per layer: blue-sensitive layer has the largest crystals, red the smallest; layers mostly move together
-      float g0 = grainField(px, uGrainCell * 1.0, 1.0);
-      float gr = grainField(px, uGrainCell * 0.9, 2.0);
-      float gg = grainField(px, uGrainCell * 1.0, 3.0);
-      float gb = grainField(px, uGrainCell * 1.35, 4.0);
-      float coarse = grainField(px, uGrainCell * 1.8, 5.0);
-      vec3 n = uMono > 0.5 ? vec3(gg) : 0.9 * vec3(g0) + 0.38 * vec3(gr, gg, gb);
-      vec3 dense = smoothstep(0.4, 2.0, D);
-      n = mix(n, 0.6 * n + 0.8 * vec3(coarse), dense * 0.5);
-      vec3 sigma = uGrain * 0.1 * zone * sqrt(D + 0.06);
-      // E[10^-x] = exp((ln10*sigma)^2/2): compensate so the average brightness stays put
-      D += sigma * n + 0.5 * 2.302585 * sigma * sigma;
       cl = pow(vec3(10.0), -D);
     }
   }
@@ -586,6 +679,10 @@ export class LabRenderer {
   private targets = new Map<string, Target>();
   private floatTargets: boolean;
   private black: WebGLTexture;
+  private noiseTex: WebGLTexture;
+  private headTex: WebGLTexture;
+  private headSize = 0;
+  private grainNorm = 1;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlpha: false });
@@ -609,9 +706,10 @@ export class LabRenderer {
     this.progSrc = link(VERT_FS, FRAG_SRC);
     this.progBlur = link(VERT_FS, FRAG_BLUR);
     this.progSkin = link(VERT_FS, FRAG_SKIN);
-    const names = ["uImage", "uHalTex", "uHalTexN", "uBloomTex", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uHalTint", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
+    const names = ["uHeadLut", "uHead", "uHeadSize", "uGrainNorm", "uImage", "uHalTex", "uHalTexN", "uHalTex3", "uBloomTex", "uNoiseTex", "uDifBTex", "uNoiseOff",
+      "uLeakKind", "uLeakEdge", "uLeakSize", "uLeakAlong", "uLeakT", "uSprocket", "uSprocketPitch", "uLeakSeed", "uLeakF", "uHalW", "uHalA", "uDifW",
+      "uDifP", "uDifMode", "uDir", "uDirR", "uGrainK", "uGrainPx", "uGrainArea", "uDmax", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
       "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uBleed", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
-      "uBurn", "uBurnEdge", "uBurnSize", "uBurnPos", "uBurnT",
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
       "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore",
@@ -630,6 +728,9 @@ export class LabRenderer {
     this.black = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.black);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    this.noiseTex = makeNoiseTexture(gl);
+    this.headTex = gl.createTexture()!;
+    this.upload3d(this.headTex, 13, new Float32Array(24), 2);
     // The source LUT sampler always needs a 3D texture bound, even with skin off
     this.srcLutTex = gl.createTexture()!;
     this.upload3d(this.srcLutTex, 8, new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1]), 2);
@@ -699,9 +800,22 @@ export class LabRenderer {
     this.imgW = w; this.imgH = h;
   }
 
-  setLut(data: Float32Array, size: number) {
+  /**
+   * The look LUT, and optionally its headroom LUT (bakeHeadLut) for leak exposure
+   * above source white; without one, exposure stops at the LUT's white face.
+   */
+  setLut(data: Float32Array, size: number, head?: { data: Float32Array; size: number } | null) {
     this.lutSize = size;
     this.upload3d(this.lutTex, 1, data, size);
+    this.grainNorm = grainNormFor(data, size);
+    if (head !== undefined) this.setHeadLut(head);
+  }
+
+  /** Headroom LUT for exposure above source white (null: none). */
+  setHeadLut(head: { data: Float32Array; size: number } | null) {
+    if (!head) { this.headSize = 0; return; }
+    this.headSize = head.size;
+    this.upload3d(this.headTex, 13, head.data, head.size);
   }
 
   get sourceSize() { return { w: this.imgW, h: this.imgH }; }
@@ -734,8 +848,29 @@ export class LabRenderer {
     return t;
   }
 
-  /** Blurred scatter source: downsample (highlights or whole frame) then a separable Gaussian. */
-  private scatter(kind: "hal" | "halN" | "bloom" | "mist" | "glow" | "smear", factor: number, sigmaFrac: number): WebGLTexture {
+  /** Blur an existing scatter target again by sigma (a Gaussian of a Gaussian: the widths add in quadrature). */
+  private reblur(fromKind: string, kind: string, sigmaFrac: number): WebGLTexture {
+    const gl = this.gl;
+    const src = this.targets.get(fromKind + "A")!;
+    const w = src.w, h = src.h;
+    const a = this.target(kind + "A", w, h), b = this.target(kind + "B", w, h);
+    const sigmaPx = Math.max(0.8, sigmaFrac * Math.max(w, h));
+    const stepPx = Math.max(1, sigmaPx * 3 / 12);
+    gl.useProgram(this.progBlur);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.locBlur.uTex, 0);
+    gl.uniform1f(this.locBlur.uSigma, sigmaPx / stepPx);
+    gl.viewport(0, 0, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb); gl.bindTexture(gl.TEXTURE_2D, src.tex);
+    gl.uniform2f(this.locBlur.uDir, stepPx / w, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.bindTexture(gl.TEXTURE_2D, b.tex);
+    gl.uniform2f(this.locBlur.uDir, 0, stepPx / h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return a.tex;
+  }
+
+  /** Blurred scatter source: downsample (scene light or whole frame) then a separable Gaussian. */
+  private scatter(kind: "hal" | "bloom" | "mist" | "difB" | "glow" | "smear", factor: number, sigmaFrac: number): WebGLTexture {
     const gl = this.gl;
     const w = Math.max(8, Math.round(this.imgW / factor)), h = Math.max(8, Math.round(this.imgH / factor));
     const a = this.target(kind + "A", w, h), b = this.target(kind + "B", w, h);
@@ -745,7 +880,7 @@ export class LabRenderer {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
     gl.uniform1i(this.locSrc.uImage, 0);
     gl.uniform2f(this.locSrc.uStep, factor * 0.25 / this.imgW, factor * 0.25 / this.imgH);
-    gl.uniform1f(this.locSrc.uMode, kind === "bloom" || kind === "glow" ? 1 : kind === "mist" ? 2 : kind === "smear" ? 3 : 0);
+    gl.uniform1f(this.locSrc.uMode, kind === "bloom" || kind === "glow" ? 1 : kind === "smear" ? 3 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // Blur: sigma as a fraction of the long edge, in target pixels; taps spaced to cover ±3 sigma
     const sigmaPx = Math.max(0.8, sigmaFrac * Math.max(w, h));
@@ -765,14 +900,27 @@ export class LabRenderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return a.tex;
     }
-    gl.uniform1f(this.locBlur.uSigma, sigmaPx / stepPx);
+    // Wide halation blurs (small gauges) skip texels between taps; pre-filter the scene
+    // light to the tap spacing first, or small lamps leave a dotted ring (widths add in quadrature)
+    let main = sigmaPx;
+    if (kind === "hal" && stepPx > 1.5) {
+      const s0 = stepPx, st0 = Math.max(1, s0 * 3 / 12);
+      gl.uniform1f(this.locBlur.uSigma, s0 / st0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb); gl.bindTexture(gl.TEXTURE_2D, a.tex);
+      gl.uniform2f(this.locBlur.uDir, st0 / w, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.bindTexture(gl.TEXTURE_2D, b.tex);
+      gl.uniform2f(this.locBlur.uDir, 0, st0 / h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      main = Math.sqrt(Math.max(0.64, sigmaPx * sigmaPx - s0 * s0));
+    }
+    const mainStep = Math.max(1, main * 3 / 12);
+    gl.uniform1f(this.locBlur.uSigma, main / mainStep);
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
     gl.bindTexture(gl.TEXTURE_2D, a.tex);
-    gl.uniform2f(this.locBlur.uDir, stepPx / w, 0);
+    gl.uniform2f(this.locBlur.uDir, mainStep / w, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
     gl.bindTexture(gl.TEXTURE_2D, b.tex);
-    gl.uniform2f(this.locBlur.uDir, 0, stepPx / h);
+    gl.uniform2f(this.locBlur.uDir, 0, mainStep / h);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return a.tex;
@@ -786,14 +934,23 @@ export class LabRenderer {
     const longEdge = Math.max(visW, visH);
 
     // Scatter sources (only when used)
-    let halTex = this.black, halTexN = this.black, bloomTex = this.black;
+    let halTex = this.black, halTexN = this.black, halTex3 = this.black, bloomTex = this.black;
     if (s.halation > 0) {
-      halTex = this.scatter("hal", s.fast ? 8 : 4, 0.004 + 0.016 * s.halationRadius);
-      halTexN = this.scatter("halN", s.fast ? 8 : 4, (0.004 + 0.016 * s.halationRadius) * 0.45);
+      // First bounce: the base thickness sets the radius in millimetres, so it is a
+      // larger share of a small frame. Later bounces: the same Gaussian again (sigma sqrt k).
+      const sig = halationSigma(gauge, s.halationRadius);
+      halTex = this.scatter("hal", s.fast ? 8 : 4, sig);
+      halTexN = this.reblur("hal", "hal2", sig);
+      halTex3 = s.fast ? halTexN : this.reblur("hal2", "hal3", sig);
     }
     if ((s.bloom ?? 0) > 0 || (s.flare ?? 0) > 0) bloomTex = this.scatter("bloom", s.fast ? 32 : 16, 0.05);
-    let mistTex = this.black, glowTex = this.black, smearTex = this.black;
-    if ((s.mist ?? 0) > 0) mistTex = this.scatter("mist", s.fast ? 8 : 4, 0.004 + 0.02 * (s.mistSpread ?? 0.5));
+    let mistTex = this.black, glowTex = this.black, smearTex = this.black, difBTex = this.black;
+    const dif = DIFFUSION[s.mistType ?? "black"] ?? DIFFUSION.black;
+    const spreadK = 0.5 + (s.mistSpread ?? 0.5);
+    if ((s.mist ?? 0) > 0) {
+      mistTex = this.scatter("mist", s.fast ? 8 : 4, dif.halo * spreadK);
+      difBTex = this.scatter("difB", s.fast ? 32 : 16, dif.bloom * spreadK);
+    }
     if ((s.glow ?? 0) > 0) glowTex = this.scatter("glow", s.fast ? 16 : 8, 0.022);
     if ((s.smear ?? 0) > 0) smearTex = this.scatter("smear", s.fast ? 8 : 4, 0.22);
     const sk = s.skin;
@@ -814,6 +971,13 @@ export class LabRenderer {
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, smearTex);
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, this.srcLutTex);
     gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, skinTex);
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, halTex3);
+    gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, this.noiseTex);
+    gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, difBTex);
+    gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_3D, this.headTex);
+    gl.uniform1i(L.uHalTex3, 10); gl.uniform1i(L.uNoiseTex, 11); gl.uniform1i(L.uDifBTex, 12); gl.uniform1i(L.uHeadLut, 13);
+    gl.uniform1f(L.uHead, this.headSize > 0 ? 1 : 0); gl.uniform1f(L.uHeadSize, Math.max(2, this.headSize));
+    gl.uniform1f(L.uGrainNorm, this.grainNorm);
     gl.uniform1i(L.uSrcLut, 8); gl.uniform1i(L.uSkinTex, 9);
     gl.uniform1f(L.uSrcLutSize, this.srcLutSize);
     gl.uniform1f(L.uSkin, sk ? 1 : 0);
@@ -832,6 +996,7 @@ export class LabRenderer {
     // Grain: particle size from gauge (frame-relative) times the user's fine-tune
     gl.uniform1f(L.uGrain, s.grain);
     gl.uniform1f(L.uGrainCell, Math.max(0.6, gs.grain * longEdge * (s.grainSize || 1)));
+    gl.uniform1i(L.uMistTex, 5);
     gl.uniform1f(L.uMono, s.mono ? 1 : 0);
 
     // Resolution: gauge MTF whenever the film texture is on, plus the user's softness
@@ -850,15 +1015,25 @@ export class LabRenderer {
     gl.uniform1f(L.uHalation, s.halation);
     gl.uniform1f(L.uBloom, s.bloom ?? 0);
     gl.uniform1f(L.uFog, s.fog ?? 0);
-    const burn = s.leakType === "burn";
-    gl.uniform1f(L.uLeak, burn ? 0 : s.leak ?? 0);
-    gl.uniform1f(L.uBurn, burn ? s.leak ?? 0 : 0);
+    // Light leak: exposure (source-linear, 1 = source white) at the leak's core
+    const lk = s.leak ?? 0;
+    const kind = s.leakType === "burn" ? 1 : s.leakType === "lip" ? 2 : 0;
+    gl.uniform1f(L.uLeak, leakExposure(lk, kind));
+    gl.uniform1f(L.uLeakKind, kind);
+    // Base side first: red-sensitive layer, then green, then (behind the yellow filter) blue
+    gl.uniform3f(L.uLeakF, LEAK_LAYERS[0], LEAK_LAYERS[1], LEAK_LAYERS[2]);
     const edge = ["bottom", "top", "left", "right"].indexOf(s.leakEdge ?? "bottom");
-    gl.uniform1f(L.uBurnEdge, Math.max(0, edge));
-    gl.uniform1f(L.uBurnSize, s.leakSize ?? 0.4);
-    gl.uniform1f(L.uBurnPos, s.leakPos ?? 0.35);
-    // Drift: a slow phase from the frame clock (photos pass no drift, so their burn never moves)
-    gl.uniform1f(L.uBurnT, (s.leakDrift ?? 0) * s.seed * 0.004);
+    gl.uniform1f(L.uLeakEdge, Math.max(0, edge));
+    gl.uniform1f(L.uLeakSize, s.leakSize ?? 0.4);
+    gl.uniform1f(L.uLeakAlong, s.leakPos ?? 0.35);
+    // Drift: a slow phase from the frame clock (photos pass no drift, so their leak never moves)
+    gl.uniform1f(L.uLeakT, (s.leakDrift ?? 0) * s.seed * 0.004);
+    // The roll: the leak's ragged shape is fixed by its own seed, never by the frame
+    const ls = s.leakSeed ?? 0;
+    gl.uniform2f(L.uLeakSeed, ls ? fract(Math.sin(ls * 12.9898) * 43758.5453) * 97 : 0, ls ? fract(Math.sin(ls * 78.233) * 12345.678) * 89 : 0);
+    gl.uniform1f(L.uSprocket, kind === 0 ? 0 : s.leakSprocket ?? 0);
+    // Perforation pitch on the frame's long edge, in output pixels
+    gl.uniform1f(L.uSprocketPitch, gs.perfMm / gs.frameMm * Math.max(outW * frameLayout(s.frame ?? "none", outW, outH).rect[2], outH * frameLayout(s.frame ?? "none", outW, outH).rect[3]));
     gl.uniform1f(L.uVignette, s.vignette ?? 0);
     // Gate weave: slow, sub-pixel drift that changes from frame to frame (video only)
     const wv = s.weave ?? 0;
@@ -888,9 +1063,30 @@ export class LabRenderer {
     gl.uniform1f(L.uMottle, s.mottle ?? 0);
     gl.uniform1f(L.uMottleCell, Math.max(4, longEdge / 20));
     gl.uniform1f(L.uMottleSeed, s.mottleFreeze ? 3.7 : (s.seed % 97) * 1.37);
-    // Halation colour: red to amber; flicker varies glow and leaks from frame to frame (video)
+    // Halation: layer shares (red next to the base; "colour" moves the green share, so the
+    // halo emerges red, orange or amber through the film) and the bounce weights
     const hh = s.halationHue ?? 0.35;
-    gl.uniform3f(L.uHalTint, 1, 0.16 + 0.42 * hh, 0.05 + 0.13 * hh);
+    const hw = s.mono ? [0.6, 0.6, 0.6] : [1, 0.16 + 0.42 * hh, 0.05 + 0.13 * hh];
+    gl.uniform3f(L.uHalW, hw[0], hw[1], hw[2]);
+    gl.uniform3fv(L.uHalA, HAL_BOUNCES);
+    // Diffusion filter family
+    gl.uniform1f(L.uDifP, (s.mist ?? 0) * dif.p);
+    gl.uniform2f(L.uDifW, dif.wHalo, 1 - dif.wHalo);
+    gl.uniform1f(L.uDifMode, dif.absorb ? 1 : 0);
+    // Layer interaction (DIR couplers): inhibitor diffuses ~30 um
+    gl.uniform1f(L.uDir, s.layerInteraction ?? 0);
+    gl.uniform1f(L.uDirR, Math.max(0.6, 0.03 / gs.frameMm * longEdge));
+    // Grain from particles: cloud size by gauge (frame-relative), particle count per cloud
+    // falls with grain amount, size and push; a pixel smaller than a cloud sees one cloud,
+    // a larger pixel averages (cell / pixel)^2 of them
+    const push = s.push ?? 0;
+    const cellPx = gs.grain * longEdge * (s.grainSize || 1) * (1 + 0.08 * Math.max(0, push));
+    gl.uniform1f(L.uGrainPx, Math.max(0.35, cellPx));
+    gl.uniform1f(L.uGrainArea, Math.max(1, 1 / (cellPx * cellPx)) / (push > 0 ? 1 + 0.6 * push : 1 + 0.25 * push));
+    gl.uniform1f(L.uGrainK, GRAIN_K);
+    gl.uniform1f(L.uDmax, 2.6);
+    const sd = s.seed % 1000;
+    gl.uniform4f(L.uNoiseOff, fract(sd * 0.6180339), fract(sd * 0.7548777), fract(sd * 0.5698403), fract(sd * 0.3247179));
     const fl = s.flicker ?? 0;
     gl.uniform1f(L.uFlick, 1 + fl * 0.3 * (Math.sin(s.seed * 2.3) * 0.5 + Math.sin(s.seed * 5.9 + 1.1) * 0.3 + Math.sin(s.seed * 13.7) * 0.2));
     gl.uniform1f(L.uEdge, s.edgeColor ?? 0);
@@ -969,4 +1165,118 @@ function toHalf(v: number): number {
   if (exp <= 0) return sign;
   if (exp >= 31) return sign | 0x7c00;
   return sign | (exp << 10) | (mant >> 13);
+}
+
+const fract = (x: number) => x - Math.floor(x);
+
+/**
+ * Halation first-bounce radius as a fraction of the frame's long edge. The halo's
+ * size is set by the base (~0.1-0.5 mm to the reflecting back surface and back), a
+ * physical length, so it is a bigger share of a 16mm or 8mm frame than of 35mm or 65mm.
+ */
+export function halationSigma(gauge: Gauge, radius: number): number {
+  const gs = GAUGE_SCALE[gauge] ?? GAUGE_SCALE["35"];
+  return (0.1 + 0.4 * radius) / gs.frameMm;
+}
+
+/** Bounce weights a_k (k = 1..3): each bounce keeps ~45% of the last (base/emulsion reflectance), normalised. */
+export const HAL_BOUNCES: [number, number, number] = (() => {
+  const r = 0.45, a = [1, r, r * r], t = a[0] + a[1] + a[2];
+  return a.map(x => x / t) as [number, number, number];
+})();
+
+/**
+ * Stray light entering from the base side meets the red-sensitive layer first,
+ * then the green; the blue layer sits behind the yellow filter, which absorbs the
+ * blue light that would expose it. Relative exposure each layer receives.
+ */
+export const LEAK_LAYERS: [number, number, number] = [1, 0.22, 0.06];
+
+/**
+ * Leak exposure at the core, source-linear (1 = source white, 0.18 = grey card): the
+ * slider spans 10 stops, from a faint red-layer fog (0.1) to over five stops above white (1),
+ * where only the headroom LUT can show it (the film's shoulder).
+ * A back-door gap spreads its light wider, so its core is weaker.
+ */
+export function leakExposure(leak: number, kind: number): number {
+  if (!(leak > 0)) return 0;
+  const e = 0.18 * Math.pow(2, -2.5 + 10 * leak) * Math.min(1, leak / 0.04);
+  return kind === 0 ? e * 0.45 : e;
+}
+
+/**
+ * Diffusion filter families (generic names). halo / bloom: Gaussian widths as a
+ * fraction of the long edge (scaled by spread); wHalo: share of the deflected light
+ * in the halo (the rest blooms wide); p: deflected fraction at full strength;
+ * absorb: dark particles absorb the veil, so only light spilling into darker
+ * surroundings shows (shadows stay black).
+ */
+export const DIFFUSION: Record<string, { halo: number; bloom: number; wHalo: number; p: number; absorb: boolean }> = {
+  mist: { halo: 0.012, bloom: 0.06, wHalo: 0.45, p: 0.3, absorb: false },
+  black: { halo: 0.014, bloom: 0.042, wHalo: 0.7, p: 0.16, absorb: true },
+  glimmer: { halo: 0.0035, bloom: 0.014, wHalo: 0.8, p: 0.22, absorb: false },
+  bloom: { halo: 0.02, bloom: 0.07, wHalo: 0.3, p: 0.35, absorb: false },
+};
+
+/**
+ * The grain enters as exposure, so a contrasty look prints it stronger, as a hard
+ * print would. Normalised by the look's mid-grey contrast (log display / log
+ * exposure, from the LUT's neutral axis, one stop either side of grey) against a
+ * typical film look's 1.2, so Amount means about the same on every look while the
+ * tone distribution still follows the look's curve. Clamped to 0.5..1.5.
+ */
+function grainNormFor(data: Float32Array, size: number): number {
+  const at = (lin: number) => {
+    const e = lin <= 0.0031308 ? 12.92 * lin : 1.055 * Math.pow(lin, 1 / 2.4) - 0.055;
+    const x = e * (size - 1), i = Math.min(size - 2, Math.floor(x)), f = x - i;
+    const y = (k: number) => { const o = (k * size * size + k * size + k) * 3; return 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]; };
+    const v = y(i) * (1 - f) + y(i + 1) * f;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  const g = Math.log(Math.max(at(0.36), 1e-4) / Math.max(at(0.09), 1e-4)) / Math.log(4);
+  if (!(g > 0.05)) return 1;
+  return Math.min(1.5, Math.max(0.5, 1.2 / g));
+}
+
+/** Grain calibration: density RMS per unit amount at p(1-p) = 1, one particle cloud per pixel. */
+export const GRAIN_K = 0.047;
+
+/**
+ * Tileable dye-cloud noise: Gaussian white noise (seeded, so every device draws the
+ * same grain) blurred circularly by one cloud (sigma 1 texel), each channel scaled
+ * to unit variance and stored as z / 4 around mid-grey. Four independent fields:
+ * red, green and blue layers and a shared one.
+ */
+function makeNoiseTexture(gl: WebGL2RenderingContext): WebGLTexture {
+  const N = 512, n = N * N;
+  let st = 0x9e3779b9;
+  const rnd = () => { st ^= st << 13; st ^= st >>> 17; st ^= st << 5; return ((st >>> 0) + 0.5) / 4294967296; };
+  const k = [-3, -2, -1, 0, 1, 2, 3].map(x => Math.exp(-0.5 * x * x));
+  const ks = k.reduce((a, b) => a + b, 0);
+  const out = new Uint8Array(n * 4);
+  const a = new Float32Array(n), b = new Float32Array(n);
+  for (let ch = 0; ch < 4; ch++) {
+    for (let i = 0; i < n; i += 2) {
+      const r = Math.sqrt(-2 * Math.log(rnd())), t = 2 * Math.PI * rnd();
+      a[i] = r * Math.cos(t); a[i + 1] = r * Math.sin(t);
+    }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let v = 0; for (let j = 0; j < 7; j++) v += k[j] * a[y * N + ((x + j - 3 + N) & (N - 1))]; b[y * N + x] = v / ks;
+    }
+    let ss = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let v = 0; for (let j = 0; j < 7; j++) v += k[j] * b[(((y + j - 3 + N) & (N - 1)) * N) + x]; a[y * N + x] = v / ks; ss += (v / ks) ** 2;
+    }
+    const sdv = Math.sqrt(ss / n);
+    for (let i = 0; i < n; i++) out[i * 4 + ch] = Math.max(0, Math.min(255, Math.round(127.5 + 127.5 * (a[i] / sdv) / 4)));
+  }
+  const tex = gl.createTexture()!;
+  gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  return tex;
 }
