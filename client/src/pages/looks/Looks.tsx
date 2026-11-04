@@ -6,6 +6,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { NAV } from "@/components/layout/nav-items";
 import { canUseAnalyzer, canUseOptimizer, type TierType } from "@shared/tiers";
+import { FILM_SECTIONS } from "@/pages/lab/SectionChips";
 import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, type CustomLut, type LabParams, type LookSection } from "@/lib/lab/pipeline";
 import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
 import { readKinora, writeKinora } from "@/lib/lab/lookfile";
@@ -94,6 +95,7 @@ export default function Looks() {
     if (filter === "favs") list = list.filter(e => favs.has(e.key));
     else if (filter === "mine") list = list.filter(e => e.kind === "saved");
     else if (filter.startsWith("cat:")) list = list.filter(e => e.kind === "saved" && e.saved!.category === filter.slice(4));
+    else if (filter === "sec:Film") list = list.filter(e => e.kind === "builtin" && !!e.section && FILM_SECTIONS.includes(e.section));
     else if (filter.startsWith("sec:")) list = list.filter(e => e.kind === "builtin" && e.section === filter.slice(4));
     else if (filter.startsWith("fam:")) list = list.filter(e => e.kind === "builtin" && e.family === filter.slice(4));
     if (q) list = list.filter(e => `${e.name} ${e.sub}`.toLowerCase().includes(q));
@@ -162,6 +164,7 @@ export default function Looks() {
     { f: "mine", label: "My looks", n: counts.mine },
     ...categories.filter(c => saved.some(l => l.category === c) || lp.categories.includes(c))
       .map(c => ({ f: `cat:${c}` as Filter, label: c, n: saved.filter(l => l.category === c && !hidden.has(lookKey.saved(l.id))).length })),
+    ...(() => { const film = LOOKS_BY_SECTION.filter(g => FILM_SECTIONS.includes(g.section)); return film.length ? [{ f: "sec:Film" as Filter, label: "Film", n: film.reduce((n, g) => n + g.looks.filter(l => !hidden.has(lookKey.builtin(l.id))).length, 0) }] : []; })(),
     ...LOOKS_BY_SECTION.map(g => ({ f: `sec:${g.section}` as Filter, label: g.section === "Black & White" ? "B&W" : g.section, n: g.looks.filter(l => !hidden.has(lookKey.builtin(l.id))).length })),
     ...(counts.hidden ? [{ f: "hidden" as Filter, label: "Hidden", n: counts.hidden }] : []),
   ];

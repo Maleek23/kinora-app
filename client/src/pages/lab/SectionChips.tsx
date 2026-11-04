@@ -2,10 +2,16 @@ import { Shuffle } from "lucide-react";
 import { LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, type LookSection } from "@/lib/lab/pipeline";
 import type { StyleFamily } from "@/lib/lab/styles";
 
-/** A section of the look strip, one family of the style library, or every look at once. */
-export type LookFilter = LookSection | "All" | `fam:${StyleFamily}`;
+/** The real film stocks, grouped under one "Film" chip with these as sub-chips. */
+export const FILM_SECTIONS: LookSection[] = ["Cinema", "Photo", "Slide & Instant", "Black & White"];
+const FILM_LOOKS = LOOKS_BY_SECTION.filter(g => FILM_SECTIONS.includes(g.section));
+const isFilm = (f: string) => f === "Film" || (FILM_SECTIONS as string[]).includes(f);
+
+/** A section of the look strip, one family of the style library, all film stocks, or every look at once. */
+export type LookFilter = LookSection | "All" | "Film" | `fam:${StyleFamily}`;
 export const looksFor = (f: LookFilter) => {
   if (f === "All") return LOOKS;
+  if (f === "Film") return FILM_LOOKS.flatMap(g => g.looks);
   if (f.startsWith("fam:")) return STYLES_BY_FAMILY.find(g => g.family === f.slice(4))?.looks ?? LOOKS;
   return LOOKS_BY_SECTION.find(g => g.section === f)?.looks ?? LOOKS;
 };
@@ -18,8 +24,12 @@ const tid = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-");
 
 /** Pill filters for the look strip: All, Signature, Styles (with its families), Cinema, … */
 export function SectionChips({ value, onChange, dark = false, onSurprise }: { value: LookFilter; onChange: (s: LookFilter) => void; dark?: boolean; onSurprise?: () => void }) {
-  const all: { section: LookFilter; count: number }[] = [{ section: "All", count: LOOKS.length }, ...LOOKS_BY_SECTION.map(g => ({ section: g.section as LookFilter, count: g.looks.length }))];
+  const rest = LOOKS_BY_SECTION.filter(g => !FILM_SECTIONS.includes(g.section)).map(g => ({ section: g.section as LookFilter, count: g.looks.length }));
+  const film = { section: "Film" as LookFilter, count: FILM_LOOKS.reduce((n, g) => n + g.looks.length, 0) };
+  // All, Signature, Film, Styles, Bodies, …
+  const all: { section: LookFilter; count: number }[] = [{ section: "All", count: LOOKS.length }, ...rest.slice(0, 1), film, ...rest.slice(1)];
   const inStyles = value === "Styles" || value.startsWith("fam:");
+  const inFilm = isFilm(value);
   const pill = (on: boolean) => dark
     ? (on ? "border-white bg-white text-black" : "border-transparent text-white/85 hover:bg-white/10")
     : (on ? "border-[var(--lab-accent)] bg-[var(--lab-accent)] text-[var(--lab-accent-fg)]" : "border-[var(--lab-line)] text-[var(--lab-fg)] hover:border-[var(--lab-muted)]");
@@ -27,7 +37,7 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
     <div className="flex flex-col gap-1.5">
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Look sections">
         {all.map(({ section, count }) => {
-          const on = section === value || (section === "Styles" && inStyles);
+          const on = section === value || (section === "Styles" && inStyles) || (section === "Film" && inFilm);
           return (
             <button key={section} type="button" role="tab" aria-selected={on} onClick={() => onChange(section)}
               data-testid={`look-section-${tid(section)}`}
@@ -37,6 +47,20 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
           );
         })}
       </div>
+      {inFilm && (
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Film types" data-testid="look-film-types">
+          {FILM_LOOKS.map(({ section, looks }) => {
+            const on = value === section;
+            return (
+              <button key={section} type="button" role="tab" aria-selected={on} onClick={() => onChange(on ? "Film" : section)}
+                data-testid={`look-section-${tid(section)}`}
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(on)}`}>
+                {section} <span className="opacity-60">{looks.length}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {inStyles && (
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Style families" data-testid="look-families">
           {STYLES_BY_FAMILY.map(({ family, looks }) => {
