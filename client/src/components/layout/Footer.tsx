@@ -30,7 +30,7 @@ export function Footer() {
         <span className="studio-meta">
           © {currentYear} UN / TITLD · Film data:{" "}
           <a href="https://github.com/JanLohse/spectral_film_lut" target="_blank" rel="noopener noreferrer">spectral_film_lut</a> (MIT) · Sample frames:{" "}
-          <a href="https://mango.blender.org/" target="_blank" rel="noopener noreferrer">Tears of Steel</a> (CC BY 3.0)
+          <a href="https://mango.blender.org/" target="_blank" rel="noopener noreferrer">Tears of Steel</a> (CC BY 3.0) · Photos: <a href="https://raw.pixls.us/" target="_blank" rel="noopener noreferrer">raw.pixls.us</a> (CC0) and Wikimedia Commons (CC0 / CC BY, credited on the home page)
         </span>
       </div>
     </footer>

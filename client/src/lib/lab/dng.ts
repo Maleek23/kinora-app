@@ -2,7 +2,8 @@
  * Minimal DNG / Apple ProRAW reader for the Lab.
  *
  * Reads the full-resolution raw image (LinearRaw, as ProRAW stores it, or a
- * Bayer CFA mosaic), applies the file's linearization, black and white levels,
+ * Bayer CFA mosaic, demosaiced at full resolution with Malvar-He-Cutler or at
+ * half resolution with 2x2 superpixels as a fast path), applies the file's linearization, black and white levels,
  * white balance and colour matrices, and returns scene-linear Rec.709 light.
  * No tone curve, sharpening or noise reduction is applied: the Lab's film
  * stocks develop the image instead of the camera's processing.
@@ -73,7 +74,7 @@ const T = {
 } as const;
 
 // ---------------------------------------------------------------- lossless JPEG (ITU T.81, process 14)
-interface Huff { lookup: Map<number, number>[] }
+interface Huff { lut: Uint32Array }
 
 function ljpegDecode(buf: Uint8Array): { w: number; h: number; comps: number; data: Uint16Array } {
   let p = 2, w = 0, h = 0, comps = 0, precision = 16, pred = 1, pt = 0;
@@ -91,10 +92,18 @@ function ljpegDecode(buf: Uint8Array): { w: number; h: number; comps: number; da
       let q = seg;
       while (q < end) {
         const id = buf[q] & 15; const counts = buf.subarray(q + 1, q + 17); q += 17;
-        const lookup: Map<number, number>[] = Array.from({ length: 17 }, () => new Map());
+        // 16-bit lookup: entry = (length << 8 | symbol) + 1 for every code prefix
+        const lut = new Uint32Array(65536);
         let code = 0;
-        for (let l = 1; l <= 16; l++) { for (let k = 0; k < counts[l - 1]; k++) lookup[l].set(code++, buf[q++]); code <<= 1; }
-        tables[id] = { lookup };
+        for (let l = 1; l <= 16; l++) {
+          for (let k = 0; k < counts[l - 1]; k++) {
+            const sym = buf[q++], lo = code << (16 - l), n = 1 << (16 - l);
+            if (lo + n <= 65536) lut.fill(((l << 8) | sym) + 1, lo, lo + n);
+            code++;
+          }
+          code <<= 1;
+        }
+        tables[id] = { lut };
       }
     } else if (marker === 0xc3) {
       precision = buf[seg]; h = (buf[seg + 1] << 8) | buf[seg + 2]; w = (buf[seg + 3] << 8) | buf[seg + 4]; comps = buf[seg + 5];
@@ -128,9 +137,11 @@ function ljpegDecode(buf: Uint8Array): { w: number; h: number; comps: number; da
   };
   const bits = (n: number) => { if (!n) return 0; fill(); const v = (bitBuf >>> (bitCnt - n)) & ((1 << n) - 1); bitCnt -= n; return v; };
   const decodeHuff = (t: Huff) => {
-    let code = 0;
-    for (let l = 1; l <= 16; l++) { code = (code << 1) | bits(1); const v = t.lookup[l].get(code); if (v !== undefined) return v; }
-    throw new DngError("This raw file's compressed data is damaged.");
+    fill();
+    const e = t.lut[(bitBuf >>> (bitCnt - 16)) & 0xffff];
+    if (!e) throw new DngError("This raw file's compressed data is damaged.");
+    bitCnt -= (e - 1) >> 8;
+    return (e - 1) & 0xff;
   };
   const diff = (t: Huff) => {
     const s = decodeHuff(t);
@@ -291,6 +302,24 @@ function gainAt(maps: GainMap[], x: number, y: number, c: number, areaW: number,
   return gain;
 }
 
+/** gainAt for a whole row of one plane: out[x] = product of every covering map's gain (1 elsewhere). */
+function rowGains(maps: GainMap[], y: number, c: number, areaW: number, areaH: number, out: Float64Array) {
+  out.fill(1);
+  for (const m of maps) {
+    if (y < m.top || y >= m.bottom || (y - m.top) % m.rowPitch) continue;
+    if (c < m.plane || c >= m.plane + m.planes) continue;
+    const mp = Math.min(c - m.plane, m.mapPlanes - 1);
+    const fv = Math.min(m.ptsV - 1, Math.max(0, ((y / areaH) - m.orV) / (m.spV || 1)));
+    const v0 = Math.floor(fv), v1 = Math.min(m.ptsV - 1, v0 + 1), tv = fv - v0;
+    const at = (v: number, h: number) => m.gains[(v * m.ptsH + h) * m.mapPlanes + mp];
+    for (let x = m.left; x < Math.min(m.right, out.length); x += m.colPitch) {
+      const fh = Math.min(m.ptsH - 1, Math.max(0, ((x / areaW) - m.orH) / (m.spH || 1)));
+      const h0 = Math.floor(fh), h1 = Math.min(m.ptsH - 1, h0 + 1), th = fh - h0;
+      out[x] *= (at(v0, h0) * (1 - th) + at(v0, h1) * th) * (1 - tv) + (at(v1, h0) * (1 - th) + at(v1, h1) * th) * tv;
+    }
+  }
+}
+
 // ---------------------------------------------------------------- decode
 export interface DecodedRaw {
   width: number; height: number;
@@ -303,7 +332,12 @@ export interface DecodedRaw {
 
 const HEADROOM = 4; // keep two stops above diffuse white
 
-export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<DecodedRaw> {
+export interface DecodeOptions {
+  /** "full" (default): full-resolution demosaic when it fits maxPixels. "half": fast 2x2 superpixels. */
+  demosaic?: "full" | "half";
+}
+
+export async function decodeDng(file: Blob, maxPixels = 25_000_000, opts: DecodeOptions = {}): Promise<DecodedRaw> {
   const ab = await file.arrayBuffer();
   const dv = new DataView(ab), bytes = new Uint8Array(ab);
   const bo = dv.getUint16(0);
@@ -340,8 +374,14 @@ export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<Dec
     let vals: Uint16Array, cw = tw, ch = th, cc = spp;
     if (comp === 7) {
       const j = ljpegDecode(chunk);
-      // Some writers pack two raw columns per JPEG component group
-      cc = spp; cw = (j.w * j.comps) / spp; ch = j.h; vals = j.data;
+      // The JPEG frame need not match the tile's shape: writers pack two raw
+      // columns per component group (w/2 × 2 comps) or two raw rows per JPEG
+      // row (2w × h/2, as DJI does). The samples are always the tile's pixels
+      // in raster order, so read them as a stream at the tile's own width.
+      const n = j.w * j.h * j.comps, rowLen = (tiled ? tw : W) * spp;
+      cc = spp; vals = j.data;
+      if (n % rowLen === 0) { cw = rowLen / spp; ch = n / rowLen; }
+      else { cw = (j.w * j.comps) / spp; ch = j.h; }
     } else {
       const src = comp === 8 ? await inflate(chunk) : chunk;
       const n = Math.min(cw * ch * cc, Math.floor((src.length * 8) / bps));
@@ -351,8 +391,13 @@ export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<Dec
       else { let bit = 0; for (let i = 0; i < n; i++) { let v = 0; for (let b = 0; b < bps; b++, bit++) v = (v << 1) | ((src[bit >> 3] >> (7 - (bit & 7))) & 1); vals[i] = v; } }
       if (g(T.predictor, 1) === 2) for (let y = 0; y < ch; y++) for (let x = 1; x < cw; x++) for (let c = 0; c < cc; c++) { const i = (y * cw + x) * cc + c; vals[i] = (vals[i] + vals[i - cc]) & 0xffff; }
     }
-    for (let y = 0; y < ch && y0 + y < H; y++) for (let x = 0; x < cw && x0 + x < W; x++) for (let c = 0; c < cc; c++)
-      samples[((y0 + y) * W + x0 + x) * spp + c] = vals[(y * cw + x) * cc + c];
+    // Copy whole rows (clipped to the frame) into place
+    const rowW = Math.min(cw, W - x0) * cc;
+    for (let y = 0; y < ch && y0 + y < H; y++) {
+      const from = y * cw * cc;
+      if (from + rowW > vals.length) break;
+      samples.set(vals.subarray(from, from + rowW), ((y0 + y) * W + x0) * spp);
+    }
   }
 
   // Valid image area: ActiveArea (top, left, bottom, right) then DefaultCrop
@@ -392,30 +437,112 @@ export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<Dec
   const M = cameraMatrix(t.size ? new Map([...root, ...t]) : root, 3);
   const ev = 2 ** (root.get(T.baselineExposure)?.[0] ?? t.get(T.baselineExposure)?.[0] ?? 0);
 
-  // Demosaic CFA by 2x2 superpixels (half resolution); LinearRaw is already RGB.
-  // The CFA pattern is defined from the active area's origin; superpixels stay
-  // on whole 2x2 cells of it.
+  // CFA demosaic. Full resolution uses Malvar-He-Cutler (gradient-corrected
+  // bilinear) when the frame fits the pixel budget; otherwise, or when the
+  // fast path is asked for, 2x2 superpixels give a half-resolution image.
+  // LinearRaw is already RGB. The CFA pattern is defined from the active
+  // area's origin.
   let ox0 = aLeft + cx0, oy0 = aTop + cy0, cropW = cw0, cropH = ch0;
   let outW = cropW, outH = cropH, step = 1;
   let cfaAt: ((x: number, y: number) => number) | null = null;
+  let full = false;
   if (cfa) {
     const dim = t.get(T.cfaDim) ?? [2, 2], pat = t.get(T.cfaPattern) ?? [0, 1, 1, 2];
     if (dim[0] !== 2 || dim[1] !== 2) throw new DngError("This DNG's colour filter layout isn't supported (only 2×2 Bayer).");
     cfaAt = (x, y) => pat[((y - aTop) & 1) * 2 + ((x - aLeft) & 1)];
-    if ((ox0 - aLeft) & 1) { ox0++; cropW--; }
-    if ((oy0 - aTop) & 1) { oy0++; cropH--; }
-    outW = cropW >> 1; outH = cropH >> 1;
+    full = opts.demosaic !== "half" && cropW * cropH <= maxPixels && pat.every((c, i) => c === [0, 1, 1, 2][i] || c === [2, 1, 1, 0][i] || c === [1, 0, 2, 1][i] || c === [1, 2, 0, 1][i]);
+    if (!full) {
+      if ((ox0 - aLeft) & 1) { ox0++; cropW--; }
+      if ((oy0 - aTop) & 1) { oy0++; cropH--; }
+      outW = cropW >> 1; outH = cropH >> 1;
+    }
   }
   while ((outW / step) * (outH / step) > maxPixels) step++;
   const ow = Math.floor(outW / step), oh = Math.floor(outH / step);
   const enc = new Uint8Array(4097);
   for (let i = 0; i <= 4096; i++) { const v = i / 4096; enc[i] = Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)); }
+
+  // Full-resolution path: levelled mosaic over the active area, then MHC.
+  let mosaic: Float32Array | null = null, colour: Uint8Array | null = null;
+  if (full) {
+    mosaic = new Float32Array(areaW * areaH); colour = new Uint8Array(areaW * areaH);
+    const w0 = whites[0];
+    for (let y = 0; y < areaH; y++) {
+      const Y = y + aTop, by = (y % blackDim[0]) * blackDim[1], dv0 = dV && dV.length > y ? dV[y] : 0;
+      for (let x = 0; x < areaW; x++) {
+        const X = x + aLeft, i = y * areaW + x;
+        let v = samples[Y * W + X];
+        if (lin) v = lin[Math.min(lin.length - 1, v)];
+        const bi = (by + (x % blackDim[1])) * (perPlane ? spp : 1);
+        const b = (blacks[bi % blacks.length] ?? 0) + dv0 + (dH && dH.length > x ? dH[x] : 0);
+        mosaic[i] = (v - b) / Math.max(1, w0 - b);
+        colour[i] = cfaAt!(X, Y);
+      }
+    }
+    // Gain maps, applied map by map over the pixels each one covers
+    for (const m of gainMaps) {
+      if (m.plane > 0) continue;
+      const hs: number[] = [], h0s: number[] = [], h1s: number[] = [];
+      for (let x = m.left; x < Math.min(m.right, areaW); x += m.colPitch) {
+        const fh = Math.min(m.ptsH - 1, Math.max(0, ((x / areaW) - m.orH) / (m.spH || 1)));
+        const h0 = Math.floor(fh); h0s.push(h0); h1s.push(Math.min(m.ptsH - 1, h0 + 1)); hs.push(fh - h0);
+      }
+      for (let y = m.top; y < Math.min(m.bottom, areaH); y += m.rowPitch) {
+        const fv = Math.min(m.ptsV - 1, Math.max(0, ((y / areaH) - m.orV) / (m.spV || 1)));
+        const v0 = Math.floor(fv), v1 = Math.min(m.ptsV - 1, v0 + 1), tv = fv - v0;
+        const at = (v: number, h: number) => m.gains[(v * m.ptsH + h) * m.mapPlanes];
+        for (let k = 0, x = m.left; k < hs.length; k++, x += m.colPitch) {
+          const th = hs[k], a = h0s[k], b = h1s[k];
+          mosaic[y * areaW + x] *= (at(v0, a) * (1 - th) + at(v0, b) * th) * (1 - tv) + (at(v1, a) * (1 - th) + at(v1, b) * th) * tv;
+        }
+      }
+    }
+  }
+  // Mirror at the edges keeps the CFA phase (x and its reflection share parity).
+  const rx = (x: number) => (x < 0 ? -x : x >= areaW ? 2 * areaW - 2 - x : x);
+  const ry = (y: number) => (y < 0 ? -y : y >= areaH ? 2 * areaH - 2 - y : y);
+  const camFull = (x: number, y: number, out: number[]) => {
+    const m = mosaic!, w = areaW;
+    const i = y * w + x;
+    let l1, r1, u1, d1, l2, r2, u2, d2, ul, ur, dl, dr;
+    if (x >= 2 && y >= 2 && x < areaW - 2 && y < areaH - 2) {
+      l1 = m[i - 1]; r1 = m[i + 1]; u1 = m[i - w]; d1 = m[i + w];
+      l2 = m[i - 2]; r2 = m[i + 2]; u2 = m[i - 2 * w]; d2 = m[i + 2 * w];
+      ul = m[i - w - 1]; ur = m[i - w + 1]; dl = m[i + w - 1]; dr = m[i + w + 1];
+    } else {
+      const at = (dx: number, dy: number) => m[ry(y + dy) * w + rx(x + dx)];
+      l1 = at(-1, 0); r1 = at(1, 0); u1 = at(0, -1); d1 = at(0, 1);
+      l2 = at(-2, 0); r2 = at(2, 0); u2 = at(0, -2); d2 = at(0, 2);
+      ul = at(-1, -1); ur = at(1, -1); dl = at(-1, 1); dr = at(1, 1);
+    }
+    const c = colour![i], C = m[i];
+    const cross1 = l1 + r1 + u1 + d1, cross2 = l2 + r2 + u2 + d2, diag1 = ul + ur + dl + dr;
+    if (c === 1) {
+      // Green site: which of R/B sits left-right of it
+      const hc = colour![y * w + rx(x + 1)];
+      const h2 = l2 + r2, v2 = u2 + d2;
+      const horiz = (5 * C + 4 * (l1 + r1) - h2 - diag1 + 0.5 * v2) / 8;
+      const vert = (5 * C + 4 * (u1 + d1) - v2 - diag1 + 0.5 * h2) / 8;
+      out[1] = C;
+      out[hc] = horiz; out[2 - hc] = vert;
+    } else {
+      out[c] = C;
+      out[1] = (4 * C + 2 * cross1 - cross2) / 8;
+      out[2 - c] = (6 * C + 2 * diag1 - 1.5 * cross2) / 8;
+    }
+    for (let k = 0; k < 3; k++) if (out[k] < 0) out[k] = 0;
+  };
+  const tmp = [0, 0, 0];
+
   // Scene-linear camera RGB -> linear Rec.709 for one output pixel
   const pixel = (ox: number, oy: number): Vec3 => {
     const cam: Vec3 = [0, 0, 0]; let n = 0;
     for (let sy = 0; sy < step; sy++) for (let sx = 0; sx < step; sx++) {
-      const X = ox0 + (ox * step + sx) * (cfa ? 2 : 1), Y = oy0 + (oy * step + sy) * (cfa ? 2 : 1);
-      if (cfa) {
+      const X = ox0 + (ox * step + sx) * (cfa && !full ? 2 : 1), Y = oy0 + (oy * step + sy) * (cfa && !full ? 2 : 1);
+      if (full) {
+        camFull(X - aLeft, Y - aTop, tmp);
+        cam[0] += tmp[0]; cam[1] += tmp[1]; cam[2] += tmp[2];
+      } else if (cfa) {
         const cnt = [0, 0, 0], acc = [0, 0, 0];
         for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
           const c = cfaAt!(X + dx, Y + dy); if (c > 2) continue;
@@ -439,10 +566,57 @@ export async function decodeDng(file: Blob, maxPixels = 25_000_000): Promise<Dec
   const auto = meter(pixel, ow, oh, ev);
   const k = (ev * auto) / HEADROOM;
   const rgba = new Uint8ClampedArray(ow * oh * 4);
-  for (let oy = 0; oy < oh; oy++) for (let ox = 0; ox < ow; ox++) {
+  const q = (v: number) => enc[v <= 0 ? 0 : v >= 1 ? 4096 : Math.round(v * 4096)];
+  if (full) {
+    // Allocation-free loop for the full-resolution path
+    const [m0, m1, m2] = M.map(r => r.map(v => v * k));
+    for (let oy = 0; oy < oh; oy++) for (let ox = 0; ox < ow; ox++) {
+      camFull(ox0 - aLeft + ox, oy0 - aTop + oy, tmp);
+      const o = (oy * ow + ox) * 4, r = tmp[0], g = tmp[1], b = tmp[2];
+      rgba[o] = q(m0[0] * r + m0[1] * g + m0[2] * b);
+      rgba[o + 1] = q(m1[0] * r + m1[1] * g + m1[2] * b);
+      rgba[o + 2] = q(m2[0] * r + m2[1] * g + m2[2] * b);
+      rgba[o + 3] = 255;
+    }
+  } else if (!cfa) {
+    // LinearRaw: level row by row (gain maps evaluated once per row), averaging step x step blocks
+    const [m0, m1, m2] = M.map(r => r.map(v => v * k));
+    const rows = [0, 1, 2].map(() => new Float64Array(areaW));
+    const acc = new Float64Array(ow * 3), n = step * step;
+    for (let oy = 0; oy < oh; oy++) {
+      acc.fill(0);
+      for (let sy = 0; sy < step; sy++) {
+        const Y = oy0 + oy * step + sy, ay = Y - aTop;
+        if (gainMaps.length) for (let c = 0; c < 3; c++) rowGains(gainMaps, ay, c, areaW, areaH, rows[c]);
+        const by = (ay % blackDim[0]) * blackDim[1], dv0 = dV && dV.length > ay ? dV[ay] : 0;
+        for (let ox = 0; ox < ow; ox++) for (let sx = 0; sx < step; sx++) {
+          const X = ox0 + ox * step + sx, ax = X - aLeft, i = (Y * W + X) * spp;
+          for (let c = 0; c < 3; c++) {
+            let v = samples[i + c];
+            if (lin) v = lin[Math.min(lin.length - 1, v)];
+            const bi = (by + (ax % blackDim[1])) * (perPlane ? spp : 1) + (perPlane ? c : 0);
+            let b = blacks[bi % blacks.length] ?? 0;
+            if (dH && dH.length > ax) b += dH[ax];
+            b += dv0;
+            const w = whites[c % whites.length];
+            let out = (v - b) / Math.max(1, w - b);
+            if (gainMaps.length) out *= rows[c][ax];
+            acc[ox * 3 + c] += out;
+          }
+        }
+      }
+      for (let ox = 0; ox < ow; ox++) {
+        const o = (oy * ow + ox) * 4, r = acc[ox * 3] / n, g = acc[ox * 3 + 1] / n, bb = acc[ox * 3 + 2] / n;
+        rgba[o] = q(m0[0] * r + m0[1] * g + m0[2] * bb);
+        rgba[o + 1] = q(m1[0] * r + m1[1] * g + m1[2] * bb);
+        rgba[o + 2] = q(m2[0] * r + m2[1] * g + m2[2] * bb);
+        rgba[o + 3] = 255;
+      }
+    }
+  } else for (let oy = 0; oy < oh; oy++) for (let ox = 0; ox < ow; ox++) {
     const rgb = pixel(ox, oy);
     const o = (oy * ow + ox) * 4;
-    for (let c = 0; c < 3; c++) rgba[o + c] = enc[Math.max(0, Math.min(4096, Math.round(rgb[c] * k * 4096)))];
+    for (let c = 0; c < 3; c++) rgba[o + c] = q(rgb[c] * k);
     rgba[o + 3] = 255;
   }
   return { width: ow, height: oh, rgba, gain: HEADROOM, orientation: root.get(T.orientation)?.[0] ?? 1 };

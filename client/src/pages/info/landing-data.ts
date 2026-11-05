@@ -3,7 +3,8 @@
  * a real Kinora render made by scripts/landing/render-media.mjs (same look
  * LUT and WebGL texture pass as Develop); the live darkroom runs that engine
  * in the page. Sources: "Tears of Steel" 4K masters (CC BY 3.0, Blender
- * Foundation) and CC0 RAW files from raw.pixls.us.
+ * Foundation), CC0 RAW files from raw.pixls.us and CC0 / public-domain / CC BY
+ * photos from Wikimedia Commons (credited on the page).
  *
  * Counts are checked against the engine by scripts/landing/check-counts.ts.
  */
@@ -31,6 +32,7 @@ export const RAW_FRAMES: RawFrame[] = [
   { id: "tallinn", label: "Old town", camera: "Hasselblad L1D-20c", alt: "Tallinn's old town from above: red roofs, a church spire and the sea", look: "kinora-k1", lookName: "K-1 Kinora Print", note: "Day cine negative on a projection print, timed a little warm." },
   { id: "dunes", label: "Dunes", camera: "Ricoh GR III", alt: "A sandy path through dune grass toward the sea under evening clouds", look: "film-p400", lookName: "P-400 Portrait", note: "Portrait negative, lab scanned. Soft contrast, warm grass." },
   { id: "cellar", label: "Cellar", camera: "Samsung Galaxy S23", alt: "Oak barrels stacked on wooden racks in a cellar, one stencilled BRANDY", look: "film-m250", lookName: "M-250 Cine Mono", note: "B&W cine negative on B&W print film: the wood grain and the stencils carry it." },
+  { id: "drone", label: "Drone", camera: "DJI FC4382", alt: "A hilltop castle above a forested valley, seen from a drone late in the day", look: "style-golden-hour", lookName: "Golden Hour", note: "Late-sun grade on a drone DNG: warm highlights, deep green shade, the sky kept soft." },
 ];
 
 /** Shoot's look dial (ids in pipeline.ts LOOKS; names checked by check-counts.ts). */

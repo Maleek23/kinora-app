@@ -11,6 +11,10 @@
  *   --testset <dir>   photos for the Cine Print distinctness check (PNG/JPEG/WebP;
  *                     an optional meta.json {"name": {"gain": n}} gives a RAW
  *                     preview's exposure gain). Default: the contact-sheet photos.
+ *   --sheet <dir>     pictures for the Cine Print contact sheet: <dir>/sheet.json
+ *                     {"images": [{"file": "a.png", "label": "Skin"}], "credits": "..."}
+ *                     (files relative to <dir>; only CC0 / CC BY pictures, since the
+ *                     sheet ships inside the pack). Default: the frames listed below.
  *   --no-zip          leave the folders, skip the zips
  *
  * Every .cube is checked against the engine after it is written (realistic
@@ -179,13 +183,18 @@ async function resolvePacks() {
 // ------------------------------------------------------------------ Cine Print pack
 
 /** Contact-sheet pictures: licensed media already in the repo. */
-const SHEET_IMAGES = [
+const DEFAULT_SHEET_IMAGES = [
   { file: "client/public/media/landing/src-bridge-2048.webp", label: "Day exterior" },
   { file: "client/public/media/landing/src-closeup-2048.webp", label: "Skin" },
   { file: "client/public/media/landing/src-lamp-2048.webp", label: "Lamplight interior" },
   { file: "client/public/media/landing/raw-tallinn-before-2048.webp", label: "Landscape (RAW)" },
 ];
-const SHEET_CREDITS = "Pictures: three frames from \"Tears of Steel\", (CC) Blender Foundation, mango.blender.org, CC BY 3.0; Tallinn old town, a Hasselblad L1D-20c DNG from raw.pixls.us released CC0 (public domain), developed neutrally in Kinora. Only resized and cropped before the looks were applied.";
+const DEFAULT_SHEET_CREDITS = "Pictures: three frames from \"Tears of Steel\", (CC) Blender Foundation, mango.blender.org, CC BY 3.0; Tallinn old town, a Hasselblad L1D-20c DNG from raw.pixls.us released CC0 (public domain), developed neutrally in Kinora. Only resized and cropped before the looks were applied.";
+
+const sheetDir = opt("--sheet");
+const sheetSpec: { images: { file: string; label: string }[]; credits: string } | null = sheetDir ? JSON.parse(fs.readFileSync(path.join(sheetDir, "sheet.json"), "utf8")) : null;
+const SHEET_IMAGES = sheetSpec ? sheetSpec.images.map(i => ({ file: path.resolve(sheetDir!, i.file), label: i.label })) : DEFAULT_SHEET_IMAGES;
+const SHEET_CREDITS = sheetSpec ? sheetSpec.credits : DEFAULT_SHEET_CREDITS;
 
 const CINE_INPUTS: (CineInput & { inp: Input; tag: string })[] = [
   { folder: "Rec.709 video (phones, DJI Normal, any editor)", tag: "Rec.709 video", inp: { space: null },
@@ -229,7 +238,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 async function contactSheet(rows: { name: string; lut: Lut3D }[], file: string) {
   const TW = 400, TH = 168, LW = 380, GAP = 6, RH = TH + GAP, HEAD = 120, FOOT = 70;
   const W = LW + SHEET_IMAGES.length * (TW + GAP) + GAP;
-  const srcs = await Promise.all(SHEET_IMAGES.map(s => loadRgb(path.join(ROOT, s.file), TW, TH)));
+  const srcs = await Promise.all(SHEET_IMAGES.map(s => loadRgb(path.resolve(ROOT, s.file), TW, TH)));
   const comp: sharp.OverlayOptions[] = [];
   const all = [{ name: "Original (no LUT)", lut: null as Lut3D | null }, ...rows];
   const H = HEAD + all.length * RH + FOOT;
@@ -267,7 +276,7 @@ async function distinctness(ids: string[], names: string[]) {
   if (dir) {
     const meta = fs.existsSync(path.join(dir, "meta.json")) ? JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")) : {};
     files = fs.readdirSync(dir).filter(f => /\.(png|jpe?g|webp|tiff?)$/i.test(f)).sort().map(f => ({ file: path.join(dir, f), gain: meta[f.replace(/\.[^.]+$/, "")]?.gain }));
-  } else files = SHEET_IMAGES.map(s => ({ file: path.join(ROOT, s.file) }));
+  } else files = SHEET_IMAGES.map(s => ({ file: path.resolve(ROOT, s.file) }));
   const imgs = await Promise.all(files.map(async f => ({ ...f, d: (await sharp(f.file).resize({ height: 160 }).removeAlpha().toColourspace("srgb").raw().toBuffer()) })));
   const labs: Vec3[][] = [];
   for (const id of ids) {

@@ -4,7 +4,7 @@ import { Footer } from "@/components/layout/Footer";
 import {
   CAMERAS, COUNTS, EXPORTS, FAMILIES, LIBRARY, RAWPIXLS_URL, RAW_FRAMES, ROUND_TRIP, TOS_CREDIT, TOS_URL,
 } from "./landing-data";
-import { RAW_SOURCES } from "./landing-media";
+import { PHOTO_SOURCES, RAW_SOURCES } from "./landing-media";
 import { Picture, largest, mediaEntry, sized } from "./landing/Picture";
 import { Split } from "./landing/Split";
 import { SectionNav } from "./landing/SectionNav";
@@ -345,6 +345,9 @@ export default function Landing() {
                 const s = RAW_SOURCES[f.id as keyof typeof RAW_SOURCES];
                 return <span key={f.id}>{j ? ", " : ""}<a href={s?.url ?? RAWPIXLS_URL} target="_blank" rel="noopener noreferrer">{f.camera}</a></span>;
               })} from <a href={RAWPIXLS_URL} target="_blank" rel="noopener noreferrer">raw.pixls.us</a>, CC0.
+              Photos from Wikimedia Commons: {Object.values(PHOTO_SOURCES).map((p, j) => (
+                <span key={p.page}>{j ? "; " : ""}<a href={p.page} target="_blank" rel="noopener noreferrer">{p.title}</a>, {p.author}, {p.license}</span>
+              ))}.
               Film datasheet data and the spectral simulation are adapted from{" "}
               <a href="https://github.com/JanLohse/spectral_film_lut" target="_blank" rel="noopener noreferrer">spectral_film_lut</a> by J. Lohse (MIT).
               Look and stock names are Kinora's own; edge codes are Kinora's, not any manufacturer's.

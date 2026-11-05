@@ -18,6 +18,12 @@
  *  - RAW: DNG files from raw.pixls.us, each released CC0 (public domain) by its
  *    uploader. The sha256 of every file is checked against the site's listing,
  *    and the DNG is decoded by Kinora's own decoder (client/src/lib/lab/dng.ts).
+ *  - Photos: JPEGs from Wikimedia Commons under CC0, public domain or CC BY
+ *    (never BY-SA, so the bundle carries no share-alike terms). Each file's
+ *    licence is read from its Commons file page (API extmetadata) at render
+ *    time, the file's sha1 must still be the one listed here (same upload),
+ *    and the picture is fetched as Commons' standard 1920 px rendition (the
+ *    cards are 560 px; originals are rate-limited for scripted downloads).
  *
  * Options:
  *   --cache <dir>   where downloads and intermediate PNGs go (default: OS temp)
@@ -65,19 +71,35 @@ const RAWS = {
   tallinn: { id: 3009, file: "Hasselblad - L1D-20c - 16bit (3:2).DNG", camera: "Hasselblad L1D-20c", sha256: null },
   dunes: { id: 3115, file: "Ricoh - GR III - 14bit (3:2).DNG", camera: "Ricoh GR III", sha256: null },
   cellar: { id: 6697, file: "Samsung - Galaxy S23 - 4:3.dng", camera: "Samsung Galaxy S23", sha256: null },
+  // Drone RAW (one lossless-JPEG tile holding two raw rows per JPEG row). Half-res keeps the page light.
+  drone: { id: 7823, file: "DJI - FC4382 - 16bit (4:3).DNG", camera: "DJI FC4382 (drone)", sha256: null, maxPixels: 4_000_000 },
 };
+/** Wikimedia Commons photos: file title, the sha1 Commons lists, and the credit shown on the page. */
+const PHOTOS = {
+  "deep-portrait": { title: "Kojo Soboh.jpg", sha1: "265fcc22e456ffd18b5531d7ff45339153bc410f", what: "Portrait, studio", focus: [0.5, 0.3] },
+  "kuria": { title: "Kenyan woman (Kuria tribe).jpg", sha1: "4a4588ee3543473df2f11dcbbdb64789e1507e70", what: "Portrait, daylight", focus: [0.5, 0.4] },
+  "guarani": { title: "Portrait of a Guarani-Kaiowa woman - 2015 (22136514193).jpg", sha1: "5b2091ab76bcae4c6d85d689ec9f2e02ddbedfb7", what: "Portrait, overcast", focus: [0.5, 0.35] },
+  "redhead": { title: "Woman redhead natural portrait 1.jpg", sha1: "d09d27190efd977d6f546de7bdd92c5b0361ad62", what: "Portrait, soft daylight", focus: [0.5, 0.5] },
+  "crew": { title: "Artemis 2 Crew Portrait.jpg", sha1: "878df05db46a86437cfdb4c97c96899d9721ebb1", what: "Group portrait, studio", focus: [0.5, 0.3] },
+  "hk-night": { title: "Hong Kong night street.jpg", sha1: "85e5e940660d7d9e804691766098373dedc465c0", what: "Night street, neon", focus: [0.5, 0.5] },
+  "kabukicho": { title: "Kabukicho red gate and colorful neon street signs at night 01.jpg", sha1: "72164e7350e8a8cd334eababe4572a4d249a954c", what: "Night street, neon", focus: [0.5, 0.5] },
+  "dish": { title: "Chef's special fish dish at a restaurant.jpg", sha1: "47a7b2cadde76b334c1b587d51c6bf080943c021", what: "Food", focus: [0.45, 0.5] },
+  "concrete": { title: "1972 copenhagen brutalism, concrete parking ramp, glostrup, denmark (4732736908).jpg", sha1: "c6323cba4c3ecd9241c41be7a6308df5a799285b", what: "Concrete architecture", focus: [0.5, 0.45] },
+};
+const UA = { "user-agent": "KinoraLandingMedia/1.0 (https://github.com/Viral-Ad-Media/Agentor-AI)" };
 
 async function download(url, dest) {
   if (fs.existsSync(dest)) return;
   for (let attempt = 1; ; attempt++) {
     try {
-      const r = await fetch(url);
+      const r = await fetch(url, { headers: UA });
+      if (r.status === 429) { await new Promise(res => setTimeout(res, 1000 * (Number(r.headers.get("retry-after")) || 30) + 2000)); if (attempt < 8) continue; }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       fs.writeFileSync(dest + ".part", Buffer.from(await r.arrayBuffer()));
       fs.renameSync(dest + ".part", dest);
       return;
     } catch (e) {
-      if (attempt >= 4) throw new Error(`download failed: ${url}: ${e.message}`);
+      if (attempt >= 8) throw new Error(`download failed: ${url}: ${e.message}`);
       await new Promise(res => setTimeout(res, 2000 * attempt));
     }
   }
@@ -113,10 +135,32 @@ for (const [name, r] of Object.entries(RAWS)) {
   downloads.push(dest);
 }
 
+// Commons: licence from the file page's metadata, then the file itself, sha1-checked
+const BUNDLE_OK = /^(CC0|Public domain|CC BY [0-9.]+)$/i; // CC BY-SA and NC are refused
+for (const [name, ph] of Object.entries(PHOTOS)) {
+  const api = `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|sha1|extmetadata&iiurlwidth=1920&titles=${encodeURIComponent("File:" + ph.title)}`;
+  let info;
+  for (let attempt = 1; ; attempt++) {
+    const r = await fetch(api, { headers: UA });
+    if (r.ok) { info = Object.values((await r.json()).query.pages)[0].imageinfo[0]; break; }
+    if (attempt >= 8) throw new Error(`Commons API failed for ${ph.title}: HTTP ${r.status}`);
+    await new Promise(res => setTimeout(res, 1000 * (Number(r.headers.get("retry-after")) || 20) + 2000));
+  }
+  const md = k => (info.extmetadata[k]?.value ?? "").replace(/<[^>]+>/g, "").trim();
+  ph.license = md("LicenseShortName"); ph.author = md("Artist").replace(/\s+/g, " "); ph.page = info.descriptionurl; ph.url = info.thumburl ?? info.url;
+  if (!BUNDLE_OK.test(ph.license)) throw new Error(`${ph.title} is ${ph.license}, not CC0 / public domain / CC BY`);
+  if (info.sha1 !== ph.sha1) throw new Error(`${ph.title}: Commons now lists a different file (sha1 ${info.sha1})`);
+  const dest = path.join(CACHE, `${name}.jpg`);
+  await download(ph.url, dest);
+  downloads.push(dest);
+  await new Promise(res => setTimeout(res, 1500)); // be gentle with Commons
+  console.log("photo", name, ph.license);
+}
+
 // ---------------------------------------------------------------- what to render
 const jobs = [];
 /** out: base name; img: source file in CACHE; look + extra: Lab params; enc: encode plan. */
-const job = (out, img, look, extra, enc) => jobs.push({ out, img, look, extra, enc });
+const job = (out, img, look, extra, enc, maxPixels) => jobs.push({ out, img, look, extra, enc, maxPixels });
 const copy = (out, img, enc) => jobs.push({ out, img, copy: true, enc });
 
 const FULL = ["avif", "webp", "jpg"];
@@ -131,23 +175,27 @@ for (const f of Object.keys(FRAMES)) copy(`src-${f}`, `${f}.png`, [{ widths: [12
 const FALLBACK = { lamp: "kinora-k1", canal: "film-p400", bridge: "kinora-k1", closeup: "film-p400", trio: "film-500t" };
 for (const [f, l] of Object.entries(FALLBACK)) job(`fb-${f}`, `${f}.png`, l, {}, [{ widths: [1280], fmts: ["webp"] }]);
 // RAW in, film out: Kinora Neutral (a straight development of the RAW) next to a film look
-const RAW_LOOKS = { tallinn: ["kinora-k1", {}], dunes: ["film-p400", {}], cellar: ["film-m250", {}] };
+const RAW_LOOKS = { tallinn: ["kinora-k1", {}], dunes: ["film-p400", {}], cellar: ["film-m250", {}], drone: ["style-golden-hour", {}] };
 const RAW_ENC = [{ native: true, widths: [800, 1280, 2048], fmts: ["avif", "webp"], jpgWidths: [1280], fmts2: ["jpg"] }];
 for (const [r, [look, extra]] of Object.entries(RAW_LOOKS)) {
-  job(`raw-${r}-before`, `${r}.dng`, "neutral", { grain: 0, halation: 0 }, RAW_ENC);
-  job(`raw-${r}-after`, `${r}.dng`, look, extra, RAW_ENC);
+  job(`raw-${r}-before`, `${r}.dng`, "neutral", { grain: 0, halation: 0 }, RAW_ENC, RAWS[r].maxPixels);
+  job(`raw-${r}-after`, `${r}.dng`, look, extra, RAW_ENC, RAWS[r].maxPixels);
 }
-// Looks library: one real render per family, plus film stocks (portrait crops)
+// Looks library: one real render per family, plus film stocks (portrait crops), on
+// film frames and on photos of varied scenes and skin tones
 const LIB = [
-  ["style-teal-orange", "canal"], ["film-250d", "canal"], ["style-golden-hour", "bridge", 0.75], ["style-lith", "closeup"],
-  ["style-ccd", "canal"], ["film-inst", "trio"], ["style-editorial", "closeup"], ["style-day-night", "bridge"],
-  ["style-airy-japanese", "canal"], ["film-m400", "lamp"], ["style-pastel", "bridge", 0.75], ["style-expired", "bridge"],
-  ["film-k64", "canal"], ["style-sodium", "lamp"], ["style-vhs", "trio"], ["film-e100", "bridge", 0.75],
-  ["style-cyanotype", "canal"], ["film-p160", "closeup"],
+  ["style-teal-orange", "canal"], ["film-250d", "crew"], ["style-golden-hour", "guarani"], ["style-lith", "closeup"],
+  ["style-ccd", "kabukicho"], ["film-inst", "redhead"], ["style-editorial", "deep-portrait"], ["style-day-night", "bridge"],
+  ["style-airy-japanese", "canal"], ["film-m400", "concrete"], ["style-pastel", "bridge", 0.75], ["style-expired", "bridge"],
+  ["film-k64", "dish"], ["style-sodium", "hk-night"], ["style-vhs", "trio"], ["film-e100", "bridge", 0.75],
+  ["style-cyanotype", "canal"], ["film-p160", "kuria"],
 ];
 /** Where the subject sits across each frame (0..1), for the portrait crops. */
 const FOCUS = { bridge: 0.27, canal: 0.4, trio: 0.5, closeup: 0.74, lamp: 0.57 };
-for (const [l, ph, f] of LIB) job(`lib-${l}`, `${ph}.png`, l, {}, [{ aspect: 4 / 5, focus: f ?? FOCUS[ph], widths: [560], fmts: FULL }]);
+for (const [l, ph, f] of LIB) {
+  const photo = PHOTOS[ph];
+  job(`lib-${l}`, photo ? `${ph}.jpg` : `${ph}.png`, l, {}, [{ aspect: 4 / 5, focus: f ?? photo?.focus[0] ?? FOCUS[ph], focusY: photo?.focus[1], widths: [560], fmts: FULL }]);
+}
 // Shoot: the viewfinder crop, one per stop on the look dial
 const DIAL = ["kinora-k1", "film-500t", "film-p400", "film-v50", "film-inst", "film-m250"];
 for (const l of DIAL) job(`shoot-${l}`, "canal.png", l, {}, [{ crop: { left: 1163, top: 0, width: 960, height: 1714 }, widths: [600], fmts: FULL }]);
@@ -162,7 +210,7 @@ fs.writeFileSync(path.join(CACHE, "index.html"), '<!doctype html><script src="ha
 const server = http.createServer((req, res) => {
   const f = path.join(CACHE, decodeURIComponent(req.url.split("?")[0]));
   if (!f.startsWith(CACHE) || !fs.existsSync(f)) { res.writeHead(404).end(); return; }
-  const type = f.endsWith(".html") ? "text/html" : f.endsWith(".js") ? "text/javascript" : f.endsWith(".png") ? "image/png" : "application/octet-stream";
+  const type = f.endsWith(".html") ? "text/html" : f.endsWith(".js") ? "text/javascript" : f.endsWith(".png") ? "image/png" : f.endsWith(".jpg") ? "image/jpeg" : "application/octet-stream";
   res.writeHead(200, { "content-type": type });
   fs.createReadStream(f).pipe(res);
 }).listen(0);
@@ -185,10 +233,15 @@ async function encode(buf, enc, out) {
     const meta = await sharp(buf).metadata();
     let w0 = meta.width, h0 = meta.height;
     if (e.crop) { img = img.extract(e.crop); w0 = e.crop.width; h0 = e.crop.height; }
-    if (e.aspect) {
+    if (e.aspect && Math.round(h0 * e.aspect) <= w0) {
       const w = Math.round(h0 * e.aspect);
       const left = Math.round(Math.min(w0 - w, Math.max(0, (e.focus ?? 0.5) * w0 - w / 2)));
       img = img.extract({ left, top: 0, width: w, height: h0 }); w0 = w;
+    } else if (e.aspect) {
+      // Taller than the card: keep the width, crop the height around focusY
+      const h = Math.round(w0 / e.aspect);
+      const top = Math.round(Math.min(h0 - h, Math.max(0, (e.focusY ?? 0.4) * h0 - h / 2)));
+      img = img.extract({ left: 0, top, width: w0, height: h }); h0 = h;
     }
     const base = await img.png({ compressionLevel: 1 }).toBuffer();
     const name = out + (e.suffix ?? "");
@@ -216,7 +269,7 @@ for (const j of jobs) {
   if (ONLY && !j.out.startsWith(ONLY)) continue;
   const src = path.join(CACHE, j.img);
   if (j.copy) { await encode(fs.readFileSync(src), j.enc, j.out); n++; continue; }
-  const url = await page.evaluate(([u, l, e]) => window.renderLook(u, l, e), [`/${j.img}`, j.look, j.extra]);
+  const url = await page.evaluate(([u, l, e, mp]) => window.renderLook(u, l, e, 7, mp), [`/${j.img}`, j.look, j.extra, j.maxPixels ?? 16_000_000]);
   await encode(Buffer.from(url.split(",")[1], "base64"), j.enc, j.out);
   if (++n % 5 === 0) console.log(n, "rendered");
 }
@@ -233,6 +286,7 @@ fs.writeFileSync(MANIFEST, `// Generated by scripts/landing/render-media.mjs. Do
 export const MEDIA = ${JSON.stringify(all)} as const;
 export const RAW_SOURCES = ${JSON.stringify(Object.fromEntries(Object.entries(RAWS).map(([k, r]) => [k, { camera: r.camera, url: `https://raw.pixls.us/getfile.php/${r.id}/nice/${encodeURIComponent(r.file)}`, sha256: r.sha256 }])))} as const;
 export const TOS_FRAMES = ${JSON.stringify(FRAMES)} as const;
+export const PHOTO_SOURCES = ${JSON.stringify(Object.fromEntries(Object.entries(PHOTOS).map(([k, p]) => [k, { title: p.title.replace(/\.jpe?g$/i, "").replace(/ \(\d{6,}\)$/, ""), author: p.author, license: p.license, page: p.page, what: p.what }])))} as const;
 `);
 // A full run replaces the folder's contents
 if (!ONLY) for (const f of fs.readdirSync(OUT)) if (!written.has(f)) fs.rmSync(path.join(OUT, f));
