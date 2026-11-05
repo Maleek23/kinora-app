@@ -679,7 +679,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file], title: name }); return; } catch { /* fall back to download */ }
     }
-    download(blob, file.name);
+    await download(blob, file.name);
   };
 
   // Before/after export (the "Before / After" section of the export sheet)
