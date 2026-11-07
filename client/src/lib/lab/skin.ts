@@ -1,7 +1,7 @@
 /**
  * Adaptive skin: keeping faces believable under any look.
  *
- * Three tools, from the simplest (a pure colour transform that rides along in
+ * Three tools (plus deep skin detail), from the simplest (a pure colour transform that rides along in
  * every LUT) to the most adaptive (per image, needs the picture itself):
  *
  *  1. Skin line (in the LUT). Colours near the vectorscope skin line (the
@@ -20,6 +20,14 @@
  *     source skin hue and colourfulness comes back. A LUT can't carry this:
  *     it depends on where the faces are.
  *
+ *  2b. Deep skin detail (in the renderer, same mask). Contrasty looks often
+ *     darken deep skin far more than light skin (their toe is where deep skin
+ *     lives). Inside the mask, skin darker than a typically lit face is lifted
+ *     toward the look's own light-skin lightness ratio, so faces of every tone
+ *     keep detail and their relation to each other while blacks and everything
+ *     outside the mask keep the look's contrast (skincore.ts, Part 4). Like
+ *     Protect it is position-dependent, so it can't go into a .cube.
+ *
  *  3. Auto balance (per shot). The detected skin's average hue after the look
  *     is measured on a small copy of the photo (or a handful of video frames,
  *     pooled, so it never flickers) and the skin is turned toward the skin line
@@ -30,7 +38,8 @@
  */
 import { DEFAULT_PARAMS, bakeLut, type LabParams, type Vec3 } from "./pipeline";
 import {
-  MASK_GAIN, DEG, clamp01, fromOklab, oklab, protectLab, rotateLab, skinGate, skinLikelihood, skinSettings, targetHue, wrap, type SkinRender, type SkinSettings,
+  MASK_GAIN, DEG, fromOklab, oklab, protectLab, rotateLab, skinGate, skinLikelihood, skinSettings, targetHue, wrap, sampleLut, deepSkinRef, deepLiftLab,
+  type SkinRender, type SkinSettings,
 } from "./skincore";
 
 export * from "./skincore";
@@ -68,29 +77,12 @@ export function sourceLut(p: Partial<LabParams>): { data: Float32Array; size: nu
 export function skinRender(p: Partial<LabParams>, show = false): SkinRender | undefined {
   const s = skinSettings(p);
   const balance = s.auto * (p.skinAutoHue ?? 0);
-  if (s.protect <= 0 && Math.abs(balance) < 0.05 && !show) return undefined;
+  if (s.protect <= 0 && s.deep <= 0 && Math.abs(balance) < 0.05 && !show) return undefined;
   const { data, size } = sourceLut(p);
-  return { protect: s.protect, balance, range: s.range, show, lut: data, lutSize: size };
+  return { protect: s.protect, deep: s.deep, balance, range: s.range, show, lut: data, lutSize: size };
 }
 
 // ---------- CPU mirror (measurement, tests) ----------
-
-/** Trilinear lookup in a baked LUT (red fastest), sRGB codes in. */
-export function sampleLut(lut: Float32Array, size: number, c: Vec3): Vec3 {
-  const n = size - 1;
-  const x = clamp01(c[0]) * n, y = clamp01(c[1]) * n, z = clamp01(c[2]) * n;
-  const x0 = Math.min(n - 1, Math.floor(x)), y0 = Math.min(n - 1, Math.floor(y)), z0 = Math.min(n - 1, Math.floor(z));
-  const fx = x - x0, fy = y - y0, fz = z - z0;
-  const out: Vec3 = [0, 0, 0];
-  for (let k = 0; k < 8; k++) {
-    const dx = k & 1, dy = (k >> 1) & 1, dz = (k >> 2) & 1;
-    const w = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
-    if (!w) continue;
-    const i = (((z0 + dz) * size + (y0 + dy)) * size + (x0 + dx)) * 3;
-    out[0] += lut[i] * w; out[1] += lut[i + 1] * w; out[2] += lut[i + 2] * w;
-  }
-  return out;
-}
 
 /** Separable box blur (two passes ≈ a soft Gaussian) of a w×h float map. */
 function blurMap(m: Float32Array, w: number, h: number, r: number): Float32Array {
@@ -121,7 +113,8 @@ export interface SkinPass {
  * codes, `look` the full look LUT, `src` the neutral source LUT.
  */
 export function skinPassCpu(px: Uint8ClampedArray | Uint8Array, w: number, h: number, look: { data: Float32Array; size: number },
-  src: { data: Float32Array; size: number }, s: Pick<SkinSettings, "protect" | "range">, balanceDeg = 0, channels = 4): SkinPass {
+  src: { data: Float32Array; size: number }, s: Pick<SkinSettings, "protect" | "range"> & { deep?: number }, balanceDeg = 0, channels = 4): SkinPass {
+  const deep = s.deep ?? 0, ref = deep > 0 ? deepSkinRef(look, src) : 1;
   const n = w * h, lik = new Float32Array(n), srcLab: Vec3[] = new Array(n), lookOut: Vec3[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const c: Vec3 = [px[i * channels] / 255, px[i * channels + 1] / 255, px[i * channels + 2] / 255];
@@ -138,6 +131,7 @@ export function skinPassCpu(px: Uint8ClampedArray | Uint8Array, w: number, h: nu
     let o = lookOut[i];
     if (m > 0) {
       let lab = protectLab(oklab(o), srcLab[i], s.protect * m);
+      lab = deepLiftLab(lab, srcLab[i][0], deep * m, ref);
       lab = rotateLab(lab, balanceDeg * m);
       o = fromOklab(lab);
     }

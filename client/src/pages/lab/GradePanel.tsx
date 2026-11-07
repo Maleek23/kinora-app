@@ -179,9 +179,10 @@ function SkinSection({ params, setParams, skin }: {
     : Math.abs(m.offset) < 1.5 ? `Skin found in ${pct(m.coverage)} of the frame. It already sits on the skin line.`
     : `Skin found in ${pct(m.coverage)} of the frame. Turned ${Math.round(Math.abs(m.offset * auto))}° toward the skin line (${m.offset > 0 ? "less red" : "less yellow"}).`;
   return (
-    <Section title="Skin" onReset={() => setParams({ skinProtect: 0, skinLine: 0, skinRange: 0.5, skinWarmth: 0, skinAuto: 0, skinBright: 0, skinSat: 0, skinTint: 0 })} testId="grade-skin">
+    <Section title="Skin" onReset={() => setParams({ skinProtect: 0, skinDeep: 0, skinLine: 0, skinRange: 0.5, skinWarmth: 0, skinAuto: 0, skinBright: 0, skinSat: 0, skinTint: 0 })} testId="grade-skin">
       <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Keeps faces believable under any look. Protect finds the skin in the original and brings part of its colour back; the look keeps its light and mood.</p>
       <Slider label="Protect" min={0} max={1} value={params.skinProtect ?? 0} onChange={v => setParams({ skinProtect: v })} percent />
+      <Slider label="Deep skin detail" min={0} max={1} value={params.skinDeep ?? 0} onChange={v => setParams({ skinDeep: v })} percent />
       <Slider label="Skin line" min={0} max={1} value={params.skinLine ?? 0} onChange={v => setParams({ skinLine: v })} percent />
       <Slider label="Hue range" min={0} max={1} defaultValue={0.5} value={params.skinRange ?? 0.5} onChange={v => setParams({ skinRange: v })} percent />
       <Slider label="Warmth" min={-1} max={1} value={params.skinWarmth ?? 0} onChange={v => setParams({ skinWarmth: v })} track="linear-gradient(90deg,#c46a7a,#9a9a9a,#d6a84a)" />
@@ -197,7 +198,7 @@ function SkinSection({ params, setParams, skin }: {
           <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={skin.mask} onChange={e => skin.setMask(e.target.checked)} data-testid="skin-mask" />
         </label>
       )}
-      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Skin line pulls skin-coloured hues together and tames over-saturated skin; Hue range sets how wide that band is and Warmth leans the target rosier or more golden. Those three are pure colour, so they go into LUT exports. Protect and Auto balance need to see the picture: they're in photo, video and before/after exports, not in .cube files.</p>
+      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Skin line pulls skin-coloured hues together and tames over-saturated skin; Hue range sets how wide that band is and Warmth leans the target rosier or more golden. Deep skin detail stops a contrasty look from crushing darker skin more than lighter skin: skin keeps the look's light-skin brightness ratio, while blacks and everything else keep the look's contrast. Skin line, Hue range and Warmth are pure colour, so they go into LUT exports. Protect, Deep skin detail and Auto balance need to see where the faces are: they're in photo, video and before/after exports, not in .cube files.</p>
       <More label="Fine-tune">
         <Slider label="Skin brightness" min={-1} max={1} value={params.skinBright ?? 0} onChange={v => setParams({ skinBright: v })} />
         <Slider label="Skin saturation" min={-1} max={1} value={params.skinSat ?? 0} onChange={v => setParams({ skinSat: v })} />

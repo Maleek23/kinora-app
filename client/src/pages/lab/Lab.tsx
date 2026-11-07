@@ -572,7 +572,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
       setSkinMeasure(meter.result(ss));
     }, 250);
     return () => { alive = false; clearTimeout(t); };
-  }, [skinAutoOn, colorKey, params.skinProtect, params.skinRange, srcSize.w, srcSize.h, item.blob]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [skinAutoOn, colorKey, params.skinProtect, params.skinDeep, params.skinRange, srcSize.w, srcSize.h, item.blob]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ratio = ASPECTS.find(a => a.id === params.aspect)?.ratio ?? null;
   const crop = cropFor(ratio, srcSize.w || 1, srcSize.h || 1);

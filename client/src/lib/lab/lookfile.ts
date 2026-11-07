@@ -83,7 +83,7 @@ export function readKinora(text: string): ReadResult {
     "leakType", "leakEdge", "leakSize", "leakPos", "leakDrift", "leakSprocket", "leakSeed", "layerInteraction",
     "textureBypass", "grainType", "clump", "grainShadows", "grainMids", "grainHighs", "printGrain", "crossover", "crossoverHue", "mottle",
     "mottleFreeze", "halationHue", "flicker", "edgeColor", "rolloff", "skinBright", "skinSat", "skinTint",
-    "skinProtect", "skinLine", "skinRange", "skinWarmth", "skinAuto",
+    "skinProtect", "skinLine", "skinRange", "skinWarmth", "skinAuto", "skinDeep",
     ...BODY_KEYS, ...PRINT_LAB_KEYS,
   ]));
   for (const [k, v] of Object.entries(raw.settings ?? {})) {

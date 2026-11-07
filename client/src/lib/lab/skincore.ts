@@ -47,10 +47,13 @@ export interface SkinSettings {
   warmth: number;
   /** 0..1 auto balance strength. */
   auto: number;
+  /** 0..1 deep skin detail: how far the look's extra darkening of dark skin is undone. */
+  deep: number;
 }
 export const skinSettings = (p: Partial<LabParams>): SkinSettings => ({
   protect: clamp01(p.skinProtect ?? 0), line: clamp01(p.skinLine ?? 0), range: clamp01(p.skinRange ?? 0.5),
   warmth: Math.max(-1, Math.min(1, p.skinWarmth ?? 0)), auto: clamp01(p.skinAuto ?? 0),
+  deep: clamp01(p.skinDeep ?? 0),
 });
 
 /** Width (degrees) of the skin hue band for a Hue range setting. */
@@ -121,12 +124,85 @@ export function rotateLab(c: Vec3, deg: number): Vec3 {
   return [c[0], c[1] * co - c[2] * si, c[1] * si + c[2] * co];
 }
 
+/** Trilinear lookup in a baked LUT (red fastest), sRGB codes in. */
+export function sampleLut(lut: Float32Array, size: number, c: Vec3): Vec3 {
+  const n = size - 1;
+  const x = clamp01(c[0]) * n, y = clamp01(c[1]) * n, z = clamp01(c[2]) * n;
+  const x0 = Math.min(n - 1, Math.floor(x)), y0 = Math.min(n - 1, Math.floor(y)), z0 = Math.min(n - 1, Math.floor(z));
+  const fx = x - x0, fy = y - y0, fz = z - z0;
+  const out: Vec3 = [0, 0, 0];
+  for (let k = 0; k < 8; k++) {
+    const dx = k & 1, dy = (k >> 1) & 1, dz = (k >> 2) & 1;
+    const w = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
+    if (!w) continue;
+    const i = (((z0 + dz) * size + (y0 + dy)) * size + (x0 + dx)) * 3;
+    out[0] += lut[i] * w; out[1] += lut[i + 1] * w; out[2] += lut[i + 2] * w;
+  }
+  return out;
+}
+
+/**
+ * Part 4, deep skin detail. Many contrasty looks darken dark skin far more than
+ * light skin: their toe sits where deep skin lives, so a face at OkLab L 0.4
+ * can lose a third of its lightness while a face at 0.7 loses a tenth, and
+ * the features run together. The look's own darkening of a typically lit face
+ * is the reference: deepSkinRef measures the look's lightness ratio (look /
+ * neutral source) on skin colours the neutral development puts at DEEP_REF_L
+ * (capped at 1, so skin is never made brighter than the source). Inside the
+ * skin mask, skin darker than that has its lightness pulled toward the same
+ * ratio of its own source lightness, by the slider amount, fading in below
+ * DEEP_TOP: deep skin keeps its tonal separation and the look's relation
+ * between light and dark faces, while blacks, hair, clothes and backgrounds
+ * (outside the mask) keep the look's full contrast, and lit light skin is left
+ * alone. Only lightness moves: hue and colourfulness stay what the look made
+ * of the skin (scaling them with the lift pushed the olive cast some looks
+ * give dark tones into deep faces). Per pixel and mask-driven, so like Protect it can't be part
+ * of a .cube: it depends on where the faces are.
+ */
+export const DEEP_REF_L = [0.58, 0.66, 0.74];
+/** Skin lighter than DEEP_TOP (source OkLab L) is left alone; the lift is full below DEEP_FULL. */
+const DEEP_TOP = 0.62, DEEP_FULL = 0.38;
+const refCache = new WeakMap<Float32Array, WeakMap<Float32Array, number>>();
+/** The look's lightness ratio on lit skin (see above), from the look LUT and the neutral source LUT (same inputs). */
+export function deepSkinRef(look: { data: Float32Array; size: number }, src: { data: Float32Array; size: number }): number {
+  let byLook = refCache.get(look.data);
+  const hit = byLook?.get(src.data);
+  if (hit !== undefined) return hit;
+  let sum = 0, n = 0;
+  for (const L0 of DEEP_REF_L) for (const [h, C] of [[42, 0.07], [55, 0.065], [65, 0.06]]) {
+    const base = fromOklab([L0, C * Math.cos(h * DEG), C * Math.sin(h * DEG)]).map(toLin) as Vec3;
+    // The source code the neutral development puts at L0 (bisect an exposure scale)
+    let lo = -4, hi = 3, code: Vec3 = [0, 0, 0], Ls = 0;
+    for (let it = 0; it < 22; it++) {
+      const m = (lo + hi) / 2, f = Math.pow(2, m);
+      code = base.map(v => toSrgb(v * f)) as Vec3;
+      Ls = oklab(sampleLut(src.data, src.size, code))[0];
+      if (Ls < L0) lo = m; else hi = m;
+    }
+    if (Math.abs(Ls - L0) > 0.02 || Math.max(...code) > 0.995) continue;
+    sum += oklab(sampleLut(look.data, look.size, code))[0] / Ls; n++;
+  }
+  const ref = n ? Math.min(1, Math.max(0.4, sum / n)) : 1;
+  if (!byLook) refCache.set(look.data, (byLook = new WeakMap()));
+  byLook.set(src.data, ref);
+  return ref;
+}
+/** Deep skin lift for one pixel: `look` OkLab after the look, `Ls` the neutral source lightness, k = amount × mask. */
+export function deepLiftLab(look: Vec3, Ls: number, k: number, ref: number): Vec3 {
+  if (k <= 0) return look;
+  const T = ref * Ls;
+  if (T <= look[0]) return look;
+  return [look[0] + (T - look[0]) * k * (1 - smooth(DEEP_FULL, DEEP_TOP, Ls)), look[1], look[2]];
+}
+
 /** What the renderer needs for protect, auto balance and the mask overlay. */
 export interface SkinRender {
   protect: number;
   /** Auto balance rotation inside the mask, degrees. */
   balance: number;
   range: number;
+  /** Deep skin detail amount (0 = off). */
+  deep: number;
   /** Show the mask as an overlay (Develop only, never exported). */
   show?: boolean;
   lut: Float32Array;
@@ -155,6 +231,11 @@ float skinLik(vec3 lab, float range) {
   float sd = d > 0.0 ? 14.0 + 12.0 * range : 22.0 + 16.0 * range;
   return exp(-(d / sd) * (d / sd)) * skSmooth(0.02, 0.045, r) * (1.0 - skSmooth(0.16, 0.24, r)) * skSmooth(0.006, 0.015, C)
     * skSmooth(0.1, 0.25, lab.x) * (1.0 - skSmooth(0.94, 0.995, lab.x));
+}
+vec3 skDeep(vec3 lk, float Ls, float k, float ref) {
+  float T = ref * Ls;
+  if (k <= 0.0 || T <= lk.x) return lk;
+  return vec3(lk.x + (T - lk.x) * k * (1.0 - skSmooth(${DEEP_FULL.toFixed(2)}, ${DEEP_TOP.toFixed(2)}, Ls)), lk.yz);
 }
 vec3 srcLut(vec3 c) {
   vec3 coord = clamp(c, 0.0, 1.0) * ((uSrcLutSize - 1.0) / uSrcLutSize) + 0.5 / uSrcLutSize;

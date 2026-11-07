@@ -89,6 +89,7 @@ export interface LabParams {
   skinRange?: number;    // 0..1 width of the hue band treated as skin (default 0.5)
   skinWarmth?: number;   // -1..1 skin target: rosier (-) or more golden (+)
   skinAuto?: number;     // 0..1 auto skin balance strength (measured per shot)
+  skinDeep?: number;     // 0..1 deep skin detail: undo the look's extra darkening of dark skin (inside the skin mask)
   /** Hidden: this shot's measured skin hue offset in degrees (auto balance). Never part of a look. */
   skinAutoHue?: number;
   /** Camera body (lens, diffusion filter, sensor, extras). Spatial: photo/video export and preview, not in LUTs. */
@@ -164,6 +165,11 @@ export function pickLook(p: LabParams, id: string): Partial<LabParams> {
     // The style's grade goes too, unless it has been edited (then it's the user's grade now)
     if (prevPreset.grade && JSON.stringify(p.grade) === JSON.stringify(prevPreset.grade)) out.grade = undefined;
   }
+  // Deep skin detail a film look is designed with follows the look, unless the user set their own
+  const prevStock = LOOKS.find(l => l.id === p.look), nextStock = LOOKS.find(l => l.id === id);
+  if (nextStock?.skinDeep !== undefined && Math.abs((p.skinDeep ?? 0) - (prevStock?.skinDeep ?? prevPreset?.skinDeep ?? 0)) < 1e-6) out.skinDeep = nextStock.skinDeep;
+  else if (prevStock?.skinDeep !== undefined && Math.abs((p.skinDeep ?? 0) - prevStock.skinDeep) < 1e-6)
+    out.skinDeep = nextStock?.skinDeep;
   // Print Lab overrides belong to the look they were set on: a new look starts from its own print
   const rec = out as Record<string, unknown>;
   for (const k of PRINT_LAB_KEYS) if (p[k] !== undefined) rec[k] = undefined;
@@ -211,6 +217,8 @@ export interface Stock {
   finish?: Finish;
   /** Texture the look is designed with; applied when the look is picked. */
   texture?: { grain: number; halation: number; grainSize?: number; halationRadius?: number };
+  /** Deep skin detail the look is designed with (film stocks; styles carry it in their preset). */
+  skinDeep?: number;
   /** Camera body / sensor settings applied when the look is picked (bodies and digital looks). */
   preset?: Partial<LabParams>;
   /** For bodies and styles: the look whose colour the body uses. */
@@ -311,7 +319,7 @@ export const FILM_LOOKS: Stock[] = [
   film("film-a100", "A-100 Holiday", "agfaVista100-scan", "Consumer European negative scan: bright reds, warm sun, holiday-snapshot color.", "Photo"),
   film("film-p400p", "P-400 Paper Print", "kodakPortra400-endura", "Portrait negative printed on color paper: richer reds, denser blacks, darkroom feel.", "Photo"),
   film("film-h400p", "H-400 Paper Print", "fujiPro400h-dp2", "Pastel negative printed on archival color paper: soft and clean with a paper-white glow.", "Photo"),
-  film("film-v50", "V-50 Saturated Slide", "fujiVelvia50-slide", "Slow, saturated slide film: deep blacks, vivid landscapes, little room in the highlights.", "Slide & Instant", { exposure: -0.3 }),
+  { ...film("film-v50", "V-50 Saturated Slide", "fujiVelvia50-slide", "Slow, saturated slide film: deep blacks, vivid landscapes, little room in the highlights.", "Slide & Instant", { exposure: -0.3 }), skinDeep: 0.7 },
   film("film-r100f", "R-100F Neutral Slide", "fujiProvia100f-slide", "Neutral slide film: accurate color with slide-film snap.", "Slide & Instant", { exposure: -0.3 }),
   film("film-e100d", "E-100D Clean Slide", "kodakEktachrome100d-slide", "Clean daylight slide film: crisp contrast, cool-neutral color, bright whites.", "Slide & Instant", { exposure: -0.3 }),
   film("film-k64", "K-64 Vintage Slide", "kodachrome64-slide", "The classic mid-century slide look: dense reds, deep shadows, warm vintage color.", "Slide & Instant", { exposure: -0.3 }),
@@ -406,7 +414,7 @@ export const BODY_KEYS = ["cornerSoft", "distortion", "lensFalloff", "flare", "m
 /** A whole camera: a film or digital look plus lens, filter and extras. Names are Kinora's own. */
 function body(id: string, name: string, baseId: string, note: string, preset: Partial<LabParams>): Stock {
   const base = [...FILM_LOOKS, ...DIGITAL].find(l => l.id === baseId)!;
-  return { ...base, id, name, note, section: "Bodies", baseId, preset, texture: undefined };
+  return { ...base, id, name, note, section: "Bodies", baseId, preset, texture: undefined, skinDeep: undefined };
 }
 const BODIES: Stock[] = [
   body("body-c35-day", "Compact 35 · Day", "film-p400", "A pocket 35mm film compact in daylight: soft corners, a little falloff, portrait film scanned at the lab.",
@@ -430,7 +438,7 @@ const BODIES: Stock[] = [
 const STYLES: Stock[] = STYLE_RECIPES.map(r => {
   const base = [...FILM_LOOKS, ...DIGITAL, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))].find(l => l.id === r.base);
   if (!base) throw new Error(`Style ${r.id}: unknown base ${r.base}`);
-  const st: Stock = { ...base, id: r.id, name: r.name, note: r.note, section: "Styles", family: r.family, baseId: r.base, grade: r.grade,
+  const st: Stock = { ...base, id: r.id, name: r.name, note: r.note, section: "Styles", family: r.family, baseId: r.base, grade: r.grade, skinDeep: undefined,
     preset: { ...r.preset, grade: r.grade } };
   // Print Lab recipe: the style's own negative, print and process. The base look's
   // display finish is tuned to its own negative and print, so it goes when either changes.

@@ -66,7 +66,7 @@ const CP = (code: string, name: string, neg: keyof typeof NEG, print: keyof type
 
 const CINE_PRINT: StyleRecipe[] = [
   CP("01", "Day Negative · Standard Print · Normal", "day", "standard", "normal", "The reference: daylight cine negative on the standard release print, normal process, neutral timing. Dense blacks, warm-neutral highlights, clean skin."),
-  CP("02", "Day Negative · Premium Print · Printed Dark", "day", "premium", "dark", "Daylight negative on the premium print, printed three points dark: deeper mid-tones, richer colour, a moodier day."),
+  CP("02", "Day Negative · Premium Print · Printed Dark", "day", "premium", "dark", "Daylight negative on the premium print, printed five points dark: deeper mid-tones, richer colour, a moodier day.", { printDensity: 5 }),
   CP("03", "Day Negative · Soft Print · Printed Cool & Light", "day", "soft", "coolLight", "Daylight negative on the soft print, printed two points cool and three points light: airy, gentle contrast, clean cool whites."),
   CP("04", "Night Negative · Standard Print · Printed Cool", "night", "standard", "cool", "Fast tungsten negative on the standard print, two points cool: blue-leaning night shadows, deep blacks, lamps still glow."),
   CP("05", "Night Negative · Premium Print · Printed Green", "night", "premium", "green", "Fast tungsten negative on the premium print with two points less green light: a green-cyan night like fluorescent and mercury street light."),
@@ -164,8 +164,8 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { cdlSat: 0.55, fade: 0.3, contrast: -0.12, lift: w(90, 0.3), gain: w(50, 0.08, -0.25) },
     { grain: 0.35, grainSize: 1.1 }),
   S("music-neon", "Music Video Neon", "Cinema", "neutral", "Saturated club colour: magenta shadows, cyan highlights, glowing lights.",
-    { lift: w(295, 0.4), gain: w(180, 0.28), cdlSat: 1.35, contrast: 0.3, hsl: { red: hs(-22, 1.3), blue: hs(28, 1.3) } },
-    { bloom: 0.35, halation: 0.3, glow: 0.2, grain: 0.15, skinProtect: 0.4 }),
+    { lift: w(295, 0.22), gain: w(180, 0.28), cdlSat: 1.35, contrast: 0.3, hsl: { red: hs(-8, 1.3), blue: hs(28, 1.3) }, skinSafe: true },
+    { bloom: 0.35, halation: 0.3, glow: 0.2, grain: 0.15, skinProtect: 0.65 }),
   S("nordic-noir", "Nordic Noir", "Cinema", "film-e500", "A cold crime drama: blue-grey steel, drained greens, hard dark tones and no warmth anywhere.",
     { gain: w(190, 0.25, -0.2), gamma: w(195, 0.18), lift: w(190, 0.15), cdlSat: 0.45, contrast: 0.35, blacks: -0.25, hsl: { red: hs(0, 0.7) } },
     { grain: 0.3, vignette: 0.3 }),
@@ -283,8 +283,8 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { lift: w(160, 0.34), gamma: w(150, 0.1), gain: w(30, 0.16), cdlSat: 1.2, contrast: 0.35, hsl: { red: hs(0, 1.35), yellow: hs(-10, 1.2), green: hs(20, 1.1) } },
     { grain: 0.45, grainSize: 1.2, halation: 0.5 }),
   S("vivid-hindi", "Vivid Hindi Cinema", "Regional", "film-5250", "Bright, celebratory Hindi cinema colour: rich magentas and reds, gold light, lush saturated greens.",
-    { cdlSat: 1.3, vibrance: 0.2, gain: w(45, 0.2), lift: w(320, 0.2), contrast: 0.2, hsl: { red: hs(-10, 1.3), magenta: hs(0, 1.5), green: hs(-10, 1.2) } },
-    { glow: 0.15, halation: 0.25 }),
+    { cdlSat: 1.25, gain: w(45, 0.14), lift: w(320, 0.14), contrast: 0.2, hsl: { red: hs(-10, 1.3), magenta: hs(0, 1.5), green: hs(-10, 1.2) }, skinSafe: true },
+    { glow: 0.15, halation: 0.25, skinProtect: 0.6 }),
   S("west-african", "Warm West African", "Regional", "film-u400", "Warm West African studio colour: rich, glowing deep skin, earthy warmth, saturated textiles and sky.",
     { gain: w(38, 0.22), gamma: w(25, 0.08), contrast: 0.45, blacks: -0.15, cdlSat: 1.15, hsl: { red: hs(4, 1.1), blue: hs(0, 1.2), yellow: hs(-6, 1.15), magenta: hs(0, 0.8) } },
     { grain: 0.2 }),
@@ -351,3 +351,33 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { cdlSat: 0.35, fade: 0.3, contrast: 0.4, splitShadowHue: 200, splitShadow: 1, splitHighlightHue: 330, splitHighlight: 0.9 },
     { grain: 0.8, grainSize: 2, grainType: "crystal" }),
 ];
+
+/**
+ * Skin defaults, calibrated on a licensed face set of fair, medium and deep
+ * skin (18 faces with hand-placed boxes; see skin.ts):
+ *
+ *  - skinDeep (Deep skin detail): looks whose toe darkened deep skin far more
+ *    than fair skin (deep skin at 0.59–0.75× its neutral lightness against
+ *    0.78–0.93× for fair). 0.7 brings deep/fair parity from about 0.80–0.86 to
+ *    0.89–0.94; the hardest looks keep a little more of their crush (Bleach
+ *    Bypass and Gritty Street 0.6, Lith Print 0.5: its hard shadows are the look).
+ *  - skinProtect: looks that pushed fair skin orange (too much chroma) or
+ *    magenta get a modest protect, so faces stay believable while the rest of
+ *    the frame keeps the look.
+ *
+ * Both need to see where the faces are, so they live in the renderer: photo,
+ * video and before/after exports carry them, .cube files can't.
+ */
+const SKIN_DEFAULTS: Record<string, Partial<LabParams>> = {
+  bleach: { skinDeep: 0.6 }, street: { skinDeep: 0.6 }, lith: { skinDeep: 0.5 },
+  "neon-night": { skinDeep: 0.7 }, editorial: { skinDeep: 0.7 }, midday: { skinDeep: 0.7 }, cross: { skinDeep: 0.7 },
+  postcard: { skinDeep: 0.7 }, "hk-neon": { skinDeep: 0.7 }, "green-melancholy": { skinDeep: 0.7 }, "cp-12": { skinDeep: 0.7 }, "cp-18": { skinDeep: 0.7 },
+  dslr: { skinProtect: 0.35 }, "west-african": { skinProtect: 0.35 }, "three-strip": { skinProtect: 0.35 }, epic: { skinProtect: 0.35 },
+  food: { skinProtect: 0.35 }, "sunlit-print": { skinProtect: 0.35 }, "y2k-flash": { skinProtect: 0.35 }, "bold-pop": { skinProtect: 0.35 },
+  lurid: { skinProtect: 0.35 }, "golden-hour": { skinProtect: 0.4 }, "dream-mist": { skinProtect: 0.4 }, vhs: { skinProtect: 0.4 },
+};
+for (const r of STYLE_RECIPES) {
+  const d = SKIN_DEFAULTS[r.id.replace(/^style-/, "")];
+  if (d) r.preset = { ...r.preset, ...d };
+}
+for (const k of Object.keys(SKIN_DEFAULTS)) if (!STYLE_RECIPES.some(r => r.id === `style-${k}`)) throw new Error(`Skin defaults: unknown style ${k}`);

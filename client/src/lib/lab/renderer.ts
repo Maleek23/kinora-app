@@ -30,7 +30,7 @@
 
 import type { DeviceProfile } from "./pipeline";
 import { GAUGE_SCALE, type Gauge, type TextureState } from "./texture";
-import { MASK_GAIN, SKIN_GLSL, type SkinRender } from "./skincore";
+import { MASK_GAIN, SKIN_GLSL, deepSkinRef, type SkinRender } from "./skincore";
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -154,7 +154,7 @@ uniform float uSplit, uSplitTan, uBefore; // before/after: x < split shows the u
 uniform float uDevGamma, uDevBlack, uDevWhite, uDevSat;
 uniform vec3 uDevWb;
 uniform sampler3D uSrcLut; uniform sampler2D uSkinTex;
-uniform float uSrcLutSize, uSkin, uSkinProtect, uSkinBal, uSkinRange, uSkinShow;
+uniform float uSrcLutSize, uSkin, uSkinProtect, uSkinBal, uSkinRange, uSkinShow, uSkinDeep, uSkinDeepRef;
 ${COMMON}
 ${SKIN_GLSL}
 
@@ -502,21 +502,21 @@ void main() {
   srcLin = expLin;
 
   // Skin: inside the mask (read from the source before the look), keep the look's
-  // lightness and bring back part of the source skin colour; auto balance turns
+  // lightness (deep skin detail aside) and bring back part of the source skin colour; auto balance turns
   // what's left toward the skin line. Everything outside the mask is untouched.
   float skinM = 0.0;
   if (uSkin > 0.5) {
     vec3 st = skOklab(srcLut(toSrgb(srcLin)));
     float lik = skinLik(st, uSkinRange);
     skinM = clamp(texture(uSkinTex, U).r * ${MASK_GAIN.toFixed(2)}, 0.0, 1.0) * skSmooth(0.03, 0.3, lik);
-    if (skinM > 0.0 && (uSkinProtect > 0.0 || uSkinBal != 0.0)) {
+    if (skinM > 0.0 && (uSkinProtect > 0.0 || uSkinBal != 0.0 || uSkinDeep > 0.0)) {
       vec3 lk = skOklab(c);
       float Cl = length(lk.yz), Cs = length(st.yz);
       vec2 tgt = Cs > 1e-5 ? st.yz * (min(Cs, 1.5 * Cl) / Cs) : vec2(0.0);
-      vec2 ab = mix(lk.yz, tgt, uSkinProtect * skinM);
+      // Deep skin detail: dark skin the look darkened more than light skin comes back toward the look's light-skin ratio
+      vec3 o = skDeep(vec3(lk.x, mix(lk.yz, tgt, uSkinProtect * skinM)), st.x, uSkinDeep * skinM, uSkinDeepRef);
       float t = radians(uSkinBal * skinM), co = cos(t), si = sin(t);
-      ab = vec2(ab.x * co - ab.y * si, ab.x * si + ab.y * co);
-      c = skFromOklab(vec3(lk.x, ab));
+      c = skFromOklab(vec3(o.x, o.y * co - o.z * si, o.y * si + o.z * co));
     }
   }
 
@@ -672,6 +672,8 @@ export class LabRenderer {
   private imgTex: WebGLTexture;
   private lutTex: WebGLTexture;
   private lutSize = 33;
+  /** CPU copy of the look LUT (deep skin detail measures the look's light-skin ratio from it). */
+  private lutData: Float32Array | null = null;
   private imgW = 1; private imgH = 1;
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private locSrc: Record<string, WebGLUniformLocation | null> = {};
@@ -713,7 +715,7 @@ export class LabRenderer {
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
       "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore",
-      "uSrcLut", "uSkinTex", "uSrcLutSize", "uSkin", "uSkinProtect", "uSkinBal", "uSkinRange", "uSkinShow"];
+      "uSrcLut", "uSkinTex", "uSrcLutSize", "uSkin", "uSkinProtect", "uSkinBal", "uSkinRange", "uSkinShow", "uSkinDeep", "uSkinDeepRef"];
     for (const n of names) this.loc[n] = gl.getUniformLocation(this.prog, n);
     for (const n of ["uImage", "uStep", "uMode"]) this.locSrc[n] = gl.getUniformLocation(this.progSrc, n);
     for (const n of ["uTex", "uDir", "uSigma"]) this.locBlur[n] = gl.getUniformLocation(this.progBlur, n);
@@ -805,7 +807,7 @@ export class LabRenderer {
    * above source white; without one, exposure stops at the LUT's white face.
    */
   setLut(data: Float32Array, size: number, head?: { data: Float32Array; size: number } | null) {
-    this.lutSize = size;
+    this.lutSize = size; this.lutData = data;
     this.upload3d(this.lutTex, 1, data, size);
     this.grainNorm = grainNormFor(data, size);
     if (head !== undefined) this.setHeadLut(head);
@@ -985,6 +987,9 @@ export class LabRenderer {
     gl.uniform1f(L.uSkinBal, sk?.balance ?? 0);
     gl.uniform1f(L.uSkinRange, sk?.range ?? 0.5);
     gl.uniform1f(L.uSkinShow, sk?.show ? 1 : 0);
+    const deep = sk && this.lutData ? sk.deep : 0;
+    gl.uniform1f(L.uSkinDeep, deep);
+    gl.uniform1f(L.uSkinDeepRef, deep > 0 ? deepSkinRef({ data: this.lutData!, size: this.lutSize }, { data: sk!.lut, size: sk!.lutSize }) : 1);
     gl.uniform1i(L.uImage, 0); gl.uniform1i(L.uLut, 1); gl.uniform1i(L.uHalTex, 2); gl.uniform1i(L.uBloomTex, 3); gl.uniform1i(L.uHalTexN, 4);
     gl.uniform1i(L.uMistTex, 5); gl.uniform1i(L.uGlowTex, 6); gl.uniform1i(L.uSmearTex, 7);
     gl.uniform1f(L.uLutSize, this.lutSize);
