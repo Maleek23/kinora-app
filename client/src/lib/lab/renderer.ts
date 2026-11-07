@@ -36,9 +36,10 @@ const VERT = `#version 300 es
 in vec2 aPos;
 out vec2 vUv;
 uniform vec4 uCrop; // x, y, w, h of the source in UV space
+uniform vec4 uOut;  // the part of the output this draw covers (x, y down, w, h as fractions); (0, 0, 1, 1) for the whole frame
 void main() {
   vec2 uv = aPos * 0.5 + 0.5;
-  vUv = uCrop.xy + vec2(uv.x, 1.0 - uv.y) * uCrop.zw;
+  vUv = uCrop.xy + (uOut.xy + vec2(uv.x, 1.0 - uv.y) * uOut.zw) * uCrop.zw;
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
@@ -47,6 +48,13 @@ const VERT_FS = `#version 300 es
 in vec2 aPos;
 out vec2 vUv;
 void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+// Downsample passes: the same, over a region of the target (uOut: x, y, w, h as fractions), so they can be filled tile by tile
+const VERT_FS_R = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+uniform vec4 uOut;
+void main() { vUv = uOut.xy + (aPos * 0.5 + 0.5) * uOut.zw; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 const COMMON = `
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -64,14 +72,16 @@ const FRAG_SRC = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 outColor;
 uniform sampler2D uImage;
+uniform vec4 uSrc;    // the part of the frame uImage holds (UV), (0, 0, 1, 1) unless filled in tiles
 uniform vec2 uStep;   // source texel * downsample factor / 2
 uniform float uMode;  // 0 = scene light (halation, diffusion filters), 1 = bloom (all light), 3 = smear (blown only)
 ${COMMON}
+vec3 at(vec2 uv) { return texture(uImage, (uv - uSrc.xy) / uSrc.zw).rgb; }
 void main() {
-  vec3 a = texture(uImage, vUv + vec2(-uStep.x, -uStep.y)).rgb;
-  vec3 b = texture(uImage, vUv + vec2( uStep.x, -uStep.y)).rgb;
-  vec3 c = texture(uImage, vUv + vec2(-uStep.x,  uStep.y)).rgb;
-  vec3 d = texture(uImage, vUv + vec2( uStep.x,  uStep.y)).rgb;
+  vec3 a = at(vUv + vec2(-uStep.x, -uStep.y));
+  vec3 b = at(vUv + vec2( uStep.x, -uStep.y));
+  vec3 c = at(vUv + vec2(-uStep.x,  uStep.y));
+  vec3 d = at(vUv + vec2( uStep.x,  uStep.y));
   vec3 lin = (toLin(a) + toLin(b) + toLin(c) + toLin(d)) * 0.25;
   float l = luma(lin);
   if (uMode < 0.5) {
@@ -110,12 +120,13 @@ uniform sampler2D uImage;
 uniform sampler3D uSrcLut;
 uniform float uSrcLutSize, uSkinRange;
 uniform vec2 uStep;
+uniform vec4 uSrc;
 ${SKIN_GLSL}
 void main() {
   float m = 0.0;
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(i == 0 || i == 2 ? -uStep.x : uStep.x, i < 2 ? -uStep.y : uStep.y);
-    m += skinLik(skOklab(srcLut(texture(uImage, vUv + o).rgb)), uSkinRange);
+    m += skinLik(skOklab(srcLut(texture(uImage, (vUv + o - uSrc.xy) / uSrc.zw).rgb)), uSkinRange);
   }
   outColor = vec4(vec3(m * 0.25), 1.0);
 }`;
@@ -126,6 +137,7 @@ precision highp sampler3D;
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uImage;
+uniform vec4 uSrc;        // the part of the full source uImage holds (UV x, y, w, h); (0, 0, 1, 1) unless rendering in tiles
 uniform sampler2D uHalTex, uHalTexN, uHalTex3, uBloomTex, uNoiseTex, uDifBTex;
 uniform sampler3D uLut, uHeadLut;
 uniform float uLutSize, uHead, uHeadSize, uGrainNorm;
@@ -305,6 +317,8 @@ float sevenSeg(vec2 p, int d) {
   return r;
 }
 
+// Full-source UV to uImage UV (a tile holds only part of the source)
+vec4 srcTex(vec2 uv) { return texture(uImage, (uv - uSrc.xy) / uSrc.zw); }
 vec3 sampleSrc(vec2 uv) {
   uv = distortUv(uv);
   // Lateral chromatic aberration: red slightly larger, blue slightly smaller toward the corners
@@ -312,9 +326,9 @@ vec3 sampleSrc(vec2 uv) {
     vec2 c = uCrop.xy + uCrop.zw * 0.5;
     vec2 d = uv - c;
     float k = uAber * 0.0025;
-    return vec3(texture(uImage, c + d * (1.0 + k)).r, texture(uImage, uv).g, texture(uImage, c + d * (1.0 - k)).b);
+    return vec3(srcTex(c + d * (1.0 + k)).r, srcTex(uv).g, srcTex(c + d * (1.0 - k)).b);
   }
-  return texture(uImage, uv).rgb;
+  return srcTex(uv).rgb;
 }
 
 void main() {
@@ -607,7 +621,7 @@ void main() {
   if ((uSplit >= 0.0 || uBefore > 0.0) && inside) {
     float b = uBefore;
     if (uSplit >= 0.0 && (q.x - uSplit) * uImgPx.x + (q.y - 0.5) * uImgPx.y * uSplitTan < 0.0) b = 1.0;
-    if (b > 0.0) c = mix(c, clamp(texture(uImage, U).rgb, 0.0, 1.0), b);
+    if (b > 0.0) c = mix(c, clamp(srcTex(U).rgb, 0.0, 1.0), b);
   }
 
   // Skin mask overlay (Develop only): the picture greyed, skin tinted pink
@@ -657,7 +671,9 @@ export interface RenderState extends Partial<TextureState> {
   skin?: SkinRender;
 }
 
-type Target = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
+export type Target = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
+/** Frame-wide textures shared by every tile of one render. */
+export type FrameGlobals = Record<"halTex" | "halTexN" | "halTex3" | "bloomTex" | "mistTex" | "glowTex" | "smearTex" | "difBTex" | "skinTex", WebGLTexture> & { dif: (typeof DIFFUSION)[string] };
 
 export class LabRenderer {
   readonly gl: WebGL2RenderingContext;
@@ -675,6 +691,9 @@ export class LabRenderer {
   /** CPU copy of the look LUT (deep skin detail measures the look's light-skin ratio from it). */
   private lutData: Float32Array | null = null;
   private imgW = 1; private imgH = 1;
+  /** Tiled rendering: imgTex (or tileTex) holds this part of the frame (UV). */
+  private srcRect: [number, number, number, number] = [0, 0, 1, 1];
+  private tiled = false;
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private locSrc: Record<string, WebGLUniformLocation | null> = {};
   private locBlur: Record<string, WebGLUniformLocation | null> = {};
@@ -705,9 +724,9 @@ export class LabRenderer {
       return p;
     };
     this.prog = link(VERT, FRAG);
-    this.progSrc = link(VERT_FS, FRAG_SRC);
+    this.progSrc = link(VERT_FS_R, FRAG_SRC);
     this.progBlur = link(VERT_FS, FRAG_BLUR);
-    this.progSkin = link(VERT_FS, FRAG_SKIN);
+    this.progSkin = link(VERT_FS_R, FRAG_SKIN);
     const names = ["uHeadLut", "uHead", "uHeadSize", "uGrainNorm", "uImage", "uHalTex", "uHalTexN", "uHalTex3", "uBloomTex", "uNoiseTex", "uDifBTex", "uNoiseOff",
       "uLeakKind", "uLeakEdge", "uLeakSize", "uLeakAlong", "uLeakT", "uSprocket", "uSprocketPitch", "uLeakSeed", "uLeakF", "uHalW", "uHalA", "uDifW",
       "uDifP", "uDifMode", "uDir", "uDirR", "uGrainK", "uGrainPx", "uGrainArea", "uDmax", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
@@ -715,11 +734,11 @@ export class LabRenderer {
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
       "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore",
-      "uSrcLut", "uSkinTex", "uSrcLutSize", "uSkin", "uSkinProtect", "uSkinBal", "uSkinRange", "uSkinShow", "uSkinDeep", "uSkinDeepRef"];
+      "uSrcLut", "uSkinTex", "uSrcLutSize", "uSkin", "uOut", "uSrc", "uSkinProtect", "uSkinBal", "uSkinRange", "uSkinShow", "uSkinDeep", "uSkinDeepRef"];
     for (const n of names) this.loc[n] = gl.getUniformLocation(this.prog, n);
-    for (const n of ["uImage", "uStep", "uMode"]) this.locSrc[n] = gl.getUniformLocation(this.progSrc, n);
+    for (const n of ["uImage", "uStep", "uMode", "uSrc", "uOut"]) this.locSrc[n] = gl.getUniformLocation(this.progSrc, n);
     for (const n of ["uTex", "uDir", "uSigma"]) this.locBlur[n] = gl.getUniformLocation(this.progBlur, n);
-    for (const n of ["uImage", "uSrcLut", "uSrcLutSize", "uSkinRange", "uStep"]) this.locSkin[n] = gl.getUniformLocation(this.progSkin, n);
+    for (const n of ["uImage", "uSrcLut", "uSrcLutSize", "uSkinRange", "uStep", "uSrc", "uOut"]) this.locSkin[n] = gl.getUniformLocation(this.progSkin, n);
 
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -762,18 +781,15 @@ export class LabRenderer {
   /** Skin mask: likelihood of the neutral source at reduced resolution, then a soft blur. */
   private skinMask(sk: SkinRender, fast: boolean): WebGLTexture {
     const gl = this.gl;
-    const factor = fast ? 8 : 4;
+    const factor = (fast ? 8 : 4) * this.bigFrame();
     const w = Math.max(8, Math.round(this.imgW / factor)), h = Math.max(8, Math.round(this.imgH / factor));
     const a = this.target("skinA", w, h), b = this.target("skinB", w, h);
-    gl.useProgram(this.progSkin);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, w, h);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
-    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, this.srcLutTex);
-    gl.uniform1i(this.locSkin.uImage, 0); gl.uniform1i(this.locSkin.uSrcLut, 8);
-    gl.uniform1f(this.locSkin.uSrcLutSize, this.srcLutSize);
-    gl.uniform1f(this.locSkin.uSkinRange, sk.range);
-    gl.uniform2f(this.locSkin.uStep, factor * 0.25 / this.imgW, factor * 0.25 / this.imgH);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!this.prefilled.has("skin")) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, w, h);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+      this.skinPass(sk.range, factor, [0, 0, 1, 1], [0, 0, 1, 1]);
+    }
+    gl.viewport(0, 0, w, h);
     // Feather: sigma about 0.6% of the long edge, so a face reads as one soft region
     const sigmaPx = Math.max(0.8, 0.006 * Math.max(w, h));
     const stepPx = Math.max(1, sigmaPx * 3 / 12);
@@ -800,6 +816,147 @@ export class LabRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.imgW = w; this.imgH = h;
+    this.tiled = false; this.srcRect = [0, 0, 1, 1];
+  }
+
+  /**
+   * Tiled rendering, for frames larger than one texture: fullW x fullH is the
+   * size of the frame the tiles come from. Then prefill (the frame-wide
+   * textures, from full-resolution tiles), globals, and setTile + drawTile per tile.
+   */
+  beginTiles(fullW: number, fullH: number) {
+    this.imgW = fullW; this.imgH = fullH;
+    this.tiled = true; this.srcRect = [0, 0, 1, 1];
+  }
+
+  private srcPass(kind: string, factor: number, src: [number, number, number, number], out: [number, number, number, number]) {
+    const gl = this.gl;
+    gl.useProgram(this.progSrc);
+    gl.uniform1i(this.locSrc.uImage, 0);
+    gl.uniform2f(this.locSrc.uStep, factor * 0.25 / this.imgW, factor * 0.25 / this.imgH);
+    gl.uniform1f(this.locSrc.uMode, kind === "bloom" || kind === "glow" ? 1 : kind === "smear" ? 3 : 0);
+    gl.uniform4fv(this.locSrc.uSrc, src); gl.uniform4fv(this.locSrc.uOut, out);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  private skinPass(range: number, factor: number, src: [number, number, number, number], out: [number, number, number, number]) {
+    const gl = this.gl;
+    gl.useProgram(this.progSkin);
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, this.srcLutTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.locSkin.uImage, 0); gl.uniform1i(this.locSkin.uSrcLut, 8);
+    gl.uniform1f(this.locSkin.uSrcLutSize, this.srcLutSize);
+    gl.uniform1f(this.locSkin.uSkinRange, range);
+    gl.uniform2f(this.locSkin.uStep, factor * 0.25 / this.imgW, factor * 0.25 / this.imgH);
+    gl.uniform4fv(this.locSkin.uSrc, src); gl.uniform4fv(this.locSkin.uOut, out);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  /** The downsampled sources globals() blurs: target key, factor, size. Mirrors globals() and skinMask(). */
+  private downsampleJobs(s: RenderState) {
+    const big = this.bigFrame(), f = (n: number) => n * big;
+    const jobs: { kind: string; factor: number }[] = [];
+    if (s.halation > 0) jobs.push({ kind: "hal", factor: f(s.fast ? 8 : 4) });
+    if ((s.bloom ?? 0) > 0 || (s.flare ?? 0) > 0) jobs.push({ kind: "bloom", factor: f(s.fast ? 32 : 16) });
+    if ((s.mist ?? 0) > 0) jobs.push({ kind: "mist", factor: f(s.fast ? 8 : 4) }, { kind: "difB", factor: f(s.fast ? 32 : 16) });
+    if ((s.glow ?? 0) > 0) jobs.push({ kind: "glow", factor: f(s.fast ? 16 : 8) });
+    if ((s.smear ?? 0) > 0) jobs.push({ kind: "smear", factor: f(s.fast ? 8 : 4) });
+    if (s.skin) jobs.push({ kind: "skin", factor: f(s.fast ? 8 : 4) });
+    return jobs.map(j => ({ ...j, w: Math.max(8, Math.round(this.imgW / j.factor)), h: Math.max(8, Math.round(this.imgH / j.factor)) }));
+  }
+
+  /**
+   * Fill the downsampled sources of halation, bloom, diffusion, glow, smear and
+   * the skin mask from the full-resolution frame, a piece at a time, so they
+   * match a single-pass render exactly even when the frame is far larger than
+   * one texture. `src` is any picture of the frame (the source photo; for a
+   * film upscale its smaller original); tile(x, y, w, h) returns that part of it.
+   */
+  async prefill(s: RenderState, src: { w: number; h: number; tile: (x: number, y: number, w: number, h: number) => Promise<TexImageSource & { close?: () => void }> }, maxTexture: number) {
+    const gl = this.gl;
+    this.prefilled.clear();
+    const jobs = this.downsampleJobs(s);
+    if (!jobs.length) return;
+    if (s.skin) this.setSrcLut(s.skin.lut, s.skin.lutSize);
+    for (const j of jobs) this.target(j.kind + "A", j.w, j.h);
+    // Taps reach factor / 4 frame pixels either side of a target pixel's centre
+    const sx = src.w / this.imgW;
+    const margin = Math.ceil(Math.max(...jobs.map(j => j.factor)) / 4 * sx) + 2;
+    const S = Math.max(256, Math.min(maxTexture, 4096) - 2 * margin);
+    for (let y = 0; y < src.h; y += S) for (let x = 0; x < src.w; x += S) {
+      const cw = Math.min(S, src.w - x), ch = Math.min(S, src.h - y);
+      const rx = Math.max(0, x - margin), ry = Math.max(0, y - margin);
+      const rw = Math.min(src.w, x + cw + margin) - rx, rh = Math.min(src.h, y + ch + margin) - ry;
+      const img = await src.tile(rx, ry, rw, rh);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      img.close?.();
+      const uvSrc: [number, number, number, number] = [rx / src.w, ry / src.h, rw / src.w, rh / src.h];
+      for (const j of jobs) {
+        // Target pixels whose centres fall in this tile's core
+        const i0 = Math.ceil(x / src.w * j.w - 0.5), i1 = Math.ceil((x + cw) / src.w * j.w - 0.5);
+        const k0 = Math.ceil(y / src.h * j.h - 0.5), k1 = Math.ceil((y + ch) / src.h * j.h - 0.5);
+        if (i1 <= i0 || k1 <= k0) continue;
+        const t = this.target(j.kind + "A", j.w, j.h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+        gl.viewport(i0, k0, i1 - i0, k1 - k0);
+        const out: [number, number, number, number] = [i0 / j.w, k0 / j.h, (i1 - i0) / j.w, (k1 - k0) / j.h];
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+        if (j.kind === "skin") this.skinPass(s.skin!.range, j.factor, uvSrc, out);
+        else this.srcPass(j.kind, j.factor, uvSrc, out);
+      }
+      await new Promise(res => setTimeout(res, 0));
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    for (const j of jobs) this.prefilled.add(j.kind);
+  }
+  private prefilled = new Set<string>();
+
+  /**
+   * The source pixels for the next tile: `rect` (x, y, w, h in full-source
+   * pixels) of the frame. Either an image to upload, or a texture already on
+   * this context (e.g. an upscaled tile).
+   */
+  setTile(src: TexImageSource | WebGLTexture, rect: [number, number, number, number]) {
+    const gl = this.gl;
+    if (src instanceof WebGLTexture) this.tileTex = src;
+    else {
+      this.tileTex = null;
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    }
+    this.srcRect = [rect[0] / this.imgW, rect[1] / this.imgH, rect[2] / this.imgW, rect[3] / this.imgH];
+  }
+  private tileTex: WebGLTexture | null = null;
+
+  /** Scatter and skin targets stop growing past an 8192-px frame (what one texture held), so huge exports don't need gigabytes for blurs. */
+  private bigFrame() { return Math.max(1, Math.max(this.imgW, this.imgH) / 8192); }
+
+  /** An offscreen target for tiles: 8-bit, or 32-bit float for 16-bit files (null when this device can't render float). */
+  outputTarget(w: number, h: number, float: boolean): Target | null {
+    const gl = this.gl;
+    const key = float ? "out32" : "out8";
+    let t = this.targets.get(key);
+    if (t && t.w === w && t.h === h) return t;
+    if (t) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); this.targets.delete(key); }
+    if (float && !gl.getExtension("EXT_color_buffer_float")) return null;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, float ? gl.RGBA32F : gl.RGBA8, w, h, 0, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) { gl.deleteFramebuffer(fb); gl.deleteTexture(tex); return null; }
+    t = { fb, tex, w, h };
+    this.targets.set(key, t);
+    return t;
   }
 
   /**
@@ -872,18 +1029,18 @@ export class LabRenderer {
   }
 
   /** Blurred scatter source: downsample (scene light or whole frame) then a separable Gaussian. */
-  private scatter(kind: "hal" | "bloom" | "mist" | "difB" | "glow" | "smear", factor: number, sigmaFrac: number): WebGLTexture {
+  private scatter(kind: "hal" | "bloom" | "mist" | "difB" | "glow" | "smear", baseFactor: number, sigmaFrac: number): WebGLTexture {
     const gl = this.gl;
+    const factor = baseFactor * this.bigFrame();
     const w = Math.max(8, Math.round(this.imgW / factor)), h = Math.max(8, Math.round(this.imgH / factor));
     const a = this.target(kind + "A", w, h), b = this.target(kind + "B", w, h);
-    // Downsample
-    gl.useProgram(this.progSrc);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, w, h);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
-    gl.uniform1i(this.locSrc.uImage, 0);
-    gl.uniform2f(this.locSrc.uStep, factor * 0.25 / this.imgW, factor * 0.25 / this.imgH);
-    gl.uniform1f(this.locSrc.uMode, kind === "bloom" || kind === "glow" ? 1 : kind === "smear" ? 3 : 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Downsample (unless already filled from full-resolution tiles)
+    if (!this.prefilled.has(kind)) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, w, h);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+      this.srcPass(kind, factor, [0, 0, 1, 1], [0, 0, 1, 1]);
+    }
+    gl.viewport(0, 0, w, h);
     // Blur: sigma as a fraction of the long edge, in target pixels; taps spaced to cover ±3 sigma
     const sigmaPx = Math.max(0.8, sigmaFrac * Math.max(w, h));
     const stepPx = Math.max(1, sigmaPx * 3 / 12);
@@ -929,12 +1086,12 @@ export class LabRenderer {
   }
 
   render(s: RenderState, outW: number, outH: number) {
-    const gl = this.gl, L = this.loc, d = s.device;
-    const gauge = (s.gauge ?? "35") as Gauge;
-    const gs = GAUGE_SCALE[gauge] ?? GAUGE_SCALE["35"];
-    const visW = this.imgW * s.crop[2], visH = this.imgH * s.crop[3];
-    const longEdge = Math.max(visW, visH);
+    this.draw(s, outW, outH, this.globals(s), null);
+  }
 
+  /** Frame-wide textures (scatter, skin mask) for a render; build once, then draw any number of tiles with them. */
+  globals(s: RenderState): FrameGlobals {
+    const gauge = (s.gauge ?? "35") as Gauge;
     // Scatter sources (only when used)
     let halTex = this.black, halTexN = this.black, halTex3 = this.black, bloomTex = this.black;
     if (s.halation > 0) {
@@ -958,12 +1115,39 @@ export class LabRenderer {
     const sk = s.skin;
     let skinTex = this.black;
     if (sk) { this.setSrcLut(sk.lut, sk.lutSize); skinTex = this.skinMask(sk, !!s.fast); }
+    this.prefilled.clear();
+    return { halTex, halTexN, halTex3, bloomTex, mistTex, glowTex, smearTex, difBTex, skinTex, dif };
+  }
 
-    if (this.canvas.width !== outW || this.canvas.height !== outH) { this.canvas.width = outW; this.canvas.height = outH; }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, outW, outH);
+  /**
+   * Draw one tile of the frame: output pixels tile.x .. x+w, tile.y .. y+h (y down)
+   * of an outW x outH frame, into `target` (an outputTarget). The source part
+   * set with setTile must cover every pixel the tile reads (see tileApron).
+   */
+  drawTile(s: RenderState, outW: number, outH: number, g: FrameGlobals, tile: { x: number; y: number; w: number; h: number }, target: Target) {
+    this.draw(s, outW, outH, g, { ...tile, target });
+  }
+
+  private draw(s: RenderState, outW: number, outH: number, g: FrameGlobals, tile: { x: number; y: number; w: number; h: number; target: Target } | null) {
+    const gl = this.gl, L = this.loc, d = s.device;
+    const gauge = (s.gauge ?? "35") as Gauge;
+    const gs = GAUGE_SCALE[gauge] ?? GAUGE_SCALE["35"];
+    const visW = this.imgW * s.crop[2], visH = this.imgH * s.crop[3];
+    const longEdge = Math.max(visW, visH);
+    const { halTex, halTexN, halTex3, bloomTex, mistTex, glowTex, smearTex, difBTex, skinTex, dif } = g;
+    const sk = s.skin;
+    if (tile) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, tile.target.fb);
+      gl.viewport(0, 0, tile.w, tile.h);
+    } else {
+      if (this.canvas.width !== outW || this.canvas.height !== outH) { this.canvas.width = outW; this.canvas.height = outH; }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, outW, outH);
+    }
     gl.useProgram(this.prog);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.imgTex);
+    gl.uniform4f(L.uOut, tile ? tile.x / outW : 0, tile ? tile.y / outH : 0, tile ? tile.w / outW : 1, tile ? tile.h / outH : 1);
+    gl.uniform4fv(L.uSrc, this.srcRect);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tiled && this.tileTex ? this.tileTex : this.imgTex);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, this.lutTex);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, halTex);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, bloomTex);
@@ -1127,6 +1311,7 @@ export class LabRenderer {
     gl.uniform1f(L.uDevWhite, d?.white ?? 1); gl.uniform1f(L.uDevSat, d?.sat ?? 1);
     gl.uniform3fv(L.uDevWb, d?.wb ?? [1, 1, 1]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (tile) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 }
 
@@ -1146,6 +1331,61 @@ export function frameLayout(kind: "none" | "film" | "print" | "instant", w: numb
     ? [(1 - rectAsp / srcAsp) / 2, 0, rectAsp / srcAsp, 1]
     : [0, (1 - srcAsp / rectAsp) / 2, 1, srcAsp / rectAsp];
   return { kind: kind === "film" ? 1 : kind === "print" ? 2 : 3, radius: kind === "film" ? 0.012 * short : kind === "instant" ? 0.004 * short : 0, rect, src };
+}
+
+/**
+ * The part of the source (pixels, x0 y0 x1 y1, not clamped) that the film pass
+ * reads for output pixels tile.x .. x+w, tile.y .. y+h of an outW x outH frame:
+ * the tile mapped through the border, crop and lens distortion, grown by the
+ * widest neighbourhood the pass samples (lens/emulsion MTF, DIR couplers, corner
+ * softness, chroma bleed, chromatic aberration, weave) plus bilinear taps. It
+ * mirrors the shader, so a tile rendered from just this part of the source
+ * matches the same pixels rendered from the whole source. Grain, noise, leaks,
+ * vignette and mottle are computed from full-frame coordinates, and scatter and
+ * the skin mask come from FrameGlobals, so they need no apron.
+ */
+export function tileSourceRect(s: RenderState, imgW: number, imgH: number, outW: number, outH: number, tile: { x: number; y: number; w: number; h: number }): [number, number, number, number] {
+  const gs = GAUGE_SCALE[(s.gauge ?? "35") as Gauge] ?? GAUGE_SCALE["35"];
+  const c = s.crop;
+  const longEdge = Math.max(imgW * c[2], imgH * c[3]);
+  const fr = frameLayout(s.frame ?? "none", outW, outH);
+  const dist = s.distortion ?? 0;
+  const asp = outW / Math.max(outH, 1), rc = (asp * asp + 1) / 4, k = dist * 0.14;
+  const map = (ox: number, oy: number): [number, number] => {
+    const qx = ox / outW, qy = oy / outH;
+    let ux = c[0] + qx * c[2], uy = c[1] + qy * c[3];
+    if (fr.kind > 0) {
+      const Qx = Math.min(1, Math.max(0, (qx - fr.rect[0]) / fr.rect[2])), Qy = Math.min(1, Math.max(0, (qy - fr.rect[1]) / fr.rect[3]));
+      ux = c[0] + (fr.src[0] + Qx * fr.src[2]) * c[2]; uy = c[1] + (fr.src[1] + Qy * fr.src[3]) * c[3];
+    }
+    if (dist > 0) {
+      const cx = c[0] + c[2] / 2, cy = c[1] + c[3] / 2;
+      const dx = (ux - cx) / c[2], dy = (uy - cy) / c[3];
+      const r2 = (dx * asp) ** 2 + dy * dy;
+      const f = (1 + k * r2 / rc) / (1 + k);
+      ux = cx + dx * c[2] * f; uy = cy + dy * c[3] * f;
+    }
+    return [ux * imgW, uy * imgH];
+  };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const N = 16;
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const [x, y] = map(tile.x + tile.w * i / N, tile.y + tile.h * j / N);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  // Neighbourhood radius, in source pixels, the widest of the pass's local filters
+  const soft = s.softness ?? 0, filmOn = s.grain > 0 ? 1 : 0;
+  const softR = soft > 0 ? (0.35 + 0.9 * soft) * 0.0011 : 0;
+  const mtfR = Math.max(0.5, Math.max(softR, gs.mtf * filmOn) * longEdge);
+  const dirR = (s.layerInteraction ?? 0) > 0 ? Math.max(0.6, 0.03 / gs.frameMm * longEdge) : 0;
+  const corner = (s.cornerSoft ?? 0) * 0.0065 * longEdge;
+  const bleed = (s.chromaBleed ?? 0) * 0.006 * longEdge;
+  const R = Math.max(2 * mtfR, 2 * dirR, corner, bleed) * (1 + 2 * k) + 2;
+  // Chromatic aberration moves red and blue by up to k * (half the crop's diagonal); weave by its amplitude
+  const aber = (s.aberration ?? 0) * 0.0025 * 0.75 * longEdge;
+  const weave = (s.weave ?? 0) * 0.0009 * longEdge;
+  const m = R + aber + weave + 2;
+  return [Math.floor(x0 - m), Math.floor(y0 - m), Math.ceil(x1 + m), Math.ceil(y1 + m)];
 }
 
 /** The date stamp's characters: '24 11 03 style (10 = space, 11 = apostrophe). */

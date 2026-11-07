@@ -7,7 +7,9 @@ import {
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
   BookOpen,
 } from "lucide-react";
-import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, HDR_VIDEO_NOTE } from "@/lib/lab/video";
+import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, maxEdgeFor, HDR_VIDEO_NOTE, type VideoChoice } from "@/lib/lab/video";
+import { FORMAT_INFO, exportPhoto, fileSuffix, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
+import { PhotoFormatSection, VideoQualitySection } from "./ExportFormat";
 import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, RESOLVE_PROJECTS, bakeLogLut, dwgCubeFileName, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, shortName, writeLogCube, type ResolveProject } from "@/lib/lab/logexport";
@@ -68,8 +70,9 @@ const darkroom = {
  * sRGB), used for Display P3 photos so their widest colours aren't clipped before
  * the pipeline converts them; browsers that ignore the option fall back to sRGB.
  */
-async function decode(blob: Blob, max: number, raw = false): Promise<ImageBitmap> {
+async function decode(blob: Blob, max: number, raw = false, onFull?: (w: number, h: number) => void): Promise<ImageBitmap> {
   const full = await createImageBitmap(blob, raw ? { colorSpaceConversion: "none" } : undefined);
+  onFull?.(full.width, full.height);
   const s = Math.min(1, max / Math.max(full.width, full.height));
   if (s === 1) return full;
   const bmp = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: "high", ...(raw ? { colorSpaceConversion: "none" as const } : {}) });
@@ -78,6 +81,7 @@ async function decode(blob: Blob, max: number, raw = false): Promise<ImageBitmap
 }
 
 type HostSave = (data: Blob, filename: string) => Promise<void>;
+type ExportOpts = { photo?: PhotoChoice; video?: VideoChoice };
 
 /** Embedded hosts (e.g. a sandboxed preview) can supply their own save; otherwise use a normal browser download. */
 function download(data: Blob, filename: string) {
@@ -411,6 +415,8 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   const [panelOpen, setPanelOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [srcSize, setSrcSize] = useState({ w: 0, h: 0 });
+  // The photo's own size (the editor works on a smaller copy), for export sizes and estimates
+  const [fullSize, setFullSize] = useState({ w: 0, h: 0 });
   const video = isVideo(item.blob);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -483,7 +489,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
       });
       return () => { alive = false; stop(); v.pause(); v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); };
     }
-    decode(item.blob, PREVIEW_MAX, item.params.sourceGamut === "p3").then(bmp => {
+    decode(item.blob, PREVIEW_MAX, item.params.sourceGamut === "p3", (w, h) => alive && setFullSize({ w, h })).then(bmp => {
       if (!alive) return;
       bitmapRef.current = bmp;
       rendererRef.current!.setImage(bmp);
@@ -636,21 +642,22 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
     return download(new Blob([writeLogCube(lut, size, name, space)]), file);
   };
 
-  const exportFile = async (t: ExportTarget, name: string, onProgress?: (f: number) => void) => {
+  const exportFile = async (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts: ExportOpts = {}) => {
     const base = slug(name);
     if (t.id === "video") {
       videoRef.current?.pause();
-      const { blob, ext, notice } = await exportVideo({
+      const { blob, ext, notice, summary } = await exportVideo({
         src: item.blob, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
         state: { ...textureState(eff, { video: true }), crop: [0, 0, 1, 1], seed },
         cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
+        quality: opts.video?.quality, tenBit: opts.video?.tenBit, maxEdge: opts.video ? maxEdgeFor(opts.video) : undefined,
       });
       const file = new File([blob], `${base}.${ext}`, { type: blob.type });
       if (navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: name }); return notice; } catch { /* fall back to download */ }
+        try { await navigator.share({ files: [file], title: name }); return [summary, notice].filter(Boolean).join(". ") || undefined; } catch { /* fall back to download */ }
       }
       await download(blob, file.name);
-      return notice;
+      return [summary, notice].filter(Boolean).join(". ") || undefined;
     }
     if (t.id === "cube") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 33), 33, name)]), `${base}.cube`);
     if (t.id === "cube65") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 65), 65, name)]), `${base}_65.cube`);
@@ -662,24 +669,22 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
       if (!png) throw new Error("The HALD image couldn't be encoded.");
       return download(png, `${base}_hald.png`);
     }
-    // Finished photo: full resolution, texture and crop included, no device emulation
-    const c = document.createElement("canvas");
-    const r = new LabRenderer(c);
-    // Phones often cap textures at 4096 px; a larger upload fails and renders black
-    const full = await decode(item.blob, Math.min(8192, r.gl.getParameter(r.gl.MAX_TEXTURE_SIZE) as number), item.params.sourceGamut === "p3");
-    r.setImage(full); r.setLut(bakeLut(eff, custom, 33), 33, wantHead ? { data: bakeHeadLut(eff, custom, 33), size: 33 } : null);
-    const fc = cropFor(ratio, full.width, full.height);
-    const w = Math.round(full.width * fc[2]), h = Math.round(full.height * fc[3]);
-    r.render({ ...textureState(eff), crop: fc, device: null, seed, outScale: full.width / (srcSize.w || full.width) }, w, h);
-    full.close();
-    const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.92));
-    r.gl.getExtension("WEBGL_lose_context")?.loseContext();
-    if (!blob) throw new Error("The photo couldn't be encoded.");
-    const file = new File([blob], `${base}.jpg`, { type: "image/jpeg" });
+    // Finished photo: full resolution (rendered in tiles, so even 48-100 MP sources keep every pixel),
+    // texture and crop included, no device emulation; in the format, depth and size chosen in the sheet
+    const choice: PhotoChoice = opts.photo ?? loadPhotoChoice();
+    const res = await exportPhoto({
+      src: item.blob, p3: item.params.sourceGamut === "p3",
+      lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
+      state: { ...textureState(eff), seed }, cropFor: (w, h) => cropFor(ratio, w, h), onProgress,
+    }, choice);
+    const info = FORMAT_INFO[choice.format];
+    const file = new File([res.blob], `${base}${fileSuffix(choice)}.${res.ext}`, { type: info.mime });
+    const done = `${res.width} × ${res.height}, ${(res.blob.size / 1e6).toFixed(1)} MB`;
     if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name }); return; } catch { /* fall back to download */ }
+      try { await navigator.share({ files: [file], title: name }); return done; } catch { /* fall back to download */ }
     }
-    await download(blob, file.name);
+    await download(res.blob, file.name);
+    return done;
   };
 
   // Before/after export (the "Before / After" section of the export sheet)
@@ -986,7 +991,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
           </div>
         </Sheet>
       )}
-      {sheet === "export" && <ExportSheet onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)}>
+      {sheet === "export" && <ExportSheet srcFull={video ? srcSize : fullSize} crop={cropFor(ratio, (video ? srcSize : fullSize).w || 1, (video ? srcSize : fullSize).h || 1)} onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)}>
         <BeforeAfterExport video={video} lookName={LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "After"} duration={time.d} busy={false} run={exportBA} />
       </ExportSheet>}
     </div>
@@ -1432,10 +1437,11 @@ function ToLooks({ newId }: { newId?: string | null }) {
   return null;
 }
 
-function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onClose, children }: {
+function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onClose, children, srcFull, crop }: {
   video: boolean; defaultName: string; children?: React.ReactNode;
+  srcFull: { w: number; h: number }; crop: [number, number, number, number];
   onKinora: (name: string) => Promise<unknown> | void;
-  onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void) => Promise<string | void> | void;
+  onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts?: ExportOpts) => Promise<string | void> | void;
   onLogExport: (spaceId: string, size: number, name: string, onProgress?: (f: number) => void, project?: ResolveProject) => Promise<string | void> | void;
   onClose: () => void;
 }) {
@@ -1454,24 +1460,30 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onCl
   const [fmt, setFmt] = useState<{ ext: "mp4" | "webm"; frameAccurate: boolean } | null | undefined>(undefined);
   useEffect(() => { if (video) probeVideoExport().then(setFmt, () => setFmt(null)); }, [video]);
   const targets = EXPORT_TARGETS.filter(t => (video ? t.id !== "photo" : t.id !== "video"));
+  const [photoChoice, setPhotoChoice] = useState<PhotoChoice>(() => loadPhotoChoice());
+  const [videoChoice, setVideoChoice] = useState<VideoChoice | undefined>(undefined);
+  const pInfo = FORMAT_INFO[photoChoice.format];
+  const photoLabel = `Finished photo (${pInfo.label}${pInfo.deep ? ` ${photoChoice.depth}-bit` : ""})`;
   return (
     <Sheet title="Export" onClose={onClose}>
       <label className="mb-3 grid gap-1 text-xs text-[var(--lab-muted)]" htmlFor="lab-look-name">
         Look name
         <input id="lab-look-name" value={name} onChange={e => setName(e.target.value)} className="rounded-lg border border-[var(--lab-line)] bg-[var(--lab-raised)] px-3 py-2 text-sm text-[var(--lab-fg)]" />
       </label>
+      {video ? <VideoQualitySection src={srcFull} onChange={setVideoChoice} /> : <PhotoFormatSection src={srcFull} crop={crop} onChange={setPhotoChoice} />}
       <div className="grid gap-1.5">
         {targets.map(t => (
           <button key={t.id} type="button" disabled={!!busy || (t.id === "video" && !fmt)}
             onClick={async () => {
               setBusy(t.id); setStatus(null); setProgress(0);
-              try { const note = await onExport(t, name, setProgress); setStatus(note ? `${t.label} ready. ${note}` : `${t.label} ready.`); }
+              const label = t.id === "photo" ? photoLabel : t.label;
+              try { const note = await onExport(t, name, setProgress, { photo: photoChoice, video: videoChoice }); setStatus(note ? `${label} ready: ${note}.` : `${label} ready.`); }
               catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
               finally { setBusy(null); }
             }}
             className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
             <div className="flex items-center justify-between text-sm font-medium">
-              {t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? (t.id === "video" ? `${fmt?.frameAccurate ? "Rendering" : "Recording"} ${Math.round(progress * 100)}%` : "Working…") : `.${t.id === "video" ? fmt?.ext ?? "mp4" : t.ext}`}</span>
+              {t.id === "photo" ? photoLabel : t.label}<span className="text-xs text-[var(--lab-muted)]">{busy === t.id ? (t.id === "video" ? `${fmt?.frameAccurate ? "Rendering" : "Recording"} ${Math.round(progress * 100)}%` : t.id === "photo" ? `Rendering ${Math.round(progress * 100)}%` : "Working…") : (t.id === "video" && videoChoice?.tenBit ? "10-bit" : `.${t.id === "video" ? fmt?.ext ?? "mp4" : t.id === "photo" ? pInfo.ext : t.ext}`)}</span>
             </div>
             <div className="text-xs text-[var(--lab-muted)]">{t.apps}</div>
           </button>

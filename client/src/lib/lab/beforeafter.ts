@@ -8,6 +8,7 @@
  * and photo exports.
  */
 import { LabRenderer, cropFor, type RenderState } from "./renderer";
+import { loadVideoChoice, videoBitrate } from "./video";
 
 export type BAMode = "sweep" | "pingpong" | "reveal" | "split" | "flip" | "toggle";
 export type BAFormat = "original" | "9x16" | "1x1" | "4x5";
@@ -303,7 +304,6 @@ export function rgbaTopDownToI420(src: Uint8ClampedArray | Uint8Array, w: number
 }
 
 const BT709 = { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false } as const;
-const bitrateFor = (w: number, h: number) => Math.max(2_000_000, Math.round(12_000_000 * (w * h) / (1920 * 1080)));
 
 export interface BAExportCommon {
   opts: BAOptions;
@@ -320,9 +320,12 @@ export interface BAExportCommon {
 
 export interface BAResult { blob: Blob; ext: "mp4" | "webm"; w: number; h: number; notice?: string }
 
-async function pickCodec(mb: typeof import("mediabunny"), w: number, h: number) {
-  const bitrate = bitrateFor(w, h);
+/** H.264 MP4 where possible, else VP9 WebM, at the quality preset chosen for video export (Standard by default). */
+async function pickCodec(mb: typeof import("mediabunny"), w: number, h: number, fps = 30) {
+  const q = loadVideoChoice().quality;
+  let bitrate = videoBitrate(w, h, fps, q, "avc");
   if (await mb.canEncodeVideo("avc", { width: w, height: h, bitrate })) return { codec: "avc" as const, ext: "mp4" as const, bitrate, format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }) };
+  bitrate = videoBitrate(w, h, fps, q, "vp9");
   if (await mb.canEncodeVideo("vp9", { width: w, height: h, bitrate })) return { codec: "vp9" as const, ext: "webm" as const, bitrate, format: new mb.WebMOutputFormat() };
   throw new Error("This browser can't encode video; try Chrome, Edge or Safari 17+.");
 }
