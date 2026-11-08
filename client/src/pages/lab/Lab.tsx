@@ -324,7 +324,7 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
           <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
             <span className="k-empty-art" aria-hidden>{[0, 1, 2, 3, 4].map(k => <i key={k} />)}</span>
             <p className="studio-kicker">Develop · photos &amp; video</p>
-            <h2 className="text-4xl font-normal leading-none tracking-[-0.04em]">Make a look once.<br />Use it everywhere.</h2>
+            <h2 className="text-[26px] font-normal leading-tight tracking-[-0.03em] sm:text-4xl sm:leading-none sm:tracking-[-0.04em]">Make a look once.<br />Use it everywhere.</h2>
             <p className="text-sm text-[var(--lab-muted)]">
               Import a photo or video, develop it through a film look, shape its tone, colour and texture, then check how it reads on phones, laptops, TVs and print.
               Export the look as a LUT for Resolve, Premiere, Final Cut, CapCut, Photoshop and more.

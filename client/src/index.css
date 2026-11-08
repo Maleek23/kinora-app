@@ -2285,3 +2285,24 @@ a.home-continue:hover { border-color: hsl(var(--foreground) / .35); transform: t
   .home-quick-img img, a.home-continue:hover { transition: none; transform: none; }
 }
 @media (max-width: 767px) { .k-tour-art { display: none; } .k-tour { padding-top: 14px; } }
+
+/* Phone type scale: headings and body sized for 320–520 px screens (iPhone, small Android). */
+@media (max-width: 520px) {
+  .kf-hero h1 { font-size: 34px; line-height: 1; }
+  .kf h2 { font-size: 26px; }
+  .kf-close h2 { font-size: 30px; }
+  .kf-stage h3 { font-size: 18px; }
+  .kf-lede, .kf-sub { font-size: 15px; line-height: 1.55; }
+  .kf-stage > p { font-size: 14.5px; }
+  .kf-btn, .kf-btn-line { min-height: 44px; padding: 0 20px; font-size: 14px; }
+  .kf-btn-quiet, .kf-link, .kf-switch, .kf-dark-now { font-size: 14px; }
+  .kn-hero h1, .tp-hero h1, .studio-hero h1 { font-size: 32px; line-height: 1.02; }
+  .kn h2 { font-size: 24px; }
+  .kn-close h2 { font-size: 34px; }
+  .tp-sec h2 { font-size: 22px; }
+  .k-title, .home2-title, .looklab .looklab-head h2 { font-size: 24px; }
+  .home-title { font-size: 26px; }
+  .auth-form h1 { font-size: 26px; }
+  .looks-title { font-size: 24px; }
+  .kf-close h2 { font-size: 28px; }
+}
