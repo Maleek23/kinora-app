@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
-  Aperture, BarChart3, Check, Columns2, Copy, Download, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Shuffle, Star, Trash2, Upload, Wand2, X, Zap,
+  Aperture, BarChart3, Check, Columns2, Copy, Download, FileImage, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Shuffle, Star, Trash2, Upload, Wand2, X, Zap,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { NAV } from "@/components/layout/nav-items";
@@ -10,6 +10,8 @@ import { FILM_SECTIONS } from "@/pages/lab/SectionChips";
 import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, type CustomLut, type LabParams, type LookSection } from "@/lib/lab/pipeline";
 import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
 import { readKinora, writeKinora } from "@/lib/lab/lookfile";
+import { previewPhotoFor, type ComparePhoto } from "@/lib/lab/compare";
+import { RecipeSheet } from "./RecipeSheet";
 import { LOG_SPACES, RESOLVE_PROJECTS, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, type ResolveProject } from "@/lib/lab/logexport";
 import {
   allCategories, builtinParams, cubeFor, download, duplicateLook, haldFor, logCubeFor, lookKey, lutPack, prefs, previewPick, refreshPreviewSource, slug,
@@ -56,6 +58,7 @@ export default function Looks() {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState<Entry[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [recipe, setRecipe] = useState<{ entry: Entry; photo: ComparePhoto } | null>(null);
 
   const reload = () => library.list().then(l => { setSaved(l); setLoaded(true); });
   useEffect(() => { refreshPreviewSource(); reload(); }, []);
@@ -342,6 +345,7 @@ export default function Looks() {
           onFav={() => prefs.toggleFav(menu.key)}
           onHide={() => { const on = !hidden.has(menu.key); prefs.setHidden([menu.key], on); setStatus(on ? `${menu.name} is hidden from Develop and Shoot. Find it under Hidden.` : `${menu.name} is back in Develop and Shoot.`); setMenu(null); }}
           onDuplicate={() => { const e = menu; setMenu(null); duplicate(e); }}
+          onRecipe={async () => { const e = menu; setMenu(null); setRecipe({ entry: e, photo: await previewPhotoFor(shownOn) }); }}
           onDelete={() => { const e = menu; setMenu(null); remove([e]); }}
           onExport={async kind => {
             const l = exportable(menu);
@@ -361,6 +365,11 @@ export default function Looks() {
             setStatus(project === "managed" ? `Exported ${menu.name} for a Resolve Color Managed (DWG) project.` : `Exported ${menu.name} for ${space.name}.`);
           }}
         />
+      )}
+
+      {recipe && (
+        <RecipeSheet name={recipe.entry.name} params={recipe.entry.params} custom={recipe.entry.custom ?? null} kind={recipe.entry.kind}
+          category={recipe.entry.saved?.category} origin={recipe.entry.saved?.origin} photo={recipe.photo} onClose={() => setRecipe(null)} />
       )}
 
       {moveOpen && (
@@ -405,10 +414,10 @@ export default function Looks() {
 
 // ---------------------------------------------------------------- per-look menu
 
-function LookMenu({ entry, thumb, fav, hidden, onClose, onApply, onRename, onMove, onFav, onHide, onDuplicate, onDelete, onExport, onLogExport }: {
+function LookMenu({ entry, thumb, fav, hidden, onClose, onApply, onRename, onMove, onFav, onHide, onDuplicate, onRecipe, onDelete, onExport, onLogExport }: {
   entry: Entry; thumb?: string; fav: boolean; hidden: boolean; onClose: () => void;
   onApply: () => void; onRename: (name: string) => void; onMove: () => void; onFav: () => void; onHide: () => void;
-  onDuplicate: () => void; onDelete: () => void; onExport: (k: "cube33" | "cube65" | "hald" | "kinora") => void;
+  onDuplicate: () => void; onRecipe: () => void; onDelete: () => void; onExport: (k: "cube33" | "cube65" | "hald" | "kinora") => void;
   onLogExport: (spaceId: string, size: 33 | 65, onProgress: (f: number) => void, project: ResolveProject) => Promise<void>;
 }) {
   const [renaming, setRenaming] = useState(false);
@@ -447,6 +456,7 @@ function LookMenu({ entry, thumb, fav, hidden, onClose, onApply, onRename, onMov
         {saved && <button type="button" className="looks-row" onClick={onMove} data-testid="look-menu-move"><FolderInput className="h-4 w-4" aria-hidden /> Move to category</button>}
         <button type="button" className="looks-row" onClick={onFav} data-testid="look-menu-fav"><Star className="h-4 w-4" aria-hidden /> {fav ? "Remove from favourites" : "Favourite (first in Develop)"}</button>
         <button type="button" className="looks-row" onClick={onHide} data-testid="look-menu-hide">{hidden ? <><Eye className="h-4 w-4" aria-hidden /> Show in Develop & Shoot</> : <><EyeOff className="h-4 w-4" aria-hidden /> Hide from Develop & Shoot</>}</button>
+        <button type="button" className="looks-row" onClick={onRecipe} data-testid="look-menu-recipe"><FileImage className="h-4 w-4" aria-hidden /> Recipe card<span className="looks-muted ml-auto text-xs">PNG to share</span></button>
         <button type="button" className="looks-row" onClick={onDuplicate} data-testid="look-menu-duplicate"><Copy className="h-4 w-4" aria-hidden /> {saved ? "Duplicate" : "Make an editable copy"}</button>
         {saved && <button type="button" className="looks-row danger" onClick={onDelete} data-testid="look-menu-delete"><Trash2 className="h-4 w-4" aria-hidden /> Delete</button>}
       </div>

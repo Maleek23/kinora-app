@@ -19,6 +19,7 @@ import {
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
+import { RecipeSheet } from "@/pages/looks/RecipeSheet";
 import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
@@ -399,6 +400,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   const [tab, setTab] = useState<Tab>("looks");
   const [device, setDevice] = useState<DeviceProfile>(DEVICES[0]);
   const [sheet, setSheet] = useState<"device" | "export" | null>(null);
+  const [recipeName, setRecipeName] = useState<string | null>(null);
   const [custom, setCustom] = useState<CustomLut | null>(item.custom ?? null);
   const [showOriginal, setShowOriginal] = useState(false);
   // Before/after: a draggable split (null = off) and a latched tap-toggle that crossfades the whole frame
@@ -991,7 +993,11 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
           </div>
         </Sheet>
       )}
-      {sheet === "export" && <ExportSheet srcFull={video ? srcSize : fullSize} crop={cropFor(ratio, (video ? srcSize : fullSize).w || 1, (video ? srcSize : fullSize).h || 1)} onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)}>
+      {recipeName !== null && (
+        <RecipeSheet name={recipeName} params={params} custom={custom} kind="edit" onClose={() => setRecipeName(null)}
+          photo={{ key: `edit:${item.id}`, name: item.name, alt: item.name, src: item.blob, base: {}, galleryId: item.id }} />
+      )}
+      {sheet === "export" && <ExportSheet onRecipe={n => { setSheet(null); setRecipeName(n); }} srcFull={video ? srcSize : fullSize} crop={cropFor(ratio, (video ? srcSize : fullSize).w || 1, (video ? srcSize : fullSize).h || 1)} onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)}>
         <BeforeAfterExport video={video} lookName={LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "After"} duration={time.d} busy={false} run={exportBA} />
       </ExportSheet>}
     </div>
@@ -1437,8 +1443,9 @@ function ToLooks({ newId }: { newId?: string | null }) {
   return null;
 }
 
-function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onClose, children, srcFull, crop }: {
+function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRecipe, onClose, children, srcFull, crop }: {
   video: boolean; defaultName: string; children?: React.ReactNode;
+  onRecipe: (name: string) => void;
   srcFull: { w: number; h: number }; crop: [number, number, number, number];
   onKinora: (name: string) => Promise<unknown> | void;
   onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts?: ExportOpts) => Promise<string | void> | void;
@@ -1496,6 +1503,11 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onCl
             <div className="text-xs text-[var(--lab-muted)]">Every setting, colour and texture, as plain text: share it, keep it with a project, open it on another device</div>
           </button>
         ))}
+        <button type="button" disabled={!!busy} data-testid="lab-export-recipe" onClick={() => onRecipe(name)}
+          className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left hover:border-[var(--lab-accent)] disabled:opacity-50">
+          <div className="flex items-center justify-between text-sm font-medium">Recipe card<span className="text-xs text-[var(--lab-muted)]">.png</span></div>
+          <div className="text-xs text-[var(--lab-muted)]">A picture of what's inside this edit, with a before and after: for Instagram posts and stories</div>
+        </button>
       </div>
       {children}
       <div className="mt-3 grid gap-2 rounded-[10px] border border-[var(--lab-line)] p-3" data-testid="lab-resolve-export">
