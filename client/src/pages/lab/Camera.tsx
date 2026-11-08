@@ -347,8 +347,9 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
 
       {/* top bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
+        {/* wraps on narrow phones (photo mode needs ~440 px in one row), so nothing is squashed or pushed off-screen */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
           <div className="pointer-events-auto"><ModeSwitch value={mode} onChange={changeMode} disabled={recording} /></div>
           <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1">
             {mode !== "roll" && (
