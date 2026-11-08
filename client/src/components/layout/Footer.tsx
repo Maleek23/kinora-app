@@ -29,7 +29,8 @@ export function Footer() {
           <Link href="/refunds" data-testid="link-refunds">Refunds</Link>
         </nav>
         <span className="studio-meta">
-          © {currentYear} UN / TITLD · Film data:{" "}
+          {/* TODO(legal): replace "Kinora" with the confirmed legal entity name */}
+          © {currentYear} Kinora · Film data:{" "}
           <a href="https://github.com/JanLohse/spectral_film_lut" target="_blank" rel="noopener noreferrer">spectral_film_lut</a> (MIT) · Sample frames:{" "}
           <a href="https://mango.blender.org/" target="_blank" rel="noopener noreferrer">Tears of Steel</a> (CC BY 3.0) · Photos: <a href="https://raw.pixls.us/" target="_blank" rel="noopener noreferrer">raw.pixls.us</a> (CC0) and Wikimedia Commons (CC0 / CC BY, credited on the home page)
         </span>

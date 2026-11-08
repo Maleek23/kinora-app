@@ -1,187 +1,62 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Sparkles, Target, Users, Zap } from "lucide-react";
+import { Link } from "wouter";
 import { Footer } from "@/components/layout/Footer";
 import { useSupportEmail } from "@/hooks/use-support-email";
+import { NAV } from "@/components/layout/nav-items";
 
+// TODO(legal): confirm the legal entity that publishes Kinora and name it here and in Privacy.
 export default function About() {
   const supportEmail = useSupportEmail();
   return (
     <div className="min-h-screen relative">
-
-      <div className="container mx-auto px-4 py-20 max-w-6xl relative z-10">
-        {/* Header */}
-        <div className="text-center space-y-4 mb-16">
-          <h1 className="text-4xl md:text-5xl font-bold">
-            About <span className="text-primary">CHROMA</span>
-          </h1>
-          <p className="text-lg md:text-xl text-muted-foreground max-w-3xl mx-auto">
-            Professional color science tools for cinematographers and colorists, by UN/TITLD
+      <div className="container mx-auto px-4 py-20 max-w-3xl relative z-10">
+        <header className="k-page-head">
+          <p className="k-eyebrow">About</p>
+          <h1 className="k-title">Kinora is a film lab for the photos and clips you already shoot.</h1>
+          <p className="k-lede">
+            Develop a photo through a film look, shoot with the look live, match a look from reference frames, then take it
+            to Resolve, Premiere, CapCut and the rest as a LUT.
           </p>
-        </div>
+        </header>
 
-        <div className="space-y-12">
-          {/* Mission */}
-          <Card className="hover-elevate border-primary/30 bg-card transition-all duration-300">
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-primary/10">
-                  <Target className="w-6 h-6 text-primary" />
-                </div>
-                <CardTitle className="text-2xl md:text-3xl">Our Mission</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4 text-muted-foreground">
-              <p>
-                CHROMA exists to democratize professional color grading. We believe cinema-grade color science shouldn't
-                be locked behind expensive software or require years of training.
-              </p>
-              <p>
-                By combining industry-standard color science techniques with modern web technology, we make professional 
-                LUT generation accessible to everyone—from hobbyists testing their first color grade to Hollywood colorists 
-                working on feature films.
-              </p>
-            </CardContent>
-          </Card>
+        <div className="grid gap-10">
+          <section className="grid gap-3" aria-labelledby="about-why">
+            <h2 id="about-why" className="k-section-title">Why it exists</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Film looks usually arrive as a preset that flattens every photo the same way. Kinora models the film itself:
+              the negative, the print it was timed onto, the grain and halation. So a look reads right on a lamp-lit street at
+              night and on a beach at noon, and you can see why it looks the way it does.
+            </p>
+          </section>
 
-          {/* Technology */}
-          <Card className="hover-elevate border-chart-2/30 bg-card transition-all duration-300">
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-primary/10">
-                  <Sparkles className="w-6 h-6 text-chart-2" />
-                </div>
-                <CardTitle className="text-2xl md:text-3xl">Professional Color Science</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4 text-muted-foreground">
-              <p>
-                CHROMA implements cinema-grade color science verified against CIE standards and
-                CIE (International Commission on Illumination) specifications.
-              </p>
-              
-              <div className="grid md:grid-cols-2 gap-4 mt-6">
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-foreground">Perceptual Accuracy</h3>
-                  <p className="text-sm">
-                    Industry-standard perceptual color space ensures transformations match human vision,
-                    not just mathematical RGB manipulation.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-foreground">Intelligent Sampling</h3>
-                  <p className="text-sm">
-                    Multi-cluster analysis extracts dominant colors and comprehensive coverage from
-                    reference images for authentic color mapping.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-foreground">Cinema-Quality Tonality</h3>
-                  <p className="text-sm">
-                    Cinema-grade tone curves create professional highlight rolloff
-                    and shadow detail preservation.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-foreground">Production Ready</h3>
-                  <p className="text-sm">
-                    Hue-preserving gamut compression and skin tone protection ensure
-                    compatibility with all professional color grading software.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <section className="grid gap-3" aria-labelledby="about-how">
+            <h2 id="about-how" className="k-section-title">How it works</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              The colour pipeline is documented in plain words in{" "}
+              <Link href="/guides?tab=learn" className="underline underline-offset-4">How Kinora works</Link> and in detail on the{" "}
+              <Link href="/technical" className="underline underline-offset-4">technical page</Link>. Develop and Shoot run in your
+              browser, and your photos stay on your device unless you export them.
+            </p>
+          </section>
 
-          {/* Team */}
-          <Card className="hover-elevate border-chart-3/30 bg-card transition-all duration-300">
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-primary/10">
-                  <Users className="w-6 h-6 text-chart-3" />
-                </div>
-                <CardTitle className="text-2xl md:text-3xl">By UN/TITLD</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4 text-muted-foreground">
-              <p>
-                UN/TITLD is a creative technology studio focused on building professional tools for creators.
-                We combine deep technical expertise with an obsessive attention to craft.
-              </p>
-              <p>
-                CHROMA represents our commitment to elevating the standard of color grading tools. Every feature
-                is designed with professionals in mind, then made accessible enough for anyone to use.
-              </p>
-            </CardContent>
-          </Card>
+          <section className="grid gap-3" aria-labelledby="about-values">
+            <h2 id="about-values" className="k-section-title">What we care about</h2>
+            <ul className="grid gap-3 text-sm leading-relaxed text-muted-foreground">
+              <li><b className="font-medium text-foreground">Measured.</b> Looks are checked against real film data, and the failures are on purpose.</li>
+              <li><b className="font-medium text-foreground">Generous.</b> You can develop photos for free. Plans pay for the heavy lifting, not for basics.</li>
+              <li><b className="font-medium text-foreground">Private.</b> Your photos are yours. We don't use your work for marketing and we don't sell data.</li>
+            </ul>
+          </section>
 
-          {/* Values */}
-          <Card className="border-primary/30 bg-card">
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-xl bg-primary/10">
-                  <Zap className="w-6 h-6 text-primary" />
-                </div>
-                <CardTitle className="text-2xl md:text-3xl">Our Values</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-lg">Quality Over Hype</h3>
-                  <p className="text-sm text-muted-foreground">
-                    We don't use buzzwords or marketing spin. Our color science is verified against industry
-                    standards. Our LUTs work in professional workflows. That's the promise.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-lg">Accessibility</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Professional tools shouldn't require a manual. CHROMA's interface is designed to be
-                    intuitive for beginners while offering depth for experts.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-lg">Transparency</h3>
-                  <p className="text-sm text-muted-foreground">
-                    We document our color science pipeline in detail. We explain what each tier includes.
-                    No hidden fees, no confusing pricing.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-lg">Privacy First</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Your uploaded images are processed in-memory and deleted immediately. We don't use your
-                    work for marketing. We don't sell your data.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Contact */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-2xl md:text-3xl">Get In Touch</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-muted-foreground">
-                Have questions? Need support? Want to share your work?
-              </p>
-              <ul className="space-y-2 text-sm">
-                <li>
-                  <strong>Email:</strong>{' '}
-                  <a href={`mailto:${supportEmail}`} className="text-primary hover:underline">{supportEmail}</a>
-                </li>
-                <li>
-                  <strong>Help centre:</strong>{' '}
-                  <a href="/help" className="text-primary hover:underline">answers to common questions</a>
-                </li>
-              </ul>
-            </CardContent>
-          </Card>
+          <section className="grid gap-3" aria-labelledby="about-contact">
+            <h2 id="about-contact" className="k-section-title">Get in touch</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Email <a href={`mailto:${supportEmail}`} className="underline underline-offset-4">{supportEmail}</a>, or start with the{" "}
+              <Link href={NAV.help.href} className="underline underline-offset-4">help centre</Link>.
+            </p>
+          </section>
         </div>
       </div>
-      
+
       <Footer />
     </div>
   );

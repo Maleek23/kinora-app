@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { Footer } from "@/components/layout/Footer";
 import { useSupportEmail } from "@/hooks/use-support-email";
 import { TIER_CONFIG, annualSavingPercent } from "@shared/tiers";
+import { ManageBilling } from "@/components/shared/ManageBilling";
 
 /**
  * Help centre (/help): short, plain answers to the questions people ask most.
@@ -188,7 +189,9 @@ const TOPICS: Topic[] = [
       {
         id: "cancel", q: "How do I cancel or change my plan?", keywords: "cancel subscription change plan downgrade upgrade billing card",
         a: ({ email }) => (<>
-          <p>To upgrade, go to <Link href="/upgrade">Plans</Link>. To cancel or change plans, email <Mail email={email} subject="Cancel or change my plan" /> from your account's email address. When you cancel, you keep your plan until the end of the period you paid for.</p>
+          <p>To upgrade, go to <Link href="/upgrade">Plans</Link>. To cancel, change plan, update your card or get invoices, use <b>Manage billing</b> (also in <Link href="/settings">Settings</Link>). When you cancel, you keep your plan until the end of the period you paid for.</p>
+          <p><ManageBilling /></p>
+          <p>If that doesn't work for you, email <Mail email={email} subject="Cancel or change my plan" /> from your account's email address and we'll do it for you.</p>
           <p>Bought in the iPhone app? Apple handles that subscription: Settings → your name → Subscriptions.</p>
         </>),
       },

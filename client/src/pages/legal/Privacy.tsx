@@ -220,7 +220,8 @@ export default function Privacy() {
                   <strong>Email:</strong>{' '}
                   <a href={`mailto:${supportEmail}`} className="text-primary hover:underline">{supportEmail}</a>
                 </li>
-                <li><strong>Company:</strong> UN/TITLD</li>
+                {/* TODO(legal): name the legal entity once confirmed */}
+                <li><strong>Company:</strong> Kinora (legal entity to be confirmed)</li>
               </ul>
             </CardContent>
           </Card>

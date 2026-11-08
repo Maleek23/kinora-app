@@ -29,7 +29,7 @@ export default function Refunds() {
           <p>You have a 14-day right to withdraw from purchases made at a distance. For digital content you download straight away, checkout asks you to agree that it is supplied immediately, and the withdrawal right ends once the download starts. Your other legal rights are not affected.</p>
         </LegalSection>
         <LegalSection title="How to ask">
-          <p>Email us from the address on your account (see <Link href="/help#contact">Help</Link>). Cancelling works the same way, and you keep your plan to the end of the period you paid for. Refunds go back to the original card, usually within 5–10 business days.</p>
+          <p>To cancel, use <b>Manage billing</b> in <Link href="/settings">Settings</Link>: you keep your plan to the end of the period you paid for. To ask for a refund, or if Manage billing doesn't work for you, email us from the address on your account (see <Link href="/help#contact">Help</Link>). Refunds go back to the original card, usually within 5–10 business days.</p>
         </LegalSection>
       </div>
     </div>

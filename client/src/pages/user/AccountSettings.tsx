@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useMutation } from "@tanstack/react-query";
 import { Footer } from "@/components/layout/Footer";
+import { ManageBilling } from "@/components/shared/ManageBilling";
 import { useSupportEmail } from "@/hooks/use-support-email";
 import {
   User,
@@ -184,6 +185,12 @@ export default function AccountSettings() {
                     </Button>
                   )}
                 </div>
+                {normalizeTier(user.tier) !== "free" && (
+                  <div className="mt-3">
+                    <ManageBilling />
+                    <p className="text-xs text-muted-foreground mt-1">Change plan, update your card, get invoices or cancel, on Stripe.</p>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>

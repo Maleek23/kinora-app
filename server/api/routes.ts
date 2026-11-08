@@ -316,6 +316,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  /**
+   * Manage billing: opens a Stripe customer-portal session (change plan, update
+   * the card, see invoices, cancel). Optional STRIPE_PORTAL_CONFIGURATION_ID picks
+   * a portal configuration; otherwise Stripe's default one is used. Without
+   * Stripe, or for an account that never subscribed, it answers with a clear
+   * message and a code so the page can fall back to email.
+   */
+  app.post("/api/billing/portal", requireAuth, async (req, res) => {
+    if (!stripe) {
+      return res.status(503).json({ error: "Billing isn't available right now.", code: "billing_not_configured" });
+    }
+    const customerId = req.user?.stripeCustomerId;
+    if (!customerId) {
+      return res.status(409).json({ error: "There's no paid plan on this account yet, so there's no billing to manage.", code: "no_billing_account" });
+    }
+    try {
+      const origin = req.headers.origin || process.env.PUBLIC_URL || "http://localhost:5000";
+      const session = await stripe.billingPortal.sessions.create({
+        customer: customerId,
+        return_url: `${origin}/settings`,
+        ...(process.env.STRIPE_PORTAL_CONFIGURATION_ID ? { configuration: process.env.STRIPE_PORTAL_CONFIGURATION_ID } : {}),
+      });
+      res.json({ url: session.url });
+    } catch (error: any) {
+      logger.error("Stripe billing portal error", error);
+      res.status(502).json({ error: "Stripe couldn't open billing just now. Please try again.", code: "stripe_error" });
+    }
+  });
+
   /** Map a Stripe subscription's price back to a plan tier; falls back to its metadata, then Pro. */
   function tierForSubscription(subscription: Stripe.Subscription): TierType {
     const priceIds = subscription.items?.data?.map((i) => i.price?.id) ?? [];
