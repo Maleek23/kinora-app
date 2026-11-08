@@ -293,7 +293,7 @@ function LookOfTheDay({ tryOn }: { tryOn: string | null }) {
           </span>
           <button type="button" onClick={() => turn(1)} aria-label="Next look" data-testid="lotd-next"><ChevronRight className="h-4 w-4" aria-hidden /></button>
         </div>
-        <Link href={href} className="k-btn-line home-lotd-try" data-testid="lotd-try">{tryOn ? "Try it on your latest photo" : "Try it on a photo"} <ArrowRight className="h-4 w-4" aria-hidden /></Link>
+        <Link href={href} className="k-btn-line home-lotd-try" data-testid="lotd-try">{tryOn ? "Try it on your photo" : "Try it on a photo"} <ArrowRight className="h-4 w-4" aria-hidden /></Link>
       </div>
     </section>
   );

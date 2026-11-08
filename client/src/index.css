@@ -2253,7 +2253,7 @@ a.home-continue:hover { border-color: hsl(var(--foreground) / .35); transform: t
 .home-lotd-ticks i { width: 1.5px; height: 8px; background: hsl(var(--muted-foreground) / .55); border-radius: 1px; transition: height var(--dur-2) var(--ease-snap), background-color var(--dur-2) var(--ease-out); }
 .home-lotd-ticks i.on { height: 16px; background: var(--k-safelight); }
 .home-lotd-mark { position: absolute; left: 50%; top: 0; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--k-safelight); }
-.home-lotd-try { margin-top: 8px; align-self: stretch; }
+.home-lotd-try { margin-top: 8px; align-self: stretch; white-space: normal; text-align: center; line-height: 1.25; padding: 8px 14px; }
 @media (max-width: 640px) { .home-lotd { grid-template-columns: 1fr; } .home-lotd-img { min-height: 0; aspect-ratio: 4 / 3; } }
 
 .home-quick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
