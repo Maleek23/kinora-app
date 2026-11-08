@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { getTierDisplayName, normalizeTier } from "@shared/tiers";
 import { useAuth } from "@/hooks/use-auth";
 import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -106,7 +107,7 @@ export default function AccountSettings() {
     return null;
   }
 
-  const isPro = user.tier === "pro" || user.tier === "studio";
+  const isPro = user.tier === "pro";
 
   const handleProfileSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,10 +174,7 @@ export default function AccountSettings() {
                 <Label className="text-sm font-medium">Current plan</Label>
                 <div className="flex items-center justify-between mt-2 p-3 bg-muted rounded-lg">
                   <div className="flex items-center gap-2">
-                    {user.tier === "free" && <span className="text-sm font-semibold">Free</span>}
-                    {user.tier === "creator" && <span className="text-sm font-semibold">Creator</span>}
-                    {user.tier === "pro" && <span className="text-sm font-semibold">Pro</span>}
-                    {user.tier === "studio" && <span className="text-sm font-semibold">Studio</span>}
+                    <span className="text-sm font-semibold" data-testid="text-current-plan">{getTierDisplayName(normalizeTier(user.tier))}</span>
                   </div>
                   {!isPro && (
                     <Button size="sm" variant="outline" onClick={() => navigate("/upgrade")} data-testid="button-upgrade">

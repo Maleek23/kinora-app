@@ -1,23 +1,41 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "wouter";
+import { Check, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Check, X, Sparkles, Zap, Crown, Film, Lightbulb, Layers, Shield, Lock, CreditCard } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
-import { useLocation } from "wouter";
-import { Loader2 } from "lucide-react";
-import { TIER_CONFIG, TierType } from "@/lib/tier-utils";
+import { track } from "@/lib/analytics";
+import {
+  TIER_CONFIG,
+  ONE_TIME_PRODUCTS,
+  annualSavingPercent,
+  billingPlanFor,
+  normalizeTier,
+  type BillingInterval,
+  type TierType,
+} from "@shared/tiers";
 
+const ORDER: TierType[] = ["free", "plus", "pro"];
+
+function money(v: number): string {
+  return Number.isInteger(v) ? `$${v}` : `$${v.toFixed(2)}`;
+}
+
+/**
+ * Plans. Public: signed-out visitors see prices and are sent to log in when
+ * they choose a paid plan. Prices shown here are display copy from
+ * shared/tiers.ts; checkout charges the Stripe Price ID configured on the
+ * server, and refuses with a clear message when one is missing.
+ */
 export default function Upgrade() {
   const { user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const [isLoading, setIsLoading] = useState<TierType | null>(null);
+  const [interval, setBilling] = useState<BillingInterval>("year");
+  const [pending, setPending] = useState<TierType | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  // Plans are public. Wait for auth so a signed-in visitor is never bounced
-  // (this used to redirect to /auth while the session was still loading).
+  useEffect(() => { track("plans_view"); }, []);
+
   if (authLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
@@ -26,437 +44,170 @@ export default function Upgrade() {
     );
   }
 
-  // null = signed out: every plan button leads to sign-in, then back here.
-  const currentTier: TierType | null = user ? ((user.tier as TierType) || "free") : null;
+  const currentTier: TierType | null = user ? normalizeTier(user.tier) : null;
+  const canceled = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("canceled");
 
-  const handleUpgrade = async (tier: TierType) => {
+  const choose = async (tier: TierType) => {
+    setError(null);
     if (!user) {
       navigate(tier === "free" ? "/auth?next=/" : "/auth?next=/upgrade");
       return;
     }
-    if (tier === "free") return;
-
+    const plan = billingPlanFor(tier, interval);
+    if (!plan) return;
+    track("checkout_start");
+    setPending(tier);
     try {
-      setIsLoading(tier);
-      const response = await apiRequest("POST", "/api/create-checkout-session", { tier });
-      const data = await response.json();
-      
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        throw new Error("No checkout URL returned");
-      }
-    } catch (error: any) {
-      console.error("Upgrade error:", error);
-      toast({
-        title: "Upgrade failed",
-        description: error.message || "Failed to start checkout process. Please try again.",
-        variant: "destructive",
+      const res = await fetch("/api/create-checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ plan: plan.id }),
       });
-      setIsLoading(null);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      const message = data.error || "Checkout couldn't start. No payment was taken. Please try again.";
+      setError(message);
+      toast({ title: "Checkout isn't available", description: message, variant: "destructive" });
+    } catch {
+      const message = "We couldn't reach the server. Check your connection and try again. No payment was taken.";
+      setError(message);
+      toast({ title: "Checkout isn't available", description: message, variant: "destructive" });
     }
-  };
-
-  const getTierIcon = (tier: TierType) => {
-    switch (tier) {
-      case "free":
-        return <Lightbulb className="w-4 h-4" />;
-      case "creator":
-        return <Layers className="w-4 h-4" />;
-      case "pro":
-        return <Zap className="w-4 h-4" />;
-      case "studio":
-        return <Crown className="w-4 h-4" />;
-    }
-  };
-
-  const getTierColor = (tier: TierType) => {
-    // The reference uses a single accent. These used to return four different
-    // two-stop gradients, each prefixed with bg-gradient-to-br at the call site.
-    switch (tier) {
-      case "free":
-      case "creator":
-      case "pro":
-      case "studio":
-        return "bg-primary/10 text-primary";
-    }
-    return "bg-primary/10 text-primary";
+    setPending(null);
   };
 
   return (
-      <div className="min-h-screen">
-      <div className="container max-w-7xl mx-auto px-4 py-16">
-        <div className="text-center mb-12">
-          <h2 className="k-title">Plans</h2>
-          <p className="k-lede mx-auto">
-            Develop is free in your browser. Paid plans raise the limits below.
-          </p>
-        </div>
+    <div className="container mx-auto max-w-6xl px-4 py-12">
+      <div className="k-page-head justify-items-center text-center">
+        <p className="k-eyebrow">Plans</p>
+        <h2 className="k-title">Develop free. Pay for depth.</h2>
+        <p className="k-lede mx-auto">
+          Develop runs free in your browser. Plus unlocks every look at full resolution; Pro adds the Resolve and log
+          workflow. Exports are yours to use commercially on every plan.
+        </p>
+      </div>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto mb-12">
-          {/* Free Tier */}
-          <Card 
-            className={`relative border-muted/50 bg-card flex flex-col h-full ${currentTier === "free" ? "ring-2 ring-primary" : ""}`}
-            data-testid="card-tier-free"
-          >
-            {currentTier === "free" && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge variant="default" data-testid="badge-current-tier-free">Current plan</Badge>
+      <div className="mb-8 flex justify-center">
+        <div role="radiogroup" aria-label="Billing period" className="inline-flex rounded-full border border-border p-1">
+          {(["month", "year"] as BillingInterval[]).map((iv) => (
+            <button
+              key={iv}
+              type="button"
+              role="radio"
+              aria-checked={interval === iv}
+              data-testid={`billing-interval-${iv}`}
+              onClick={() => setBilling(iv)}
+              className={`min-h-[40px] rounded-full px-5 text-sm transition-colors ${interval === iv ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              {iv === "month" ? "Monthly" : "Yearly · save a third"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {(error || canceled) && (
+        <div
+          role="alert"
+          data-testid="checkout-error"
+          className="mx-auto mb-6 max-w-2xl rounded-[var(--radius-card)] border border-border bg-card px-4 py-3 text-sm"
+        >
+          {error || "Checkout was cancelled. You haven't been charged."}
+        </div>
+      )}
+
+      <div className="grid gap-5 md:grid-cols-3">
+        {ORDER.map((tier) => {
+          const t = TIER_CONFIG[tier];
+          const isCurrent = currentTier === tier;
+          const yearly = interval === "year";
+          const price = tier === "free" ? 0 : yearly ? t.priceYearly : t.priceMonthly;
+          const recommended = tier === "plus";
+          return (
+            <div
+              key={tier}
+              data-testid={`card-tier-${tier}`}
+              className={`flex flex-col gap-4 rounded-[var(--radius-card)] border bg-card p-6 ${recommended ? "border-foreground/60" : "border-border"} ${isCurrent ? "ring-2 ring-[var(--k-safelight)]" : ""}`}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="k-section-title text-lg">{t.displayName}</h3>
+                {isCurrent ? (
+                  <span className="k-eyebrow" data-testid={`badge-current-tier-${tier}`}>Your plan</span>
+                ) : recommended ? (
+                  <span className="k-eyebrow">Most people</span>
+                ) : null}
               </div>
-            )}
-            <CardHeader>
-              <div className="flex items-center gap-2 mb-2">
-                <div className={`w-7 h-7 rounded-lg ${getTierColor("free")} flex items-center justify-center`}>
-                  {getTierIcon("free")}
-                </div>
-                <CardTitle className="text-xl">Free</CardTitle>
+              <p className="text-sm text-muted-foreground">{t.tagline}</p>
+              <div>
+                <span className="text-4xl font-normal tracking-tight tabular-nums" data-testid={`price-${tier}`}>{money(price)}</span>
+                <span className="ml-1 text-sm text-muted-foreground">
+                  {tier === "free" ? "forever" : yearly ? "/ year" : "/ month"}
+                </span>
+                {tier !== "free" && (
+                  <p className="mt-1 text-xs text-muted-foreground" data-testid={`price-note-${tier}`}>
+                    {yearly
+                      ? `${money(+(t.priceYearly / 12).toFixed(2))} a month, billed yearly · save ${annualSavingPercent(tier)}%`
+                      : `or ${money(t.priceYearly)} a year`}
+                  </p>
+                )}
               </div>
-              <CardDescription className="text-2xl md:text-3xl font-bold">
-                $0<span className="text-sm font-normal text-muted-foreground">/forever</span>
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 flex-1">
-              <p className="text-xs text-muted-foreground font-medium mb-3">
-                For new users & hobbyists
-              </p>
-              <ul className="space-y-2 text-sm">
-                {TIER_CONFIG.free.features.map((feature, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                    <span>{feature}</span>
+              <ul className="flex-1 space-y-2 text-sm">
+                {t.features.map((f) => (
+                  <li key={f} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--k-safelight)]" aria-hidden />
+                    <span>{f}</span>
                   </li>
                 ))}
-                <li className="flex items-start gap-2">
-                  <X className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
-                  <span className="text-muted-foreground">No batch or AI tools</span>
-                </li>
               </ul>
-            </CardContent>
-            <CardFooter className="mt-auto">
-              {currentTier === null ? (
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => handleUpgrade("free")}
-                  data-testid="button-subscribe-free"
-                >
-                  <Film className="w-4 h-4 mr-2" />
-                  Start free
-                </Button>
+              {tier === "free" ? (
+                currentTier === null ? (
+                  <button type="button" className="k-btn-line w-full" onClick={() => choose("free")} data-testid="button-subscribe-free">Start free</button>
+                ) : (
+                  <button type="button" className="k-btn-line w-full" disabled>{isCurrent ? "Your plan" : "Included"}</button>
+                )
               ) : (
-                <Button variant="outline" className="w-full" disabled>
-                  <Film className="w-4 h-4 mr-2" />
-                  {currentTier === "free" ? "Current plan" : "Downgrade"}
-                </Button>
+                <button
+                  type="button"
+                  className={`${recommended ? "k-btn" : "k-btn-line"} w-full`}
+                  onClick={() => choose(tier)}
+                  disabled={pending !== null || isCurrent}
+                  data-testid={`button-subscribe-${tier}`}
+                >
+                  {pending === tier ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                  {isCurrent ? "Your plan" : currentTier === null ? `Choose ${t.displayName}` : `Switch to ${t.displayName}`}
+                </button>
               )}
-            </CardFooter>
-          </Card>
-
-          {/* Creator Tier */}
-          <Card 
-            className={`relative border-primary/30 bg-card flex flex-col h-full ${currentTier === "creator" ? "ring-2 ring-primary" : ""}`}
-            data-testid="card-tier-creator"
-          >
-            {currentTier === "creator" && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge variant="default" data-testid="badge-current-tier-creator">Current plan</Badge>
-              </div>
-            )}
-            <CardHeader>
-              <div className="flex items-center gap-2 mb-2">
-                <div className={`w-7 h-7 rounded-lg ${getTierColor("creator")} flex items-center justify-center`}>
-                  {getTierIcon("creator")}
-                </div>
-                <CardTitle className="text-xl">Creator</CardTitle>
-              </div>
-              <CardDescription className="text-2xl md:text-3xl font-bold">
-                $7<span className="text-sm font-normal text-muted-foreground">/month</span>
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 flex-1">
-              <p className="text-xs text-muted-foreground font-medium mb-3">
-                For growing colorists
-              </p>
-              <ul className="space-y-2 text-sm">
-                {TIER_CONFIG.creator.features.map((feature, i) => {
-                  const isComingSoon = feature.includes("(coming soon)");
-                  const featureText = feature.replace(" (coming soon)", "");
-                  return (
-                    <li key={i} className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                      <span className="font-medium flex-1">
-                        {featureText}
-                        {isComingSoon && (
-                          <Badge variant="outline" className="ml-2 text-xs py-0 px-1.5 h-5">
-                            Coming Soon
-                          </Badge>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </CardContent>
-            <CardFooter className="mt-auto">
-              <Button 
-                className="w-full bg-primary hover:opacity-90"
-                onClick={() => handleUpgrade("creator")}
-                disabled={isLoading !== null || currentTier === "creator"}
-                data-testid="button-subscribe-creator"
-              >
-                {isLoading === "creator" ? (
-                  <>
-                    <div className="animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full mr-2" />
-                    Processing...
-                  </>
-                ) : currentTier === "creator" ? (
-                  "Current plan"
-                ) : (
-                  <>
-                    <Layers className="w-4 h-4 mr-2" />
-                    {currentTier === null ? "Choose Creator" : currentTier === "free" ? "Upgrade" : "Switch plan"}
-                  </>
-                )}
-              </Button>
-            </CardFooter>
-          </Card>
-
-          {/* Pro Tier */}
-          <Card 
-            className={`relative border-chart-2/30 shadow-lg shadow-chart-2/10 bg-card flex flex-col h-full ${currentTier === "pro" ? "ring-2 ring-chart-2" : ""}`}
-            data-testid="card-tier-pro"
-          >
-            {currentTier !== "pro" && currentTier !== "studio" && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge className="bg-primary text-primary-foreground border-0" data-testid="badge-recommended">
-                  <Sparkles className="w-3 h-3 mr-1" />
-                  Most Popular
-                </Badge>
-              </div>
-            )}
-            {currentTier === "pro" && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge variant="default" data-testid="badge-current-tier-pro">Current plan</Badge>
-              </div>
-            )}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-primary" />
-            <CardHeader>
-              <div className="flex items-center gap-2 mb-2">
-                <div className={`w-7 h-7 rounded-lg ${getTierColor("pro")} flex items-center justify-center`}>
-                  {getTierIcon("pro")}
-                </div>
-                <CardTitle className="text-xl">Pro</CardTitle>
-              </div>
-              <CardDescription className="text-2xl md:text-3xl font-bold">
-                $12<span className="text-sm font-normal text-muted-foreground">/month</span>
-              </CardDescription>
-              <p className="text-xs text-muted-foreground pt-1">or $99/year (save $45)</p>
-            </CardHeader>
-            <CardContent className="space-y-3 flex-1">
-              <p className="text-xs text-muted-foreground font-medium mb-3">
-                For professional creators
-              </p>
-              <ul className="space-y-2 text-sm">
-                {TIER_CONFIG.pro.features.map((feature, i) => {
-                  const isComingSoon = feature.includes("(coming soon)");
-                  const featureText = feature.replace(" (coming soon)", "");
-                  return (
-                    <li key={i} className="flex items-start gap-2">
-                      <Zap className="w-4 h-4 text-chart-2 shrink-0 mt-0.5" />
-                      <span className="font-semibold flex-1">
-                        {featureText}
-                        {isComingSoon && (
-                          <Badge variant="outline" className="ml-2 text-xs py-0 px-1.5 h-5">
-                            Coming Soon
-                          </Badge>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </CardContent>
-            <CardFooter className="mt-auto">
-              <Button 
-                className="w-full bg-primary hover:opacity-90"
-                onClick={() => handleUpgrade("pro")}
-                disabled={isLoading !== null || currentTier === "pro"}
-                data-testid="button-subscribe-pro"
-              >
-                {isLoading === "pro" ? (
-                  <>
-                    <div className="animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full mr-2" />
-                    Processing...
-                  </>
-                ) : currentTier === "pro" ? (
-                  "Current plan"
-                ) : (
-                  <>
-                    <Crown className="w-4 h-4 mr-2" />
-                    {currentTier === null ? "Choose Pro" : currentTier === "free" || currentTier === "creator" ? "Upgrade" : "Switch plan"}
-                  </>
-                )}
-              </Button>
-            </CardFooter>
-          </Card>
-
-          {/* Studio Tier */}
-          <Card 
-            className={`relative border-chart-3/30 bg-card flex flex-col h-full ${currentTier === "studio" ? "ring-2 ring-chart-3" : ""}`}
-            data-testid="card-tier-studio"
-          >
-            {currentTier === "studio" && (
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge variant="default" data-testid="badge-current-tier-studio">Current plan</Badge>
-              </div>
-            )}
-            <CardHeader>
-              <div className="flex items-center gap-2 mb-2">
-                <div className={`w-7 h-7 rounded-lg ${getTierColor("studio")} flex items-center justify-center`}>
-                  {getTierIcon("studio")}
-                </div>
-                <CardTitle className="text-xl">Studio</CardTitle>
-              </div>
-              <CardDescription className="text-2xl md:text-3xl font-bold">
-                $25<span className="text-sm font-normal text-muted-foreground">/month</span>
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 flex-1">
-              <p className="text-xs text-muted-foreground font-medium mb-3">
-                For agencies & teams
-              </p>
-              <ul className="space-y-2 text-sm">
-                {TIER_CONFIG.studio.features.map((feature, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <Crown className="w-4 h-4 text-chart-3 shrink-0 mt-0.5" />
-                    <span className="font-semibold">{feature}</span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-            <CardFooter className="mt-auto">
-              <Button 
-                className="w-full bg-primary hover:opacity-90"
-                onClick={() => handleUpgrade("studio")}
-                disabled={isLoading !== null || currentTier === "studio"}
-                data-testid="button-subscribe-studio"
-              >
-                {isLoading === "studio" ? (
-                  <>
-                    <div className="animate-spin w-4 h-4 border-2 border-current border-t-transparent rounded-full mr-2" />
-                    Processing...
-                  </>
-                ) : currentTier === "studio" ? (
-                  "Current plan"
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 mr-2" />
-                    Upgrade to Studio
-                  </>
-                )}
-              </Button>
-            </CardFooter>
-          </Card>
-        </div>
-
-        {/* Why Upgrade Section */}
-        <div className="mt-16 text-center">
-          <h3 className="text-2xl font-bold mb-8">Why upgrade</h3>
-          <div className="grid md:grid-cols-3 gap-6 max-w-4xl mx-auto">
-            <Card className="border-muted/50 bg-card">
-              <CardHeader>
-                <Sparkles className="w-8 h-8 text-primary mb-2" />
-                <CardTitle className="text-lg">Full set of tools</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Access all grid sizes (up to 65×65×65) and every LUT format for maximum quality and compatibility
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-muted/50 bg-card">
-              <CardHeader>
-                <Zap className="w-8 h-8 text-primary mb-2" />
-                <CardTitle className="text-lg">Build your library</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Save unlimited presets and organize them by project, style, or client for instant access
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-muted/50 bg-card">
-              <CardHeader>
-                <Crown className="w-8 h-8 text-primary mb-2" />
-                <CardTitle className="text-lg">Team collaboration</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Share presets with your team, create custom branded LUTs, and access AI-powered grading
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-
-        {/* Security Trust Indicators */}
-        <Card className="mt-16 max-w-3xl mx-auto border-primary/20 bg-card">
-          <CardHeader className="text-center">
-            <div className="flex justify-center mb-2">
-              <div className="p-3 rounded-xl bg-emerald-500/15">
-                <Shield className="w-6 h-6 text-green-500" />
-              </div>
             </div>
-            <CardTitle className="text-xl">Secure payment</CardTitle>
-            <CardDescription>Your payment information is always protected</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid md:grid-cols-3 gap-6 text-center">
-              <div className="space-y-2">
-                <div className="flex justify-center">
-                  <div className="p-2 rounded-lg bg-primary/10">
-                    <CreditCard className="w-5 h-5 text-primary" />
-                  </div>
-                </div>
-                <h4 className="font-semibold text-sm">Stripe payments</h4>
-                <p className="text-xs text-muted-foreground">
-                  Industry-leading payment security. We never store your card details.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-center">
-                  <div className="p-2 rounded-lg bg-green-500/10">
-                    <Lock className="w-5 h-5 text-green-500" />
-                  </div>
-                </div>
-                <h4 className="font-semibold text-sm">256-bit SSL</h4>
-                <p className="text-xs text-muted-foreground">
-                  All connections encrypted with bank-level security.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-center">
-                  <div className="p-2 rounded-lg bg-chart-2/10">
-                    <Shield className="w-5 h-5 text-chart-2" />
-                  </div>
-                </div>
-                <h4 className="font-semibold text-sm">Privacy first</h4>
-                <p className="text-xs text-muted-foreground">
-                  Your images are processed in-memory and deleted immediately.
-                </p>
-              </div>
-            </div>
-            <div className="mt-6 text-center text-xs text-muted-foreground space-y-1">
-              <p>Cancel anytime • No hidden fees • Instant access</p>
-              <p className="text-primary font-medium">
-                Protected by <a href="https://stripe.com" target="_blank" rel="noopener noreferrer" className="hover:underline">Stripe</a> payment processing
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+          );
+        })}
       </div>
+
+      <div className="mx-auto mt-10 grid max-w-4xl gap-6 md:grid-cols-2">
+        <div className="space-y-2">
+          <h3 className="k-section-title">One-time LUT packs</h3>
+          <ul className="space-y-1 text-sm text-muted-foreground" data-testid="one-time-products">
+            {ONE_TIME_PRODUCTS.map((p) => (
+              <li key={p.id} className="flex justify-between gap-4">
+                <span>{p.name}</span>
+                <span className="tabular-nums">{money(p.price)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">Packs are .cube files with an install guide and a test chart. They open on the web soon; Pro includes them.</p>
+        </div>
+        <div className="space-y-2 text-sm text-muted-foreground">
+          <h3 className="k-section-title text-foreground">Good to know</h3>
+          <p>Prices are in US dollars; tax is added where required. Cancel any time and keep access to the end of the period.</p>
+          <p>
+            New subscriptions can be refunded within 14 days. See the <Link href="/refunds" className="underline">refund policy</Link> and{" "}
+            <Link href="/terms" className="underline">terms</Link>. In the iPhone app, Apple handles billing.
+          </p>
+          <p>Students and creator-programme members get 40% off yearly plans. Ask through <Link href="/support" className="underline">Support</Link>.</p>
+        </div>
       </div>
+    </div>
   );
 }

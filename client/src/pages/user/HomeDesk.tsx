@@ -55,7 +55,8 @@ export default function HomeDesk() {
 
   if (!user) return null;
 
-  const isPro = user.tier === "pro" || user.tier === "studio";
+  const isPro = user.tier === "pro";
+  const isFree = user.tier === "free";
   const generated = user.conversionsThisMonth || 0;
   const savedList = Array.isArray(saved) ? saved : [];
   const savedCount = stats?.savedPresets ?? savedList.length;
@@ -71,8 +72,8 @@ export default function HomeDesk() {
         <p className="k-eyebrow">Kinora · your film lab</p>
         <h2 className="home2-title">What are we making today?</h2>
         <p className="home2-usage" data-testid="home-usage">
-          {user.tier} plan · {generated}{isPro ? "" : " of 3"} looks this month · {user.previewsToday || 0} previews today · {savedCount} saved
-          {!isPro && <> · <Link href="/upgrade" className="auth-inline-link">Compare plans</Link></>}
+          {user.tier} plan · {generated}{isFree ? " of 3" : ""} looks this month · {user.previewsToday || 0} previews today · {savedCount} saved
+          {isFree && <> · <Link href="/upgrade" className="auth-inline-link">Compare plans</Link></>}
           {" · "}<Link href="/welcome" className="auth-inline-link" data-testid="home-welcome">How Kinora works</Link>
         </p>
       </header>

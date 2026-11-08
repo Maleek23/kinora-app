@@ -29,12 +29,10 @@ export function UpgradePrompt({
 }: UpgradePromptProps) {
   const getTierIcon = (tier: TierType) => {
     switch (tier) {
-      case "creator":
+      case "plus":
         return <Sparkles className="w-5 h-5" />;
       case "pro":
         return <Crown className="w-5 h-5" />;
-      case "studio":
-        return <Sparkles className="w-5 h-5" />;
       default:
         return <Lock className="w-5 h-5" />;
     }
@@ -42,12 +40,10 @@ export function UpgradePrompt({
 
   const getTierColor = (tier: TierType): string => {
     switch (tier) {
-      case "creator":
+      case "plus":
         return "text-primary";
       case "pro":
-        return "text-chart-2";
-      case "studio":
-        return "text-yellow-500";
+        return "text-primary";
       default:
         return "text-gray-500";
     }

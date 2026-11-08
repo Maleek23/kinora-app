@@ -17,6 +17,7 @@ import { lutGenerationSchema, extendedLutGenerationSchema, batchLutRequestSchema
 import { EDITOR_WORKFLOWS, EDITOR_TARGETS, buildEditorRecipe } from "@shared/resolve-workflows";
 import { setupAuth } from "../core/auth";
 import { requireAuth, requireTier } from "../middleware/tierGuard";
+import { normalizeTier, tierAtLeast, BILLING_PLANS, type BillingPlanId, type TierType } from "@shared/tiers";
 import { dynamicRateLimiter } from "../middleware/rateLimiter";
 import { hasFeature, canConvert } from "../middleware/validation";
 import { checkUsageLimit, incrementUsage, getUsageLimits } from "../features/usage/tracker";
@@ -64,7 +65,7 @@ const upload = multer({
     }
   },
   limits: {
-    fileSize: 200 * 1024 * 1024 // 200MB max upload size (Studio tier limit)
+    fileSize: 200 * 1024 * 1024 // 200MB hard cap; per-plan limits are checked per route
   }
 });
 
@@ -229,103 +230,129 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   }
 
-  // Create Stripe checkout session for Pro subscription
+  /**
+   * Plans: which checkout plans have a Stripe Price ID configured.
+   * Never returns the IDs themselves.
+   */
+  app.get("/api/billing/plans", (_req, res) => {
+    const plans = Object.values(BILLING_PLANS).map((p) => ({
+      id: p.id,
+      tier: p.tier,
+      interval: p.interval,
+      available: !!stripe && !!process.env[p.envVar],
+    }));
+    res.json({ checkoutEnabled: !!stripe, plans });
+  });
+
+  /**
+   * Start a Stripe Checkout subscription for one plan.
+   * Body: { plan: "plus_monthly" | "plus_yearly" | "pro_monthly" | "pro_yearly" }.
+   * The amount comes from the Stripe Price ID in the environment, never from
+   * this code. Missing IDs refuse checkout with 503 and a clear message.
+   */
   app.post("/api/create-checkout-session", requireAuth, async (req, res) => {
+    // Older clients posted { tier }; treat that as the monthly plan for the tier.
+    const requested = String(req.body?.plan || (req.body?.tier ? `${normalizeTier(req.body.tier)}_monthly` : ""));
+    const plan = BILLING_PLANS[requested as BillingPlanId];
+    if (!plan) {
+      return res.status(400).json({ error: "Choose Plus or Pro, monthly or yearly.", code: "unknown_plan" });
+    }
+
+    const priceId = process.env[plan.envVar];
+    if (!priceId) {
+      console.warn(`Checkout refused: ${plan.envVar} is not set`);
+      return res.status(503).json({
+        error: "Checkout for this plan isn't set up yet. No payment was taken. Please try again later.",
+        code: "price_not_configured",
+        plan: plan.id,
+      });
+    }
+    if (!stripe) {
+      return res.status(503).json({
+        error: "Payments aren't available right now. No payment was taken.",
+        code: "billing_not_configured",
+      });
+    }
+    if (!req.user) {
+      return res.status(401).json({ error: "Log in to choose a plan." });
+    }
+
     try {
-      if (!stripe) {
-        return res.status(503).json({ error: "Payment processing not configured" });
-      }
-
-      if (!req.user) {
-        return res.status(401).json({ error: "Authentication required" });
-      }
-
       const user = req.user;
       const { storage } = await import("../core/storage");
 
-      // Create or retrieve Stripe customer
       let customerId = user.stripeCustomerId;
-      
       if (!customerId) {
         const customer = await stripe.customers.create({
           email: user.email || undefined,
-          metadata: {
-            userId: user.id.toString(),
-            username: user.username,
-          },
+          metadata: { userId: user.id.toString(), username: user.username },
         });
         customerId = customer.id;
         await storage.updateUserStripeInfo(user.id, customerId, "");
       }
 
-      // Create checkout session
+      const trialDays = plan.interval === "year" ? parseInt(process.env.STRIPE_ANNUAL_TRIAL_DAYS || "0", 10) : 0;
+      const origin = req.headers.origin || process.env.PUBLIC_URL || "http://localhost:5000";
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: "subscription",
-        payment_method_types: ["card"],
-        line_items: [
-          {
-            price_data: {
-              currency: "usd",
-              product_data: {
-                name: "Kinora Pro",
-                description: "Unlimited preset saving, priority support, and advanced features",
-              },
-              unit_amount: 1200, // $12.00
-              recurring: {
-                interval: "month",
-              },
-            },
-            quantity: 1,
-          },
-        ],
-        success_url: `${req.headers.origin || 'http://localhost:5000'}/?upgrade=success`,
-        cancel_url: `${req.headers.origin || 'http://localhost:5000'}/upgrade?canceled=true`,
-        metadata: {
-          userId: user.id.toString(),
+        line_items: [{ price: priceId, quantity: 1 }],
+        allow_promotion_codes: true,
+        automatic_tax: { enabled: process.env.STRIPE_AUTOMATIC_TAX === "true" },
+        ...(process.env.STRIPE_AUTOMATIC_TAX === "true" ? { customer_update: { address: "auto" as const } } : {}),
+        subscription_data: {
+          metadata: { userId: user.id.toString(), tier: plan.tier, plan: plan.id },
+          ...(trialDays > 0 ? { trial_period_days: trialDays } : {}),
         },
+        success_url: `${origin}/?upgrade=success`,
+        cancel_url: `${origin}/upgrade?canceled=true`,
+        metadata: { userId: user.id.toString(), tier: plan.tier, plan: plan.id },
       });
 
       res.json({ sessionId: session.id, url: session.url });
     } catch (error: any) {
-      console.error("Stripe checkout error:", error);
-      res.status(500).json({ error: error.message || "Failed to create checkout session" });
+      logger.error("Stripe checkout error", error);
+      res.status(502).json({ error: "Stripe couldn't start checkout. No payment was taken. Please try again.", code: "stripe_error" });
     }
   });
 
-  // Stripe webhook handler for subscription events
-  // Note: Must use raw body for webhook signature verification
+  /** Map a Stripe subscription's price back to a plan tier; falls back to its metadata, then Pro. */
+  function tierForSubscription(subscription: Stripe.Subscription): TierType {
+    const priceIds = subscription.items?.data?.map((i) => i.price?.id) ?? [];
+    for (const plan of Object.values(BILLING_PLANS)) {
+      const id = process.env[plan.envVar];
+      if (id && priceIds.includes(id)) return plan.tier;
+    }
+    const fromMeta = subscription.metadata?.tier;
+    // Subscriptions from the old $12/month "Kinora Pro" checkout carry no metadata: they are Pro.
+    return fromMeta ? normalizeTier(fromMeta) : "pro";
+  }
+
+  // Stripe webhook: keeps each account's plan in step with its subscription.
+  // Signatures are checked against the raw request body (captured in server/index.ts).
   app.post("/api/stripe-webhook", async (req, res) => {
     if (!stripe) {
       return res.status(503).json({ error: "Payment processing not configured" });
     }
 
-    const sig = req.headers['stripe-signature'];
-    
-    if (!sig) {
-      return res.status(400).json({ error: "No signature" });
-    }
-
+    const sig = req.headers["stripe-signature"];
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
     let event: Stripe.Event;
 
     try {
-      // Verify webhook signature for security
-      // In development without webhook secret, accept events directly (INSECURE - for testing only)
-      if (process.env.STRIPE_WEBHOOK_SECRET) {
-        // Production: Verify the signature
-        const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
-        event = stripe.webhooks.constructEvent(
-          rawBody,
-          sig,
-          process.env.STRIPE_WEBHOOK_SECRET
-        );
+      if (secret) {
+        if (!sig) return res.status(400).json({ error: "No signature" });
+        const rawBody: Buffer | string = (req as unknown as { rawBody?: Buffer }).rawBody ?? JSON.stringify(req.body);
+        event = stripe.webhooks.constructEvent(rawBody, sig, secret);
+      } else if (process.env.NODE_ENV === "production") {
+        logger.error("STRIPE_WEBHOOK_SECRET is not set: refusing unsigned webhook in production");
+        return res.status(400).json({ error: "Webhook signing secret not configured" });
       } else {
-        // Development only: Log warning and accept unverified events
-        console.warn("⚠️  WARNING: STRIPE_WEBHOOK_SECRET not set - accepting unverified webhook events (INSECURE)");
+        console.warn("STRIPE_WEBHOOK_SECRET not set: accepting an unverified webhook (development only)");
         event = req.body as Stripe.Event;
       }
     } catch (err: any) {
-      console.error("Webhook signature verification failed:", err.message);
+      logger.error("Webhook signature verification failed", err);
       return res.status(400).send(`Webhook Error: ${err.message}`);
     }
 
@@ -333,54 +360,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     try {
       switch (event.type) {
-        case 'checkout.session.completed': {
+        case "checkout.session.completed": {
           const session = event.data.object as Stripe.Checkout.Session;
           const userId = session.metadata?.userId;
-          
           if (userId && session.subscription) {
-            const subscriptionId = typeof session.subscription === 'string' 
-              ? session.subscription 
-              : session.subscription.id;
-            
-            // Upgrade user to Pro tier
-            await storage.updateUserTier(parseInt(userId), "pro", null);
-            await storage.updateUserStripeInfo(
-              parseInt(userId),
-              session.customer as string,
-              subscriptionId
-            );
+            const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
+            const tier = normalizeTier(session.metadata?.tier || "pro");
+            await storage.updateUserTier(parseInt(userId), tier === "free" ? "pro" : tier, null);
+            await storage.updateUserStripeInfo(parseInt(userId), session.customer as string, subscriptionId);
           }
           break;
         }
 
-        case 'customer.subscription.updated':
-        case 'customer.subscription.deleted': {
+        case "customer.subscription.updated":
+        case "customer.subscription.deleted": {
           const subscription = event.data.object as Stripe.Subscription;
-          const customerId = typeof subscription.customer === 'string'
-            ? subscription.customer
-            : subscription.customer.id;
-
-          // Find user by Stripe customer ID
+          const customerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
           const user = await storage.getUserByStripeCustomerId(customerId);
-          
-          if (user && subscription.status !== 'active') {
-            // Downgrade to free tier if subscription is not active
-            await storage.updateUserTier(user.id, "free", null);
-          }
+          if (!user) break;
+          const live = event.type !== "customer.subscription.deleted" && (subscription.status === "active" || subscription.status === "trialing");
+          // A plan switch in the portal (Plus <-> Pro) changes the tier; anything else not live drops to Free.
+          await storage.updateUserTier(user.id, live ? tierForSubscription(subscription) : "free", null);
           break;
         }
 
-        case 'invoice.payment_failed': {
+        case "invoice.payment_failed": {
           const invoice = event.data.object as Stripe.Invoice;
-          // Handle failed payment - could send email notification
-          console.log("Payment failed for customer:", invoice.customer);
+          // Stripe retries and then cancels; the subscription.updated event moves the plan.
+          console.warn(`Payment failed for customer ${String(invoice.customer)}`);
           break;
         }
       }
 
       res.json({ received: true });
     } catch (error) {
-      console.error("Webhook handler error:", error);
+      logger.error("Webhook handler error", error);
       res.status(500).json({ error: "Webhook handler failed" });
     }
   });
@@ -419,9 +433,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Validate buffer size based on tier (authenticated) or free tier (unauthenticated)
       const FILE_SIZE_LIMITS: Record<string, number> = {
         free: 10 * 1024 * 1024,     // 10MB
-        creator: 50 * 1024 * 1024,  // 50MB
+        plus: 50 * 1024 * 1024,     // 50MB
         pro: 100 * 1024 * 1024,     // 100MB
-        studio: 200 * 1024 * 1024   // 200MB
       };
       
       const maxSize = FILE_SIZE_LIMITS[userTier] || FILE_SIZE_LIMITS.free;
@@ -552,7 +565,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { imageData, gridSize, intensity, format, precision, exportPreview } = validationResult.data;
 
-      const userTier = req.user!.tier as "free" | "pro" | "studio";
+      const userTier = normalizeTier(req.user!.tier);
 
       // Check usage limits (before tier validation, but after request validation)
       const usageCheck = await checkUsageLimit(req.user!);
@@ -560,7 +573,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({
           error: usageCheck.reason,
           upgradeRequired: true,
-          requiredTier: "creator",
+          requiredTier: "plus",
           requiresPayment: usageCheck.requiresPayment || false,
           paymentAmount: usageCheck.paymentAmount,
           currentUsage: usageCheck.currentUsage,
@@ -571,7 +584,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Tier validation for grid size
       if (!hasFeature(userTier, "gridSize", gridSize)) {
         return res.status(403).json({
-          error: `Grid size ${gridSize}×${gridSize}×${gridSize} requires Pro tier. Free tier is limited to 17×17×17.`,
+          error: `Grid size ${gridSize}×${gridSize}×${gridSize} comes with Pro. Free and Plus build LUTs up to 33×33×33.`,
           upgradeRequired: true,
           requiredTier: "pro"
         });
@@ -580,7 +593,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Tier validation for output format
       if (!hasFeature(userTier, "outputFormat", format)) {
         return res.status(403).json({
-          error: `Export format .${format} requires Pro tier. Free tier can only export .cube format.`,
+          error: `.${format} export comes with ${["3dl", "look"].includes(String(format).replace(/^\./, "")) ? "Plus" : "Pro"}. Free exports .cube.`,
           upgradeRequired: true,
           requiredTier: "pro"
         });
@@ -723,14 +736,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: dctlError, maxGrid: 33, format: "dctl" });
       }
 
-      const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";
+      const userTier = normalizeTier(req.user!.tier);
 
-      // Video-to-LUT is a paid feature (Creator and above).
+      // Video-to-LUT is a paid feature (Plus and above).
       if (userTier === "free") {
         return res.status(403).json({
-          error: "Video-to-LUT requires Creator tier or higher.",
+          error: "Video-to-LUT comes with Plus or Pro.",
           upgradeRequired: true,
-          requiredTier: "creator",
+          requiredTier: "plus",
         });
       }
 
@@ -739,7 +752,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({
           error: usageCheck.reason,
           upgradeRequired: true,
-          requiredTier: "creator",
+          requiredTier: "plus",
           requiresPayment: usageCheck.requiresPayment || false,
         });
       }
@@ -843,12 +856,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const format = (rawFormat.startsWith(".") ? rawFormat : `.${rawFormat}`) as ".cube" | ".3dl" | ".lut" | ".look" | ".xmp" | ".dctl";
         const intensity = parseInt(req.body.intensity ?? "100", 10);
         if (!Number.isFinite(intensity) || intensity < 0 || intensity > 100) return res.status(400).json({ error: "Invalid intensity" });
-        const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";
+        const userTier = normalizeTier(req.user!.tier);
         const isVideo = (f: Express.Multer.File) => f.mimetype.startsWith("video/") || /\.(mp4|mov|avi|webm|mkv)$/i.test(f.originalname);
         const videos = refs.filter(isVideo);
         const images = refs.filter(f => !isVideo(f));
         if (videos.length && userTier === "free") {
-          return res.status(403).json({ error: "Reference videos need the Creator plan or higher. Reference images are free.", upgradeRequired: true, requiredTier: "creator" });
+          return res.status(403).json({ error: "Reference videos need the Plus plan or higher. Reference images are free.", upgradeRequired: true, requiredTier: "plus" });
         }
         if (!hasFeature(userTier, "gridSize", gridSize)) {
           return res.status(403).json({ error: `Grid size ${gridSize} requires a higher tier.`, upgradeRequired: true, requiredTier: "pro" });
@@ -858,7 +871,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         const usageCheck = await checkUsageLimit(req.user!);
         if (!usageCheck.allowed) {
-          return res.status(403).json({ error: usageCheck.reason, upgradeRequired: true, requiredTier: "creator", requiresPayment: usageCheck.requiresPayment || false });
+          return res.status(403).json({ error: usageCheck.reason, upgradeRequired: true, requiredTier: "plus", requiresPayment: usageCheck.requiresPayment || false });
         }
         const look = await buildLookFromReferences({
           images: images.map(f => ({ name: f.originalname, data: f.buffer })),
@@ -929,14 +942,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(400).json({ error: dctlError, maxGrid: 33, format: "dctl" });
         }
 
-        const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";
+        const userTier = normalizeTier(req.user!.tier);
 
-        // Paired extraction is a paid feature (Creator and above).
+        // Paired extraction is a paid feature (Plus and above).
         if (userTier === "free") {
           return res.status(403).json({
-            error: "Before/after extraction requires Creator tier or higher.",
+            error: "Before/after extraction comes with Plus or Pro.",
             upgradeRequired: true,
-            requiredTier: "creator",
+            requiredTier: "plus",
           });
         }
 
@@ -945,7 +958,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({
             error: usageCheck.reason,
             upgradeRequired: true,
-            requiredTier: "creator",
+            requiredTier: "plus",
             requiresPayment: usageCheck.requiresPayment || false,
           });
         }
@@ -1085,12 +1098,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { images, gridSize, intensity, format, advancedControls, precision, exportPreview } = validationResult.data;
 
-      const userTier = req.user!.tier as "free" | "pro" | "studio";
+      const userTier = normalizeTier(req.user!.tier);
 
       // Tier validation for grid size
       if (!hasFeature(userTier, "gridSize", gridSize)) {
         return res.status(403).json({
-          error: `Grid size ${gridSize}×${gridSize}×${gridSize} requires Pro tier. Free tier is limited to 17×17×17.`,
+          error: `Grid size ${gridSize}×${gridSize}×${gridSize} comes with Pro. Free and Plus build LUTs up to 33×33×33.`,
           upgradeRequired: true,
           requiredTier: "pro"
         });
@@ -1099,7 +1112,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Tier validation for output format
       if (!hasFeature(userTier, "outputFormat", format)) {
         return res.status(403).json({
-          error: `Export format .${format} requires Pro tier. Free tier can only export .cube format.`,
+          error: `.${format} export comes with ${["3dl", "look"].includes(String(format).replace(/^\./, "")) ? "Plus" : "Pro"}. Free exports .cube.`,
           upgradeRequired: true,
           requiredTier: "pro"
         });
@@ -1218,7 +1231,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Tier validation for conversion direction
-      const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";
+      const userTier = normalizeTier(req.user!.tier);
       // Normalize format strings by adding dot prefix if not present
       const actualSourceFormat = parsed.format.startsWith('.') ? parsed.format : `.${parsed.format}`;
       const normalizedTargetFormat = targetFormat.startsWith('.') ? targetFormat : `.${targetFormat}`;
@@ -1226,15 +1239,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Provide tier-specific error messages
         let errorMsg = `Converting .${actualSourceFormat} → .${targetFormat} is not available for your tier.`;
         if (userTier === "free") {
-          errorMsg = `Free tier can convert any LUT format (.cube, .3dl, .lut, .look) TO .cube format only. To convert TO other formats, upgrade to Creator ($7/mo).`;
-        } else if (userTier === "creator") {
-          errorMsg = `Creator tier can convert between .cube, .3dl, and .look formats. To convert TO/FROM .lut format, upgrade to Pro ($12/mo).`;
+          errorMsg = `Free tier can convert any LUT format (.cube, .3dl, .lut, .look) TO .cube format only. To convert TO other formats, upgrade to Plus ($4.99/mo).`;
+        } else if (userTier === "plus") {
+          errorMsg = `Plus converts between .cube, .3dl and .look. To convert to or from .lut, upgrade to Pro ($9.99/mo).`;
         }
         
         return res.status(403).json({
           error: errorMsg,
           upgradeRequired: true,
-          requiredTier: userTier === "free" ? "creator" : "pro"
+          requiredTier: userTier === "free" ? "plus" : "pro"
         });
       }
 
@@ -1297,7 +1310,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Check tier for full analysis (Pro feature)
-      const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";
+      const userTier = normalizeTier(req.user!.tier);
       const { hasTier } = await import("../middleware/tierGuard");
       const hasFullAccess = hasTier(userTier, "pro");
 
@@ -1445,7 +1458,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Tier check - Pro feature only
-      const userTier = req.user!.tier as "free" | "creator" | "pro" | "studio";
+      const userTier = normalizeTier(req.user!.tier);
       const { hasTier } = await import("../middleware/tierGuard");
       
       if (!hasTier(userTier, "pro")) {
@@ -1639,15 +1652,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { getMaxPresets, canSaveMorePresets } = await import("@shared/tiers");
       
       // Check preset limit based on tier
-      const userTier = (user.tier || "free") as "free" | "creator" | "pro" | "studio";
+      const userTier = normalizeTier(user.tier);
       const currentPresetCount = await storage.getUserPresetCount(user.id);
       
       if (!canSaveMorePresets(userTier, currentPresetCount)) {
         const limit = getMaxPresets(userTier);
-        const requiredTier = userTier === "free" ? "creator" : "pro";
+        const requiredTier = userTier === "free" ? "plus" : "pro";
         const upgradeMessage = userTier === "free" 
-          ? `Free tier limit reached (${limit} presets). Upgrade to Creator for 30 presets or Pro for unlimited!`
-          : `Creator tier limit reached (${limit} presets). Upgrade to Pro for unlimited preset saving!`;
+          ? `You have saved ${limit} LUTs, the Free limit. Plus saves 30 and Pro saves unlimited.`
+          : `You have saved ${limit} LUTs, the Plus limit. Pro saves unlimited.`;
           
         return res.status(403).json({
           error: upgradeMessage,
@@ -1722,17 +1735,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Update preset folder (Creator+ feature)
+  // Update preset folder (Plus and above)
   app.patch("/api/presets/:id/folder", requireAuth, async (req, res) => {
     try {
       if (!req.user) {
         return res.status(401).json({ error: "Authentication required" });
       }
 
-      // Check if user is Creator or higher tier
-      const isCreatorPlus = req.user.tier === "creator" || req.user.tier === "pro" || req.user.tier === "studio";
-      if (!isCreatorPlus) {
-        return res.status(403).json({ error: "Folder organization requires Creator tier or higher" });
+      // Folders come with Plus and above
+      if (!tierAtLeast(req.user.tier, "plus")) {
+        return res.status(403).json({ error: "Folders come with Plus or Pro" });
       }
 
       const presetId = parseInt(req.params.id);

@@ -37,6 +37,7 @@ import LutFormats from "@/pages/info/LutFormats";
 import CreateFromImages from "@/pages/info/CreateFromImages";
 import Privacy from "@/pages/legal/Privacy";
 import Terms from "@/pages/legal/Terms";
+import Refunds from "@/pages/legal/Refunds";
 import About from "@/pages/info/About";
 import Landing from "@/pages/info/Landing";
 import Technical from "@/pages/info/Technical";
@@ -148,6 +149,7 @@ function Router() {
         <Route path="/resources/create-from-images" component={CreateFromImages} />
         <Route path="/privacy" component={Privacy} />
         <Route path="/terms" component={Terms} />
+        <Route path="/refunds" component={Refunds} />
         <Route path="/about" component={About} />
         <Route path="/support" component={Support} />
         <ShellRoute path="/upgrade" component={Upgrade} title={NAV.plans.label} description="Plans & limits" />

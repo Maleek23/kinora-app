@@ -2,7 +2,7 @@ import { User } from "@shared/schema";
 import { storage } from "../../core/storage";
 
 // Free tier: 3 monthly generations (resets on the 1st of each month)
-// After limit: $2.50 per additional LUT (pay-per-use)
+// After the limit, Free waits for next month or upgrades (pricePerUse is legacy and unused by checkout)
 // Paid tiers: Unlimited
 const FREE_TIER_MONTHLY_LIMIT = 3;
 const PAY_PER_USE_PRICE = 2.50;
@@ -38,12 +38,12 @@ export async function checkUsageLimit(user: User): Promise<{
     };
   }
 
-  // If at or over the monthly limit, require payment ($2.50 per LUT)
+  // At or over the monthly limit: ask the user to upgrade
   return {
     allowed: false,
     requiresPayment: true,
     paymentAmount: PAY_PER_USE_PRICE,
-    reason: `You've used all ${FREE_TIER_MONTHLY_LIMIT} free generations this month. Pay $${PAY_PER_USE_PRICE} for this LUT, or upgrade to Creator ($7/mo) for unlimited generations.`,
+    reason: `You've used all ${FREE_TIER_MONTHLY_LIMIT} free LUTs this month. Plus ($4.99/mo) and Pro build unlimited LUTs, or wait for the 1st of next month.`,
     currentUsage: monthlyUsed,
     limit: FREE_TIER_MONTHLY_LIMIT
   };

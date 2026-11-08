@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeTier, type TierType } from "@shared/tiers";
 
 // Password complexity requirements
 export const passwordSchema = z
@@ -25,16 +26,15 @@ export function validatePassword(password: string): { valid: boolean; errors: st
 // File size limits based on tier (in bytes)
 export const FILE_SIZE_LIMITS = {
   free: 25 * 1024 * 1024, // 25MB
-  creator: 50 * 1024 * 1024, // 50MB
+  plus: 50 * 1024 * 1024, // 50MB
   pro: 100 * 1024 * 1024, // 100MB
-  studio: 200 * 1024 * 1024, // 200MB
 };
 
 // Feature limits by tier
 export const TIER_FEATURES = {
   free: {
     // LUT Generation
-    gridSizes: ["17"], // Only 17x17x17
+    gridSizes: ["17", "33"], // 33-cube Rec.709 LUTs, 3 a month
     outputFormats: [".cube"], // Only .cube export
     precision: ["8", "10", "12"], // All precision levels
     
@@ -63,8 +63,8 @@ export const TIER_FEATURES = {
     teamSharing: false,
     aiGrading: false,
   },
-  creator: {
-    // Creator/Plus tier ($6-7/mo)
+  plus: {
+    // Kinora Plus ($4.99/mo); stored as "creator" on older accounts
     gridSizes: ["17", "33"], // Up to 33x33x33
     outputFormats: [".cube", ".3dl", ".look"], // 3 professional formats
     precision: ["8", "10", "12"],
@@ -125,34 +125,11 @@ export const TIER_FEATURES = {
     teamSharing: false,
     aiGrading: false,
   },
-  studio: {
-    // Everything in Pro, plus enterprise features
-    gridSizes: ["17", "33", "65"],
-    outputFormats: [".cube", ".3dl", ".lut", ".look", ".xmp", ".dctl"], // All formats
-    precision: ["8", "10", "12"],
-    conversionSourceFormats: [".cube", ".3dl", ".lut", ".look"], // .xmp is export-only
-    conversionDestFormats: [".cube", ".3dl", ".lut", ".look"], // .xmp is export-only
-    analysisFeatures: {
-      bandingDetection: true,
-      fullAnalysis: true,
-      qualityMetrics: true,
-    },
-    savedPresets: Infinity,
-    batchSize: Infinity,
-    
-    // Special Features
-    folderOrganization: true,
-    priorityQueue: true,
-    lightroomPresets: true,
-    customBranding: true, // Custom branded LUTs
-    teamSharing: true, // Team preset sharing
-    aiGrading: true, // AI grading features
-  },
 };
 
 // Helper to check if a feature is available for a tier
-export function hasFeature(tier: "free" | "creator" | "pro" | "studio", feature: string, value?: string): boolean {
-  const features = TIER_FEATURES[tier];
+export function hasFeature(tier: TierType | string, feature: string, value?: string): boolean {
+  const features = TIER_FEATURES[normalizeTier(tier)];
   
   if (feature === "gridSize") {
     return features.gridSizes.includes(value || "");
@@ -178,8 +155,8 @@ export function hasFeature(tier: "free" | "creator" | "pro" | "studio", feature:
 }
 
 // Helper to validate conversion is allowed for tier
-export function canConvert(tier: "free" | "creator" | "pro" | "studio", sourceFormat: string, destFormat: string): boolean {
-  const features = TIER_FEATURES[tier];
+export function canConvert(tier: TierType | string, sourceFormat: string, destFormat: string): boolean {
+  const features = TIER_FEATURES[normalizeTier(tier)];
   return features.conversionSourceFormats.includes(sourceFormat) && 
          features.conversionDestFormats.includes(destFormat);
 }

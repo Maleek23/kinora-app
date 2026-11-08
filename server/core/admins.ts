@@ -1,4 +1,5 @@
 import type { User } from "@shared/schema";
+import { normalizeTier } from "@shared/tiers";
 
 /**
  * Operator allowlist for this instance.
@@ -20,14 +21,19 @@ export function isAdminEmail(email: string | null | undefined): boolean {
   return ADMIN_EMAILS.includes(email.trim().toLowerCase());
 }
 
-/** Admins run as Pro. Studio promises features this build does not ship. */
+/** Admins run as Pro, the highest plan. */
 export const ADMIN_TIER = "pro";
 
 /**
  * Return the user with the effective tier applied. Stored rows are never
  * rewritten, so removing an email from ADMIN_EMAILS takes effect on restart.
+ *
+ * Older rows may say "creator" or "studio"; normalizeTier() maps them to the
+ * current plans (creator -> plus, studio -> pro), so every request sees one of
+ * free | plus | pro.
  */
 export function withAdminTier<T extends User>(user: T): T {
-  if (!isAdminEmail(user.email)) return user;
-  return { ...user, tier: ADMIN_TIER };
+  if (isAdminEmail(user.email)) return { ...user, tier: ADMIN_TIER };
+  const tier = normalizeTier(user.tier);
+  return tier === user.tier ? user : { ...user, tier };
 }

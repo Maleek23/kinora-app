@@ -237,7 +237,7 @@ export default function LookLab() {
                   ))}
                 </ul>
               )}
-              {hasVideo && tier === "free" && <p className="looklab-note">Reference videos need the Creator plan. Images work on every plan.</p>}
+              {hasVideo && tier === "free" && <p className="looklab-note">Reference videos need Plus or Pro. Images work on every plan.</p>}
             </>
           ) : (
             <div className="looklab-pair">

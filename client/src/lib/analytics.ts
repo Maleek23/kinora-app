@@ -14,6 +14,8 @@ export const EVENTS = [
   "first_export",
   "waitlist_signup",
   "pack_download",
+  "plans_view",
+  "checkout_start",
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 

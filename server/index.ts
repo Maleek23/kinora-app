@@ -3,7 +3,13 @@ import { registerRoutes } from "./api/routes";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
-app.use(express.json({ limit: '50mb' }));
+// Keep the raw bytes for the Stripe webhook: its signature is over the exact body Stripe sent.
+app.use(express.json({
+  limit: '50mb',
+  verify: (req, _res, buf) => {
+    if ((req as Request).originalUrl?.startsWith('/api/stripe-webhook')) (req as Request & { rawBody?: Buffer }).rawBody = buf;
+  },
+}));
 app.use(express.urlencoded({ extended: false, limit: '50mb' }));
 
 app.use((req, res, next) => {

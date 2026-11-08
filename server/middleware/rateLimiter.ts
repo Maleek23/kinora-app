@@ -3,11 +3,11 @@ import { Request } from "express";
 import { User } from "@shared/schema";
 
 // Rate limit configuration based on tier
-export const createRateLimiter = (tier: "free" | "pro" | "studio") => {
+export const createRateLimiter = (tier: "free" | "plus" | "pro") => {
   const limits = {
     free: { windowMs: 15 * 60 * 1000, max: 20 }, // 20 requests per 15 minutes
     pro: { windowMs: 15 * 60 * 1000, max: 200 }, // 200 requests per 15 minutes
-    studio: { windowMs: 15 * 60 * 1000, max: 1000 }, // 1000 requests per 15 minutes
+    plus: { windowMs: 15 * 60 * 1000, max: 100 }, // 100 requests per 15 minutes
   };
 
   return rateLimit({
@@ -30,10 +30,10 @@ export const dynamicRateLimiter = rateLimit({
     if (!user) return 10; // Unauthenticated users: 10 requests
     
     switch (user.tier) {
-      case "studio":
-        return 1000;
       case "pro":
         return 200;
+      case "plus":
+        return 100;
       case "free":
       default:
         return 20;

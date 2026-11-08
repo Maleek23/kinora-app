@@ -43,12 +43,12 @@ export default function Convert() {
   const { toast } = useToast();
   const { user } = useAuth();
   
-  const isPro = user && (user.tier === "pro" || user.tier === "studio");
-  const isCreatorOrHigher = user && (user.tier === "creator" || user.tier === "pro" || user.tier === "studio");
+  const isPro = user && user.tier === "pro";
+  const isCreatorOrHigher = user && (user.tier === "plus" || user.tier === "pro");
   const canUseGridSize = (size: string) => {
     if (!user) return false;
     if (size === "auto" || size === "17") return true; // All tiers can use auto and 17³
-    if (size === "33") return isCreatorOrHigher; // Creator+ can use 33³
+    if (size === "33") return isCreatorOrHigher; // Plus and Pro can resample to 33³
     if (size === "65") return isPro; // Only Pro+ can use 65³
     return false;
   };
@@ -364,7 +364,7 @@ export default function Convert() {
                 </AlertDescription>
               </Alert>
 
-              {/* Grid Size Selector (Creator+ Feature) */}
+              {/* Grid Size Selector (Plus and Pro) */}
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <label className="text-sm font-semibold">Grid Size</label>
@@ -374,11 +374,11 @@ export default function Convert() {
                     </Badge>
                   ) : isCreatorOrHigher ? (
                     <Badge className="bg-primary text-primary-foreground border-0">
-                      <Sparkles className="w-3 h-3 mr-1" />Creator
+                      <Sparkles className="w-3 h-3 mr-1" />Plus
                     </Badge>
                   ) : (
                     <Badge variant="outline">
-                      <Crown className="w-3 h-3 mr-1" />Creator+ Feature
+                      <Crown className="w-3 h-3 mr-1" />Plus and Pro
                     </Badge>
                   )}
                 </div>
@@ -394,7 +394,7 @@ export default function Convert() {
                     <SelectItem value="auto">Auto (keep original)</SelectItem>
                     <SelectItem value="17">17×17×17 (Standard)</SelectItem>
                     <SelectItem value="33" disabled={!isCreatorOrHigher}>
-                      33×33×33 (High Quality){!isCreatorOrHigher && " - Creator+"}
+                      33×33×33 (High Quality){!isCreatorOrHigher && " - Plus"}
                     </SelectItem>
                     <SelectItem value="65" disabled={!isPro}>
                       65×65×65 (Ultra Quality){!isPro && " - Pro Only"}
@@ -403,11 +403,11 @@ export default function Convert() {
                 </Select>
                 {!isCreatorOrHigher ? (
                   <p className="text-xs text-muted-foreground">
-                    Upgrade to Creator ($7/mo) for custom grid sizes (17³, 33³)
+                    Upgrade to Plus ($4.99/mo) for custom grid sizes (17³, 33³)
                   </p>
                 ) : !isPro && (
                   <p className="text-xs text-muted-foreground">
-                    Upgrade to Pro ($12/mo) for ultra quality 65³ grid size
+                    Upgrade to Pro ($9.99/mo) for 65³ LUTs
                   </p>
                 )}
               </div>
@@ -457,7 +457,7 @@ export default function Convert() {
                 </div>
                 {isCreatorOrHigher && (
                   <Badge className="bg-primary text-primary-foreground border-0">
-                    <Sparkles className="w-3 h-3 mr-1" />Creator+
+                    <Sparkles className="w-3 h-3 mr-1" />Plus
                   </Badge>
                 )}
               </div>
@@ -473,7 +473,7 @@ export default function Convert() {
                   </p>
                 </div>
               ) : isCreatorOrHigher && Array.isArray(presets) ? (
-                // Creator+ view with folder organization
+                // Plus and Pro view with folder organization
                 <div className="space-y-4">
                   {(() => {
                     // Group presets by folder

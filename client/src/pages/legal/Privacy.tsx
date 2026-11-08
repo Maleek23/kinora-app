@@ -1,3 +1,4 @@
+import { LegalDraftNotice } from "@/components/legal/LegalDraftNotice";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Footer } from "@/components/layout/Footer";
 
@@ -13,6 +14,7 @@ export default function Privacy() {
           </p>
         </div>
 
+        <div className="mb-6"><LegalDraftNotice /></div>
         <div className="space-y-8">
           <Card className="bg-card">
             <CardHeader>

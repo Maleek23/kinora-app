@@ -26,6 +26,7 @@ export function Footer() {
           <Link href="/terms" data-testid="link-terms">
             Terms
           </Link>
+          <Link href="/refunds" data-testid="link-refunds">Refunds</Link>
         </nav>
         <span className="studio-meta">
           © {currentYear} UN / TITLD · Film data:{" "}

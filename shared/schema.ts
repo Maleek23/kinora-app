@@ -100,6 +100,8 @@ export const ANALYTICS_EVENTS = [
   "first_export",
   "waitlist_signup",
   "pack_download",
+  "plans_view",
+  "checkout_start",
 ] as const;
 export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[number];
 

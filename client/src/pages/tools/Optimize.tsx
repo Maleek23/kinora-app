@@ -104,7 +104,7 @@ export default function Optimize() {
                 Upgrade to Pro for LUT Optimizer
               </CardTitle>
               <CardDescription>
-                The LUT Optimizer is available on Pro and Studio tiers
+                Repair (the LUT optimizer) comes with Pro
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

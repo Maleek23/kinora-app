@@ -45,7 +45,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
   const { theme, toggleTheme } = useTheme();
 
   const tier = (user?.tier || "free") as TierType;
-  const isPro = tier === "pro" || tier === "studio";
+  const isPro = tier === "pro";
   const showUpgrade = !!user && !isPro;
 
   const SECTIONS: NavSection[] = [

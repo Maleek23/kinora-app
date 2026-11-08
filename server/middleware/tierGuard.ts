@@ -1,19 +1,12 @@
 import { Request, Response, NextFunction } from "express";
 import { User } from "@shared/schema";
+import { tierAtLeast, normalizeTier, type TierType } from "@shared/tiers";
 
-export type Tier = "free" | "creator" | "pro" | "studio";
+export type Tier = TierType;
 
-const TIER_HIERARCHY: Record<Tier, number> = {
-  free: 0,
-  creator: 1,
-  pro: 2,
-  studio: 3,
-};
-
+/** True when the user's plan is the required plan or higher. Legacy names are mapped first. */
 export function hasTier(userTier: string, requiredTier: Tier): boolean {
-  const userLevel = TIER_HIERARCHY[userTier as Tier] ?? 0;
-  const requiredLevel = TIER_HIERARCHY[requiredTier];
-  return userLevel >= requiredLevel;
+  return tierAtLeast(userTier, requiredTier);
 }
 
 export function requireTier(minTier: Tier) {
@@ -42,7 +35,7 @@ export function requireTier(minTier: Tier) {
         error: `This feature requires ${minTier} tier or higher`,
         upgradeRequired: true,
         requiredTier: minTier,
-        currentTier: user.tier
+        currentTier: normalizeTier(user.tier)
       });
     }
 
