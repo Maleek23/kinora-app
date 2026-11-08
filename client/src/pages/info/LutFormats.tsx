@@ -308,15 +308,15 @@ export default function LutFormats() {
         <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
           <h2 className="text-lg sm:text-xl font-semibold">Continue Learning</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            <Link href="/resources/create-from-images">
+            <Link href="/look-lab">
               <Card className="hover-elevate active-elevate-2 bg-card cursor-pointer group h-full">
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center justify-between">
-                    Quick Start Guide
+                    Look Lab
                     <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
                   </CardTitle>
                   <CardDescription>
-                    Generate your first professional LUT from a reference image
+                    Build a look from reference stills or clips and export it as a LUT
                   </CardDescription>
                 </CardHeader>
               </Card>

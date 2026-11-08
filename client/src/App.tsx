@@ -34,7 +34,6 @@ import Admin from "@/pages/user/Admin";
 import Resources from "@/pages/info/Resources";
 import InstallLuts from "@/pages/info/InstallLuts";
 import LutFormats from "@/pages/info/LutFormats";
-import CreateFromImages from "@/pages/info/CreateFromImages";
 import Privacy from "@/pages/legal/Privacy";
 import Terms from "@/pages/legal/Terms";
 import Refunds from "@/pages/legal/Refunds";
@@ -146,7 +145,10 @@ function Router() {
         <Route path="/resources" component={Resources} />
         <Route path="/resources/install-luts" component={InstallLuts} />
         <Route path="/resources/lut-formats" component={LutFormats} />
-        <Route path="/resources/create-from-images" component={CreateFromImages} />
+        {/* "Create from images" was the old name for building a look from references: that is Look Lab */}
+        <Route path="/resources/create-from-images">
+          <Redirect to="/studio" replace />
+        </Route>
         <Route path="/privacy" component={Privacy} />
         <Route path="/terms" component={Terms} />
         <Route path="/refunds" component={Refunds} />

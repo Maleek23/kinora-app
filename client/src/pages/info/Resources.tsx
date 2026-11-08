@@ -1,104 +1,73 @@
+import { useEffect } from "react";
 import { Link } from "wouter";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Download, Zap, HelpCircle, ArrowRight, BookOpen } from "lucide-react";
+import { ArrowRight, BookOpen, Download, FlaskConical, HelpCircle, Layers, Wand2 } from "lucide-react";
 import { Footer } from "@/components/layout/Footer";
 
+const LINKS = [
+  { href: "/help", icon: HelpCircle, title: "Help centre", body: "Short answers: Resolve Simple vs Color managed, DJI D-Log M, Apple Log, billing and refunds." },
+  { href: "/resources/install-luts", icon: Download, title: "Install LUTs", body: "Step by step for DaVinci Resolve, CapCut, Premiere Pro, Final Cut Pro and Photoshop." },
+  { href: "/guides", icon: BookOpen, title: "Editor guides", body: "Where the look goes in each editor's node tree or effect stack, with ready-made recipes." },
+  { href: "/guides?tab=learn", icon: Layers, title: "Learn", body: "Background reading: how a look is made, LUT formats and installs." },
+  { href: "/technical", icon: FlaskConical, title: "Technical notes", body: "How the engine models film: exposure, development, print, grain, halation, and how exports are checked." },
+  { href: "/look-lab", icon: Wand2, title: "Look Lab", body: "Build a look from reference stills or clips, try it on your photos, then export it as a LUT." },
+];
+
+/**
+ * Resources (/resources): one page that points to every guide, plus what the
+ * validation kit is and how it's used.
+ */
 export default function Resources() {
-  const resources = [
-    {
-      title: "Quick Start Guide",
-      description: "Streamlined workflow for generating professional LUTs from reference images. Upload, configure, and download in minutes.",
-      icon: Zap,
-      href: "/resources/create-from-images"
-    },
-    {
-      title: "Installation Guides",
-      description: "Step-by-step installation instructions for DaVinci Resolve, Premiere Pro, Final Cut Pro, and professional editing software.",
-      icon: Download,
-      href: "/resources/install-luts"
-    },
-    {
-      title: "Format Selection",
-      description: "Choose the optimal LUT format (.cube, .3dl, .lut, .look, .xmp) based on your editing software, tier, and workflow requirements.",
-      icon: HelpCircle,
-      href: "/resources/lut-formats"
-    }
-  ];
+  useEffect(() => {
+    const prev = document.title;
+    document.title = "Resources · Kinora";
+    return () => { document.title = prev; };
+  }, []);
 
   return (
-    <>
-      {/* Hero Section */}
-      <section className="pt-24 pb-12 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto text-center">
-          <div className="inline-block mb-6">
-            <span className="text-sm font-semibold uppercase tracking-wider text-primary/80">Documentation Hub</span>
-          </div>
-          <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 sm:mb-8 leading-tight">
-            <span className="text-foreground">
-              Resources & Guides
-            </span>
-          </h1>
-          <p className="text-lg sm:text-xl md:text-2xl text-muted-foreground max-w-4xl mx-auto px-4 leading-relaxed">
-            Comprehensive documentation for CHROMA workflows. Learn to generate, convert, and implement professional LUTs.
-          </p>
+    <div className="min-h-screen bg-background">
+      <main className="container mx-auto max-w-3xl px-4 py-12" data-testid="resources-page">
+        <div className="k-page-head">
+          <p className="k-eyebrow">Kinora · resources</p>
+          <h1 className="k-title">Guides and references</h1>
+          <p className="k-lede">Everything that helps you get a Kinora look into your editor and trust what it does.</p>
         </div>
-      </section>
 
-      {/* Resource Cards */}
-      <section className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
-            {resources.map((resource) => (
-              <Link key={resource.href} href={resource.href}>
-                <Card className="hover-elevate active-elevate-2 bg-card border-primary/20 h-full cursor-pointer group shadow-lg hover:shadow-2xl transition-shadow" data-testid={`card-${resource.href.split('/').pop()}`}>
-                  <CardHeader className="p-6 sm:p-8">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-4 sm:mb-6 rounded-2xl bg-primary/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <resource.icon className="w-8 h-8 sm:w-10 sm:h-10 text-primary" />
-                    </div>
-                    <CardTitle className="text-lg sm:text-xl text-center flex items-center justify-center gap-2 mb-3">
-                      {resource.title}
-                      <ArrowRight className="w-5 h-5 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all hidden sm:inline" />
-                    </CardTitle>
-                    <CardDescription className="text-base leading-relaxed text-center">
-                      {resource.description}
-                    </CardDescription>
-                  </CardHeader>
-                </Card>
+        <ul className="grid gap-3 sm:grid-cols-2" data-testid="resources-links">
+          {LINKS.map(l => (
+            <li key={l.href}>
+              <Link href={l.href} className="group flex h-full gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 transition-colors hover:border-foreground/40" data-testid={`resources-${l.href.replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "")}`}>
+                <l.icon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--k-safelight)]" aria-hidden />
+                <span className="min-w-0">
+                  <b className="flex items-center gap-1 text-sm font-medium">{l.title}<ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden /></b>
+                  <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{l.body}</span>
+                </span>
               </Link>
-            ))}
-          </div>
-        </div>
-      </section>
+            </li>
+          ))}
+        </ul>
 
-      {/* Additional Resources */}
-      <section className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 pb-20">
-        <div className="max-w-6xl mx-auto">
-          <div className="max-w-4xl mx-auto">
-            <Link href="/learn-more">
-              <Card className="hover-elevate active-elevate-2 bg-card border-border cursor-pointer group shadow-sm hover:shadow-md transition-shadow">
-                <CardHeader className="p-6 sm:p-8">
-                  <div className="flex items-center gap-4 sm:gap-6">
-                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
-                      <BookOpen className="w-7 h-7 sm:w-8 sm:h-8 text-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <CardTitle className="text-xl sm:text-2xl flex items-center justify-between mb-2">
-                        <span>Kinora Science Deep Dive</span>
-                        <ArrowRight className="w-5 h-5 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all hidden sm:inline flex-shrink-0" />
-                      </CardTitle>
-                      <CardDescription className="text-base sm:text-lg">
-                        Explore the six-stage professional color science pipeline, industry standards, and cinema-grade processing techniques
-                      </CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-              </Card>
-            </Link>
+        <section className="mt-10 space-y-3 border-t border-border pt-6" aria-labelledby="kit-title" data-testid="resources-validation-kit">
+          <p className="k-eyebrow">Validation kit</p>
+          <h2 id="kit-title" className="k-section-title text-lg">Check that your editor applies a LUT the way Kinora does</h2>
+          <div className="space-y-2 text-sm leading-relaxed text-muted-foreground [&_a]:underline [&_strong]:font-medium [&_strong]:text-foreground">
+            <p>
+              A LUT is only as good as the app that applies it. The validation kit is how we check that: a test chart rendered by
+              Kinora's engine, Kinora LUTs baked from the same engine, and the result each chart should give through each LUT.
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li><strong>The chart:</strong> 1920 × 1080 with a 21-step grey ramp, 24 colour-checker patches, 12 skin tones from very light to very deep, 24 hues and three smooth gradients for banding. It comes in Rec.709 and in log encodings for the Resolve LUTs, including a Color managed (DWG) test.</li>
+              <li><strong>The test:</strong> put the chart through the LUT in your app (Resolve, CapCut or the iPhone), export a still, and measure all 81 patches against the expected result.</li>
+              <li><strong>Pass mark:</strong> a mean ΔE00 of 1 or less, with no patch above 3. ΔE00 under 1 is invisible to the eye.</li>
+              <li><strong>When it fails,</strong> the measurement names the likely cause: the LUT missing or at partial strength, video vs full levels, a gamma mismatch, a colour cast, or a Resolve project set up the wrong way.</li>
+            </ul>
+            <p>
+              The method and our own results are on the <Link href="/technical#export">Technical</Link> page. The kit isn't a public
+              download yet; if you'd like to run it on your setup, ask through <Link href="/help#contact">Help</Link>.
+            </p>
           </div>
-        </div>
-      </section>
-      
+        </section>
+      </main>
       <Footer />
-    </>
+    </div>
   );
 }

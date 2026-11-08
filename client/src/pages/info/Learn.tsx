@@ -31,10 +31,10 @@ const TOPICS = [
     body: ".cube vs .3dl vs .look vs .dctl — what each is for and which editor reads it.",
   },
   {
-    href: "/resources/create-from-images",
+    href: "/look-lab",
     icon: ImagePlus,
-    title: "Create From Images",
-    body: "How to pick a reference image so the generated LUT actually matches your intent.",
+    title: "Look Lab",
+    body: "Build a look from reference stills or clips, try it on your photos, then export it as a LUT.",
   },
   {
     href: "/guides",
