@@ -172,7 +172,7 @@ function YouSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boo
                 style={{ display: "inline-flex" }}
                 data-testid="you-login"
               >
-                <LogIn className="h-4 w-4" /> Sign in
+                <LogIn className="h-4 w-4" /> Log in
               </Link>
             )}
           </div>

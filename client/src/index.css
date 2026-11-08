@@ -38,15 +38,15 @@
 
   --sidebar-border: 40 8% 81%;
 
-  --sidebar-primary: 207 100% 34%;
+  --sidebar-primary: 60 3% 9%;
 
-  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-primary-foreground: 40 20% 93%;
 
   --sidebar-accent: 0 0% 94.5%;
 
   --sidebar-accent-foreground: 0 0% 0%;
 
-  --sidebar-ring: 207 100% 34%;
+  --sidebar-ring: 17 68% 41%;
 
   --popover: 0 0% 100%;
 
@@ -54,7 +54,9 @@
 
   --popover-border: 0 0% 88%;
 
-  --primary: 162 48% 20%;
+  /* Kinora brand layer: the primary action is an ink pill, the same button
+     the landing page uses (paper-white on the darkroom, ink on paper). */
+  --primary: 60 3% 9%;
 
   --primary-foreground: 40 20% 93%;
 
@@ -79,7 +81,8 @@
   --destructive-foreground: 0 0% 100%;
 
   --input: 40 8% 81%;
-  --ring: 162 48% 20%;
+  /* Focus and active marks use the safelight, the one brand accent (4.6:1 on paper) */
+  --ring: 17 68% 41%;
   
   /* Color Science Spectrum - Blue â†’ Coral â†’ Red gradient (Cinematic warmth) */
   --chart-1: 207 100% 34%;
@@ -183,15 +186,15 @@
 
   --sidebar-border: 60 4% 13%;
 
-  --sidebar-primary: 162 34% 52%;
+  --sidebar-primary: 37 30% 91%;
 
-  --sidebar-primary-foreground: 60 3% 6%;
+  --sidebar-primary-foreground: 30 9% 5%;
 
   --sidebar-accent: 60 4% 10%;
 
   --sidebar-accent-foreground: 40 13% 90%;
 
-  --sidebar-ring: 162 34% 52%;
+  --sidebar-ring: 15 81% 60%;
 
   --popover: 60 3% 6%;
 
@@ -199,9 +202,9 @@
 
   --popover-border: 60 4% 15%;
 
-  --primary: 162 34% 52%;
+  --primary: 37 30% 91%;
 
-  --primary-foreground: 60 3% 6%;
+  --primary-foreground: 30 9% 5%;
 
   --secondary: 60 4% 12%;
 
@@ -220,7 +223,7 @@
   --destructive-foreground: 0 0% 100%;
 
   --input: 240 6% 18%;
-  --ring: 240 85% 62%;
+  --ring: 15 81% 60%;
   
   /* Color Science Spectrum - Blue â†’ Coral â†’ Red gradient (Cinematic warmth) */
   --chart-1: 240 85% 62%;
@@ -724,7 +727,7 @@
 .auth-form h1{margin:10px 0 0;font-size:32px;font-weight:400;line-height:1.1;letter-spacing:-.03em}
 .auth-lede{margin:8px 0 0;font-size:13px;line-height:1.6;color:hsl(var(--muted-foreground))}
 .auth-tabs{display:flex;margin:26px 0 20px;border:1px solid hsl(var(--border))}
-.auth-tabs button{flex:1;padding:9px 6px;border:0;background:none;cursor:pointer;font-family:var(--font-sans);font-size:12px;letter-spacing:.01em;text-transform:none;color:hsl(var(--muted-foreground));font-weight:500}
+.auth-tabs button{flex:1;min-height:44px;padding:9px 6px;border:0;background:none;cursor:pointer;font-family:var(--font-sans);font-size:12px;letter-spacing:.01em;text-transform:none;color:hsl(var(--muted-foreground));font-weight:500}
 .auth-tabs button+button{border-left:1px solid hsl(var(--border))}
 .auth-tabs button[aria-pressed="true"]{background:hsl(var(--foreground));color:hsl(var(--background))}
 .auth-form-fields{display:flex;flex-direction:column;gap:14px}
@@ -806,7 +809,7 @@ select.auth-input{padding:0 8px}
 .lab-range::-moz-range-track { height: 4px; border-radius: 999px; background: var(--lab-track, var(--lab-line)); }
 .lab-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 999px; background: var(--lab-fg); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
 .lab-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 999px; background: var(--lab-fg); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
-.lab-range:focus-visible { outline: 2px solid var(--lab-accent); outline-offset: 4px; border-radius: 4px; }
+.lab-range:focus-visible { outline: 2px solid var(--k-safelight); outline-offset: 4px; border-radius: 4px; }
 
 /* Touch targets: 44px on coarse pointers */
 @media (pointer:coarse){.studio-icon{width:44px;height:44px}}
@@ -878,7 +881,10 @@ body[data-focus-tool] .bottom-tabs{display:none}
   --dr-line: rgba(255,255,255,.10);
   --dr-fg: #ededee;      /* 15.9:1 on panel */
   --dr-muted: #a6a6ad;   /*  7.3:1 on panel */
-  --dr-accent: #6cc2a8;  /*  8.6:1 on panel */
+  /* Selected state in the darkroom is the paper ink: neutral, so nothing tints
+     the surround the photo is judged against, and the same paper-white the
+     landing page uses for its primary button. */
+  --dr-accent: #efe9df;  /* 15.4:1 on panel */
   --dr-accent-fg: #0f0f10;
 
   --glass-bg: rgba(18,18,20,.70); /* text keeps >=4.5:1 even over a white sky */
@@ -924,7 +930,7 @@ body[data-focus-tool] .bottom-tabs{display:none}
 
 /* ---------- Home (v2): the creative loop ---------- */
 .home2{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
-.home2-title{margin:4px 0 0;font-family:var(--font-sans);font-size:clamp(28px,3.6vw,40px);font-weight:400;line-height:1.08;letter-spacing:-.03em}
+.home2-title{margin:4px 0 0;font-family:var(--font-sans);font-size:clamp(28px,3.4vw,40px);font-weight:400;line-height:1.08;letter-spacing:-.03em}
 .home2-usage{margin:10px 0 0;font-size:13px;line-height:1.5;color:hsl(var(--muted-foreground))}
 .home2-usage:first-letter{text-transform:uppercase}
 .home2-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
@@ -937,7 +943,7 @@ body[data-focus-tool] .bottom-tabs{display:none}
 .home2-card:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px}
 .home2-section{display:flex;flex-direction:column;gap:12px}
 .home2-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.home2-section-head h3{margin:0;font-size:15px;font-weight:500;letter-spacing:-.01em}
+.home2-section-head h3{margin:0;font-size:16px;font-weight:500;letter-spacing:-.01em}
 .home2-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid hsl(var(--border));border-radius:var(--radius-pill);font-size:13px;color:hsl(var(--foreground))}
 .home2-link:hover{border-color:hsl(var(--foreground) / .4)}
 .home2-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
@@ -1003,7 +1009,7 @@ body[data-focus-tool] .bottom-tabs{display:none}
 .home2-actions .home2-card:nth-child(2) img{object-position:55% 50%}
 .home2-actions .home2-card:nth-child(3) img{object-position:90% 50%}
 /* Focus rings that stay visible on dark editing surfaces and over glass */
-.darkroom :focus-visible{outline-color:var(--dr-accent)}
+.darkroom :focus-visible{outline-color:#ec7148}
 .glass :focus-visible{outline-color:#fff}
 
 /* iPhone app camera: the native preview sits behind a transparent web view,
@@ -1013,14 +1019,14 @@ html.native-camera body * { visibility: hidden; }
 html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { visibility: visible; }
 
 /* ---------------------------------------------------------------- Look Lab (/studio) */
-.looklab { --ll-bg: var(--dr-bg, #0f0f10); --ll-panel: var(--dr-panel, #17171a); --ll-raised: var(--dr-raised, #222226); --ll-line: var(--dr-line, rgba(255,255,255,.1)); --ll-fg: var(--dr-fg, #ededee); --ll-muted: var(--dr-muted, #a6a6ad); --ll-accent: var(--dr-accent, #6cc2a8); --lab-fg: var(--ll-fg); --lab-panel: var(--ll-panel); --lab-line: var(--ll-line); --lab-accent: var(--ll-accent);
+.looklab { --ll-bg: var(--dr-bg, #0f0f10); --ll-panel: var(--dr-panel, #17171a); --ll-raised: var(--dr-raised, #222226); --ll-line: var(--dr-line, rgba(255,255,255,.1)); --ll-fg: var(--dr-fg, #ededee); --ll-muted: var(--dr-muted, #a6a6ad); --ll-accent: var(--dr-accent, #efe9df); --lab-fg: var(--ll-fg); --lab-panel: var(--ll-panel); --lab-line: var(--ll-line); --lab-accent: var(--ll-accent);
   background: var(--ll-bg); color: var(--ll-fg); min-height: 100%; padding: 24px 16px 96px; }
 @media (min-width: 900px) { .looklab { padding: 40px 40px 64px; } }
-.looklab :focus-visible { outline: 2px solid var(--ll-accent); outline-offset: 3px; }
+.looklab :focus-visible { outline: 2px solid var(--k-safelight); outline-offset: 3px; }
 .looklab-head { max-width: 1180px; margin: 0 auto 20px; }
-.looklab-eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ll-accent); font-weight: 600; }
-.looklab h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 600; letter-spacing: -.02em; margin: 6px 0 8px; }
-.looklab h2 { font-size: 22px; font-weight: 600; margin: 4px 0; }
+.looklab-eyebrow { margin: 0; font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--k-safelight); font-weight: 500; }
+.looklab .looklab-head h2 { font-size: clamp(28px, 3.4vw, 40px); font-weight: 400; line-height: 1.08; letter-spacing: -.03em; margin: 8px 0 8px; }
+.looklab h2 { font-size: 20px; font-weight: 500; letter-spacing: -.01em; margin: 4px 0; }
 .looklab-sub { color: var(--ll-muted); font-size: 15px; line-height: 1.5; max-width: 720px; }
 .looklab-card { max-width: 1180px; margin: 0 auto; background: var(--ll-panel); border: 1px solid var(--ll-line); border-radius: 16px; padding: 16px; display: grid; gap: 16px; }
 @media (min-width: 900px) { .looklab-card { padding: 24px; } }
@@ -1091,7 +1097,7 @@ html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { v
 /* ---------------------------------------------------------------- Looks page (/looks) */
 .looks-page{max-width:1240px;margin:0 auto;padding-bottom:120px}
 .looks-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
-.looks-title{font-size:clamp(26px,3.2vw,34px);font-weight:500;letter-spacing:-.02em;line-height:1.1}
+.looks-title{font-size:clamp(28px,3.4vw,40px);font-weight:400;letter-spacing:-.03em;line-height:1.08}
 .looks-sub{margin-top:6px;max-width:640px;font-size:14px;line-height:1.55;color:hsl(var(--muted-foreground))}
 .looks-head-actions{display:flex;gap:8px}
 .looks-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:var(--radius-pill);border:1px solid hsl(var(--border));background:hsl(var(--card));color:hsl(var(--foreground));font-size:14px;white-space:nowrap;transition:border-color var(--dur-1) var(--ease-out),background var(--dur-1) var(--ease-out)}
@@ -1990,3 +1996,90 @@ html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { v
 .rc-check input{width:20px;height:20px;margin-top:2px;accent-color:hsl(var(--primary));flex-shrink:0}
 .rc-check small{display:block;margin-top:2px;font-size:12px;color:hsl(var(--muted-foreground))}
 .rc-save{width:100%;margin-top:12px;min-height:50px}
+
+/* =====================================================================
+   Kinora brand layer (one product, three grounds)
+   Paper (the app in light), darkroom (the app in dark, Develop, Shoot) and
+   the landing's darkroom all draw from these. One accent: the safelight.
+   - Primary action: ink pill (ink on paper, paper-white on dark).
+   - Secondary: line pill. Quiet: underlined link, 44px hit area.
+   - Focus: 2px safelight outline, 2px offset, on every ground.
+   - Page: one h1 (.k-title), optional .k-eyebrow above it.
+   ===================================================================== */
+:root {
+  --k-paper: hsl(var(--background));
+  --k-ink: hsl(var(--foreground));
+  --k-mute: hsl(var(--muted-foreground));
+  --k-line: hsl(var(--border));
+  --k-safelight: #b04a22;   /* 4.6:1 on paper, 5.0:1 on card */
+}
+.dark, .kf, .nav-film, .darkroom, .glass { --k-safelight: #ec7148; } /* 6.4:1 on the darkroom */
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--k-safelight);
+  outline-offset: 2px;
+}
+
+.k-eyebrow { margin: 0; font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; line-height: 1.4; letter-spacing: .16em; text-transform: uppercase; color: var(--k-safelight); }
+.k-title { margin: 0; font-family: var(--font-sans); font-size: clamp(28px, 3.4vw, 40px); font-weight: 400; line-height: 1.08; letter-spacing: -.03em; text-wrap: balance; color: hsl(var(--foreground)); }
+.k-lede { margin: 10px 0 0; max-width: 62ch; font-size: 14px; line-height: 1.6; color: hsl(var(--muted-foreground)); }
+.k-section-title { margin: 0; font-family: var(--font-sans); font-size: 16px; font-weight: 500; line-height: 1.3; letter-spacing: -.01em; }
+.k-page-head { display: grid; gap: 8px; margin-bottom: 28px; }
+
+.k-btn, .k-btn-line { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 22px; border-radius: 999px; font-family: var(--font-sans); font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: opacity var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
+.k-btn { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border: 1px solid transparent; }
+.k-btn:hover { opacity: .88; }
+.k-btn:active { transform: translateY(1px); }
+.k-btn:disabled, .k-btn-line:disabled { opacity: .5; cursor: not-allowed; }
+.k-btn-line { background: transparent; color: inherit; border: 1px solid hsl(var(--border)); }
+.k-btn-line:hover { border-color: currentColor; }
+
+/* The app shell: the active section carries the safelight, like the landing's chapter bar */
+[data-k-nav][aria-current="page"] > span { box-shadow: inset 2px 0 0 var(--k-safelight); }
+
+/* The marketing bar keeps "Log in" on one line next to a back arrow on phones */
+.nav-instrument-inner .studio-btn { white-space: nowrap; }
+@media (max-width: 480px) { .nav-instrument-inner { gap: 12px; padding: 0 12px; } }
+@media (pointer: coarse) { .nav-instrument .studio-icon { min-width: 44px; min-height: 44px; } }
+
+/* Landing: the iPhone beta waitlist */
+.kf-beta { padding-block: clamp(80px, 10vw, 140px) 0; }
+.kf-beta-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: clamp(32px, 5vw, 72px); align-items: start; border-top: 1px solid var(--kf-line); padding-top: clamp(28px, 4vw, 48px); }
+.kf-form { display: grid; gap: 18px; padding: 24px; border: 1px solid var(--kf-line); border-radius: 12px; background: var(--kf-bg-2); }
+.kf-form label, .kf-form legend { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 500; color: var(--kf-ink); }
+.kf-form fieldset { margin: 0; padding: 0; border: 0; }
+.kf-form input[type=email], .kf-form input[type=text] { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--kf-line-2); border-radius: 10px; background: var(--kf-bg); color: var(--kf-ink); font-size: 16px; }
+.kf-form input::placeholder { color: var(--kf-dim); }
+.kf-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.kf-choice label { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0 18px; border: 1px solid var(--kf-line-2); border-radius: 999px; cursor: pointer; font-weight: 400; }
+.kf-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.kf-choice input:checked + span { font-weight: 500; }
+.kf-choice label:has(input:checked) { background: var(--kf-ink); color: var(--kf-bg); border-color: var(--kf-ink); }
+.kf-choice label:has(input:focus-visible) { outline: 2px solid var(--kf-safe); outline-offset: 2px; }
+.kf-form .kf-btn { width: 100%; border: 0; cursor: pointer; }
+.kf-form-msg { margin: 0; font-size: 14px; line-height: 1.5; }
+.kf-form-msg.is-error { color: var(--kf-red); }
+.kf-form-done { display: grid; gap: 10px; padding: 24px; border: 1px solid var(--kf-line); border-radius: 12px; background: var(--kf-bg-2); }
+.kf-form-done strong { font-size: 20px; font-weight: 400; letter-spacing: -.01em; }
+.kf-eyebrow-hero { margin: 0 0 18px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: rgba(244, 239, 230, .86); }
+@media (max-width: 760px) { .kf-beta-grid { grid-template-columns: 1fr; } .kf-eyebrow-hero { font-size: 11px; letter-spacing: .12em; } }
+
+/* Admin */
+.k-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.k-stat { padding: 16px; border: 1px solid hsl(var(--border)); border-radius: var(--radius-card); background: hsl(var(--card)); }
+.k-stat b { display: block; font-size: 28px; font-weight: 400; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.k-stat span { font-size: 12px; color: hsl(var(--muted-foreground)); }
+.k-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.k-table th, .k-table td { padding: 8px 10px; border-bottom: 1px solid hsl(var(--border)); text-align: right; white-space: nowrap; }
+.k-table th:first-child, .k-table td:first-child { text-align: left; }
+.k-table thead th { font-weight: 500; color: hsl(var(--muted-foreground)); }
+.k-table-wrap { overflow-x: auto; border: 1px solid hsl(var(--border)); border-radius: var(--radius-card); background: hsl(var(--card)); }
+.kf-link-inline { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.kf-hero .kf-btn-line { border-color: rgba(244, 239, 230, .55); }
+/* Phone hero: the audience line and the beta button need the room the decorative edge codes used */
+@media (max-width: 760px) {
+  .kf-hero { min-height: 680px; }
+  .kf-hero .kf-edge-top { display: none; }
+  .kf-eyebrow-more { display: none; }
+  .kf-hero .kf-cta { gap: 10px 18px; margin-top: 24px; }
+}

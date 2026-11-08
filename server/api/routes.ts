@@ -22,6 +22,8 @@ import { hasFeature, canConvert } from "../middleware/validation";
 import { checkUsageLimit, incrementUsage, getUsageLimits } from "../features/usage/tracker";
 import { sendLutEmail } from "../features/email/sender";
 import { logger } from "../utils/logger";
+import { registerGrowthRoutes } from "../features/growth/routes";
+import { registerSeoRoutes } from "../features/growth/seo";
 
 // Configure multer with file validation
 const upload = multer({ 
@@ -86,6 +88,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Reference: blueprint:javascript_auth_all_persistance
   // Sets up /api/register, /api/login, /api/logout, /api/user
   setupAuth(app);
+
+  // First-party analytics, the iPhone beta waitlist and the admin growth view
+  registerGrowthRoutes(app);
+  registerSeoRoutes(app);
 
   // Get usage statistics for current user
   app.get("/api/usage", requireAuth, async (req, res) => {

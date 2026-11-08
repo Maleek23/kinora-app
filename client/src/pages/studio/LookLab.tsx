@@ -8,6 +8,7 @@ import { library } from "@/lib/lab/gallery";
 import { shrink } from "@/lib/lab/looklib";
 import { DEFAULT_PARAMS } from "@/lib/lab/pipeline";
 import { applyLut, bakeStrength, cubeToLut, decodeImage, toDataUrl, writeCube, type CustomLut } from "@/components/lut/lookPreview";
+import { track } from "@/lib/analytics";
 
 /**
  * Look Lab (/studio): "make my footage look like these references".
@@ -55,7 +56,7 @@ function post(url: string, form: FormData, onUpload: (f: number) => void): Promi
     x.onload = () => {
       let body: any = null; try { body = JSON.parse(x.responseText); } catch { /* not JSON */ }
       if (x.status >= 200 && x.status < 300 && body?.lutData) resolve(body);
-      else reject(new Error(body?.error || (x.status === 401 ? "Sign in to build a look." : `Couldn't build the look (${x.status === 200 ? "unexpected response" : x.status}). Try again.`)));
+      else reject(new Error(body?.error || (x.status === 401 ? "Log in to build a look." : `Couldn't build the look (${x.status === 200 ? "unexpected response" : x.status}). Try again.`)));
     };
     x.onerror = () => reject(new Error("Network error. Check your connection and try again."));
     x.send(form);
@@ -63,6 +64,7 @@ function post(url: string, form: FormData, onUpload: (f: number) => void): Promi
 }
 
 function download(text: string, name: string) {
+  track("first_export", { once: true });
   const blob = new Blob([text], { type: "text/plain" }), a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -197,7 +199,7 @@ export default function LookLab() {
       <header className="looklab-head">
         <div>
           <p className="looklab-eyebrow">Look Lab</p>
-          <h1>Match a look</h1>
+          <h2>Match a look</h2>
           <p className="looklab-sub">Give Kinora references you love: stills, film frames or a video. It learns how they're rendered (tone, colour, film texture) and builds a look you can try on your own photos and export to any editor.</p>
         </div>
       </header>

@@ -9,6 +9,7 @@ import { NAV } from "@/components/layout/nav-items";
 import { BackButton } from "@/components/layout/BackButton";
 
 const NAV_ITEMS = [
+  { href: NAV.shoot.href, label: NAV.shoot.label, testid: "nav-shoot" },
   { href: NAV.develop.href, label: NAV.develop.label, testid: "nav-lab" },
   { href: NAV.lookLab.href, label: NAV.lookLab.label, testid: "nav-studio" },
   { href: NAV.looks.href, label: NAV.looks.label, testid: "nav-looks" },

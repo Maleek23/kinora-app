@@ -10,6 +10,8 @@ import { Split } from "./landing/Split";
 import { SectionNav } from "./landing/SectionNav";
 import { ShootDial } from "./landing/ShootDial";
 import { useNear, useReducedMotion } from "./landing/motion";
+import { Waitlist } from "./landing/Waitlist";
+import { track } from "@/lib/analytics";
 
 // The live parts carry the engine, so they load only as you get near them.
 const Darkroom = lazy(() => import("./landing/Darkroom"));
@@ -51,6 +53,7 @@ const CHAPTERS = [
   { id: "looks", label: "Looks" },
   { id: "shoot", label: "Shoot" },
   { id: "workflow", label: "Workflow" },
+  { id: "beta", label: "iPhone beta" },
 ];
 
 function RawCompare() {
@@ -104,6 +107,7 @@ export default function Landing() {
   useEffect(() => {
     document.title = "Kinora · film looks for photo and video";
     document.documentElement.classList.add("kf-page");
+    track("landing_view");
     return () => { document.title = "Kinora"; document.documentElement.classList.remove("kf-page"); };
   }, []);
 
@@ -132,13 +136,15 @@ export default function Landing() {
           <div className="kf-frame-lines" aria-hidden><i /><i /><i /><i /></div>
           <p className="kf-edge kf-edge-top kf-mono" aria-hidden><span>KINORA K-1</span><span>▸ 35</span><span>▸ FR 8785</span><span className="kf-edge-r">12A</span></p>
           <div className="kf-hero-copy">
+            <p className="kf-eyebrow-hero kf-mono">For iPhone, DJI and RAW shooters<span className="kf-eyebrow-more"> · LUTs for Resolve and CapCut</span></p>
             <h1 id="kf-hero-title">Every frame, developed through&nbsp;film.</h1>
             <p className="kf-lede">
               Kinora models how a negative takes in light and how a print gives it back, then runs that on your
               photos, your footage and your iPhone's viewfinder. Your editor gets the same look as a LUT.
             </p>
             <div className="kf-cta">
-              <Link href="/develop" className="kf-btn" data-testid="landing-open">Open Develop</Link>
+              <Link href="/develop" className="kf-btn" onClick={() => track("open_kinora_click")} data-testid="landing-open">Develop a photo, free</Link>
+              <a href="#beta" className="kf-btn-line" onClick={e => jump(e, "beta")} data-testid="landing-beta">Get the iPhone beta</a>
               <a href="#darkroom" className="kf-btn-quiet" onClick={e => jump(e, "darkroom")} data-testid="landing-how">
                 Try it live <span aria-hidden>↓</span>
               </a>
@@ -323,6 +329,9 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* ---------- iPhone beta waitlist ---------- */}
+        <Waitlist />
+
         {/* ---------- close ---------- */}
         <section className="kf-close" aria-labelledby="kf-close-title">
           <div className="kf-wrap">
@@ -330,7 +339,7 @@ export default function Landing() {
             <h2 id="kf-close-title">Load a roll.</h2>
             <p className="kf-sub">Develop runs in your browser. Photos stay on your device, and you don't need an account to start.</p>
             <nav className="kf-close-links" aria-label="Start">
-              <Link href="/develop" className="kf-btn" data-testid="landing-open-2">Open Develop</Link>
+              <Link href="/develop" className="kf-btn" onClick={() => track("open_kinora_click")} data-testid="landing-open-2">Develop a photo, free</Link>
               <Link href="/look-lab" className="kf-btn-line" data-testid="landing-looklab">Match a look in Look Lab</Link>
               <Link href="/guides" className="kf-link">Guides <span aria-hidden>→</span></Link>
             </nav>

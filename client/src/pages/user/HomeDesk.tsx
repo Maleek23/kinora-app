@@ -68,6 +68,7 @@ export default function HomeDesk() {
   return (
     <div className="home2">
       <header className="home2-head">
+        <p className="k-eyebrow">Kinora · your film lab</p>
         <h2 className="home2-title">What are we making today?</h2>
         <p className="home2-usage" data-testid="home-usage">
           {user.tier} plan · {generated}{isPro ? "" : " of 3"} looks this month · {user.previewsToday || 0} previews today · {savedCount} saved

@@ -26,7 +26,7 @@ interface PageShellProps {
  * Keeps hero spacing, background texture, max-width and footer identical everywhere.
  */
 export function PageShell({
-  icon,
+  icon: _icon,
   title,
   subtitle,
   actions,
@@ -39,20 +39,12 @@ export function PageShell({
     <div className="relative min-h-screen bg-background">
       <main className={`relative z-10 mx-auto px-4 md:px-6 py-8 md:py-12 ${WIDTHS[width]} ${className}`}>
         <header className="mb-10 max-w-3xl space-y-4">
-          <div className="flex items-start gap-4">
-            {icon && (
-              <div className="shrink-0 rounded-lg border border-border bg-muted/40 p-3 text-foreground">
-                {icon}
-              </div>
-            )}
-            <div className="min-w-0">
-              <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">
-                {title}
-              </h1>
-              {subtitle && (
-                <p className="mt-2 text-base text-muted-foreground leading-relaxed">{subtitle}</p>
-              )}
-            </div>
+          {/* One heading style across Kinora (.k-title). The app shell's bar holds
+              the page's h1, so the title here is the h2 under it. The icon prop is
+              kept for callers but no longer drawn: titles carry no decorative icon. */}
+          <div className="min-w-0">
+            <h2 className="k-title">{title}</h2>
+            {subtitle && <p className="k-lede">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-3 pt-1">{actions}</div>}
           {aside && <div className="pt-2">{aside}</div>}

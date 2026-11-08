@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ArrowLeft, Mail, CheckCircle } from "lucide-react";
 import { Footer } from "@/components/layout/Footer";
-import logoImage from "@assets/logo-full-transparent-v2.png";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -17,12 +16,12 @@ export default function ForgotPassword() {
 
   // SEO Meta Tags
   useEffect(() => {
-    document.title = "Forgot Password - CHROMA by UN/TITLD";
+    document.title = "Forgot password · Kinora";
     
     const metaTags = [
-      { name: "description", content: "Reset your CHROMA password. Enter your email to receive password reset instructions." },
-      { property: "og:title", content: "Forgot Password - CHROMA by UN/TITLD" },
-      { property: "og:description", content: "Reset your CHROMA account password." },
+      { name: "description", content: "Reset your Kinora password. Enter your email to receive password reset instructions." },
+      { property: "og:title", content: "Forgot password · Kinora" },
+      { property: "og:description", content: "Reset your Kinora account password." },
     ];
 
     metaTags.forEach(({ name, property, content }) => {
@@ -40,7 +39,7 @@ export default function ForgotPassword() {
     });
 
     return () => {
-      document.title = "CHROMA by UN/TITLD";
+      document.title = "Kinora";
     };
   }, []);
 
@@ -77,11 +76,7 @@ export default function ForgotPassword() {
           {/* Branding Header */}
           <div className="text-center space-y-6">
             <Link href="/">
-              <img 
-                src={logoImage} 
-                alt="CHROMA" 
-                className="h-20 sm:h-24 w-auto mx-auto hover:scale-105 transition-transform duration-300 cursor-pointer" 
-              />
+              <span className="studio-mark" aria-label="Kinora home">Kinora</span>
             </Link>
           </div>
 
@@ -116,7 +111,7 @@ export default function ForgotPassword() {
                   <Link href="/auth">
                     <Button className="w-full" variant="outline">
                       <ArrowLeft className="w-4 h-4 mr-2" />
-                      Back to Sign In
+                      Back to log in
                     </Button>
                   </Link>
                 </div>
@@ -152,7 +147,7 @@ export default function ForgotPassword() {
                   <Link href="/auth">
                     <Button type="button" className="w-full" variant="outline" data-testid="button-back">
                       <ArrowLeft className="w-4 h-4 mr-2" />
-                      Back to Sign In
+                      Back to log in
                     </Button>
                   </Link>
                 </form>

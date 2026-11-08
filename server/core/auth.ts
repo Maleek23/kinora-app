@@ -88,9 +88,11 @@ export function setupAuth(app: Express) {
   });
 
   // Sanitize user object by removing password
-  const sanitizeUser = (user: SelectUser): Omit<SelectUser, "password"> => {
+  const sanitizeUser = (user: SelectUser): Omit<SelectUser, "password"> & { isAdmin: boolean } => {
     const { password, ...sanitized } = user;
-    return sanitized;
+    // isAdmin only decides whether the client shows the admin link; every admin
+    // route checks ADMIN_EMAILS on the server again.
+    return { ...sanitized, isAdmin: isAdminEmail(user.email) };
   };
 
   app.post("/api/register", authRateLimiter, async (req, res, next) => {

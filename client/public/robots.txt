@@ -1,2 +1,8 @@
+# Static fallback for hosts without the Kinora server. The server answers
+# /robots.txt itself, with an absolute Sitemap line (see server/features/growth/seo.ts).
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /settings
+Disallow: /auth

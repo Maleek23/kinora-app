@@ -40,7 +40,7 @@ export default function Workflows() {
       width="lg"
       actions={
         <Link href="/studio">
-          <Button className="bg-primary text-white">
+          <Button className="bg-primary text-primary-foreground">
             Match a look <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
         </Link>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -146,12 +146,14 @@ export default function AccountSettings() {
             min-h-screen + container p-6, which stacked a second full page
             padding inside the shell's own. */}
         <div className="space-y-6">
+          {(user as { isAdmin?: boolean } | null)?.isAdmin && (
+            <Link href="/admin" className="k-btn-line" data-testid="settings-admin">Admin: growth numbers and the beta list</Link>
+          )}
           {/* Account Information */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <User className="w-5 h-5 text-primary" />
-                Account Information
+                Account
               </CardTitle>
               <CardDescription>Your email and subscription tier</CardDescription>
             </CardHeader>
@@ -168,7 +170,7 @@ export default function AccountSettings() {
               </div>
 
               <div>
-                <Label className="text-sm font-medium">Current Plan</Label>
+                <Label className="text-sm font-medium">Current plan</Label>
                 <div className="flex items-center justify-between mt-2 p-3 bg-muted rounded-lg">
                   <div className="flex items-center gap-2">
                     {user.tier === "free" && <span className="text-sm font-semibold">Free</span>}
@@ -190,15 +192,14 @@ export default function AccountSettings() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Briefcase className="w-5 h-5 text-primary" />
-                Professional Profile
+                Profile
               </CardTitle>
               <CardDescription>Tell us about your work and experience</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleProfileSubmit} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="username">Display Name</Label>
+                  <Label htmlFor="username">Display name</Label>
                   <Input
                     id="username"
                     value={profileData.username}
@@ -221,10 +222,10 @@ export default function AccountSettings() {
                       <SelectContent>
                         <SelectItem value="cinematographer">Cinematographer</SelectItem>
                         <SelectItem value="colorist">Colorist</SelectItem>
-                        <SelectItem value="editor">Video Editor</SelectItem>
+                        <SelectItem value="editor">Video editor</SelectItem>
                         <SelectItem value="director">Director</SelectItem>
                         <SelectItem value="photographer">Photographer</SelectItem>
-                        <SelectItem value="content_creator">Content Creator</SelectItem>
+                        <SelectItem value="content_creator">Content creator</SelectItem>
                         <SelectItem value="student">Student</SelectItem>
                         <SelectItem value="hobbyist">Hobbyist</SelectItem>
                         <SelectItem value="other">Other</SelectItem>
@@ -233,7 +234,7 @@ export default function AccountSettings() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="company">Company/Studio</Label>
+                    <Label htmlFor="company">Company or studio</Label>
                     <Input
                       id="company"
                       value={profileData.company}
@@ -245,7 +246,7 @@ export default function AccountSettings() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="experience">Years of Experience</Label>
+                  <Label htmlFor="experience">Years of experience</Label>
                   <Select
                     value={profileData.yearsExperience}
                     onValueChange={(value) => setProfileData({ ...profileData, yearsExperience: value })}
@@ -278,7 +279,7 @@ export default function AccountSettings() {
                 <Separator className="my-6" />
 
                 <div>
-                  <Label className="text-sm font-medium mb-3 block">Social & Web</Label>
+                  <Label className="text-sm font-medium mb-3 block">Social and web</Label>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="website" className="text-xs flex items-center gap-1">
@@ -343,12 +344,12 @@ export default function AccountSettings() {
                   {updateProfileMutation.isPending ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Saving...
+                      Saving…
                     </>
                   ) : (
                     <>
                       <Save className="w-4 h-4 mr-2" />
-                      Save Profile
+                      Save profile
                     </>
                   )}
                 </Button>
@@ -356,19 +357,18 @@ export default function AccountSettings() {
             </CardContent>
           </Card>
 
-          {/* Change Password */}
+          {/* Change password */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Lock className="w-5 h-5 text-primary" />
-                Change Password
+                Change password
               </CardTitle>
               <CardDescription>Update your password to keep your account secure</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handlePasswordSubmit} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="current-password">Current Password</Label>
+                  <Label htmlFor="current-password">Current password</Label>
                   <Input
                     id="current-password"
                     type="password"
@@ -381,7 +381,7 @@ export default function AccountSettings() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="new-password">New Password</Label>
+                  <Label htmlFor="new-password">New password</Label>
                   <Input
                     id="new-password"
                     type="password"
@@ -394,7 +394,7 @@ export default function AccountSettings() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="confirm-password">Confirm New Password</Label>
+                  <Label htmlFor="confirm-password">Confirm new password</Label>
                   <Input
                     id="confirm-password"
                     type="password"
@@ -416,12 +416,12 @@ export default function AccountSettings() {
                   {updatePasswordMutation.isPending ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Updating...
+                      Updating…
                     </>
                   ) : (
                     <>
                       <Lock className="w-4 h-4 mr-2" />
-                      Update Password
+                      Update password
                     </>
                   )}
                 </Button>
@@ -429,7 +429,7 @@ export default function AccountSettings() {
             </CardContent>
           </Card>
 
-          {/* Sign Out */}
+          {/* Log out */}
           <Card>
             <CardContent className="pt-6">
               <Button
@@ -438,7 +438,7 @@ export default function AccountSettings() {
                 data-testid="button-logout"
                 className="w-full"
               >
-                Sign Out
+                Log out
               </Button>
             </CardContent>
           </Card>

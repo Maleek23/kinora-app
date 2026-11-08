@@ -52,17 +52,17 @@ export default function AuthPage() {
             <Link href="/">
               <span className="studio-mark">Kinora</span>
             </Link>
-            <p className="studio-kicker" style={{ marginTop: 22 }}>
+            <p className="k-eyebrow" style={{ marginTop: 22 }}>
               Account
             </p>
-            <h1>{mode === "register" ? "Create an account" : "Sign in"}</h1>
+            <h1>{mode === "register" ? "Create an account" : "Log in"}</h1>
             {reason && (
               <p className="auth-reason" role="status" data-testid="auth-reason">
                 {reason}
               </p>
             )}
             <p className="auth-lede">
-              Turn any image's colour into a LUT, then see exactly how close the match is.
+              Save your looks, export LUTs for your editor and pick up on any device. Develop works without an account.
             </p>
 
             <div className="auth-tabs" role="tablist" aria-label="Account">
@@ -82,7 +82,7 @@ export default function AuthPage() {
                 onClick={() => setMode("login")}
                 data-testid="tab-login"
               >
-                Sign in
+                Log in
               </button>
             </div>
 
@@ -245,7 +245,7 @@ export default function AuthPage() {
                   disabled={loginMutation.isPending}
                   data-testid="button-login"
                 >
-                  {loginMutation.isPending ? "Signing in…" : "Sign in"}
+                  {loginMutation.isPending ? "Logging in…" : "Log in"}
                 </button>
 
                 <p className="auth-hint">

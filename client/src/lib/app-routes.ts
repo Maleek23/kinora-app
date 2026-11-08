@@ -19,6 +19,7 @@ export const APP_ROUTE_PREFIXES = [
   "/look-lab",
   "/looks",
   "/guides",
+  "/admin",
 ];
 
 /** Routes that are app sections whether or not anyone is signed in. */

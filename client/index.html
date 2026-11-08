@@ -7,8 +7,7 @@
     <!-- Primary Meta Tags -->
     <title>Kinora - Film looks and LUTs for photo and video</title>
     <meta name="title" content="Kinora - Film looks and LUTs for photo and video" />
-    <meta name="description" content="Film looks for photo and video: develop through real negatives and prints, match any reference, and export LUTs for Resolve, Premiere and CapCut." />
-    <meta name="keywords" content="film emulation, film look, match a look, color grading, LUT export, image to LUT, LUT converter, cube to 3dl, 3dl to cube, LUT analysis, banding detection, DaVinci Resolve LUT, Premiere Pro LUT, cinematography tools, color science, LUT optimization, Kinora" />
+    <meta name="description" content="Film looks for photo and video. Develop through a modelled negative and print, then export LUTs for Resolve, CapCut and Apple Log. Free in your browser." />
     <meta name="author" content="Kinora" />
     
     <!-- TODO(domain): when Kinora's final domain is chosen, make og:url, twitter:url, og:image and the canonical link absolute (https://<domain>/...). Relative until then. -->
@@ -16,25 +15,53 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="/" />
     <meta property="og:title" content="Kinora - Film looks and LUTs for photo and video" />
-    <meta property="og:description" content="Film looks for photo and video: develop through real negatives and prints, match any reference, and export LUTs for Resolve, Premiere and CapCut." />
+    <meta property="og:description" content="Film looks for photo and video. Develop through a modelled negative and print, then export LUTs for Resolve, CapCut and Apple Log. Free in your browser." />
     <meta property="og:site_name" content="Kinora" />
     <meta property="og:image" content="/media/og-image.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A film still graded in Kinora: a woman in warm lamplight" />
     
-    <!-- Twitter -->
-    <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content="/" />
-    <meta property="twitter:image" content="/media/og-image.jpg" />
-    <meta property="twitter:title" content="Kinora - Film looks and LUTs for photo and video" />
-    <meta property="twitter:description" content="Film looks for photo and video: develop through real negatives and prints, match any reference, and export LUTs for Resolve, Premiere and CapCut." />
+    <!-- Twitter / X (these use name=, not property=) -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="/" />
+    <meta name="twitter:image" content="/media/og-image.jpg" />
+    <meta name="twitter:image:alt" content="A film still graded in Kinora: a woman in warm lamplight" />
+    <meta name="twitter:title" content="Kinora - Film looks and LUTs for photo and video" />
+    <meta name="twitter:description" content="Film looks for photo and video. Develop through a modelled negative and print, then export LUTs for Resolve, CapCut and Apple Log. Free in your browser." />
     
     <!-- Additional SEO -->
     <meta name="robots" content="index, follow" />
     <meta name="language" content="English" />
     <meta name="revisit-after" content="7 days" />
     <link rel="canonical" href="/" />
+
+    <!-- Structured data. No ratings or reviews: Kinora has none to show yet.
+         TODO(domain): add "url" to both objects once the final domain is chosen. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "#organization",
+          "name": "Kinora",
+          "logo": "/icon-512.png"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "name": "Kinora",
+          "applicationCategory": "MultimediaApplication",
+          "applicationSubCategory": "Photo and video colour grading",
+          "operatingSystem": "Web browser; iOS (beta)",
+          "description": "Film looks for photo and video. Develop through a modelled negative and print, then export LUTs for DaVinci Resolve, CapCut and Apple Log.",
+          "image": "/media/og-image.jpg",
+          "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "description": "Develop is free in the browser" },
+          "publisher": { "@id": "#organization" }
+        }
+      ]
+    }
+    </script>
     
     <!-- Landing hero: start the picture with the app script, not after it (only on the landing routes).
          Widths must match client/src/pages/info/landing-media.ts (scripts/landing/render-media.mjs). -->

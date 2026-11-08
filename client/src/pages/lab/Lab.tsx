@@ -35,6 +35,7 @@ import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pai
 import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildLook, combine, measure, type Analysis, type LookProfile, type LookStrengths } from "@/lib/lab/analyzer";
 import { dngToImage, isDng } from "@/lib/lab/dng";
 import { arrange, lookKey, renderThumb, useLookPrefs } from "@/lib/lab/looklib";
+import { track } from "@/lib/analytics";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
@@ -86,6 +87,7 @@ type ExportOpts = { photo?: PhotoChoice; video?: VideoChoice };
 
 /** Embedded hosts (e.g. a sandboxed preview) can supply their own save; otherwise use a normal browser download. */
 function download(data: Blob, filename: string) {
+  track("first_export", { once: true });
   const host = (window as unknown as { chromaLabSave?: HostSave }).chromaLabSave;
   if (host) return host(data, filename);
   const url = URL.createObjectURL(data), a = document.createElement("a");
@@ -284,7 +286,10 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
         <Link href="/" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-[var(--lab-muted)] hover:text-[var(--lab-fg)]" aria-label="Back to Home" data-testid="lab-back"><ArrowLeft className="h-5 w-5" /></Link>
         <div className="flex min-w-0 items-baseline gap-3">
           {!inShell && <span className="studio-mark hidden sm:inline">Kinora</span>}
-          <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Develop<span className="hidden sm:inline"> · Photos &amp; video</span></h1>
+          {/* In the app shell its bar already holds the page's h1 */}
+          {inShell
+            ? <p className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Develop<span className="hidden sm:inline"> · Photos &amp; video</span></p>
+            : <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Develop<span className="hidden sm:inline"> · Photos &amp; video</span></h1>}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <button type="button" onClick={onLibrary} className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]" data-testid="lab-library">
@@ -396,6 +401,8 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
 }) {
   const [hist, setHist] = useState<{ params: LabParams; past: LabParams[]; future: LabParams[] }>({ params: item.params, past: [], future: [] });
   const params = hist.params;
+  // Anonymous count of the first time a look goes on a photo in this browser (see lib/analytics)
+  useEffect(() => { if (params.look !== item.params.look) track("first_look_applied", { once: true }); }, [params.look, item.params.look]);
   const lastEdit = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const [tab, setTab] = useState<Tab>("looks");
   const [device, setDevice] = useState<DeviceProfile>(DEVICES[0]);

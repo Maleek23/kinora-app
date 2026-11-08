@@ -198,7 +198,7 @@ export default function LearnMore() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">Look Lab</h3>
-                      <Badge className="bg-primary text-white text-xs px-2 py-0 border-0">
+                      <Badge className="bg-primary text-primary-foreground text-xs px-2 py-0 border-0">
                         FLAGSHIP
                       </Badge>
                     </div>
@@ -328,7 +328,7 @@ export default function LearnMore() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">LUT Quality Analyzer</h3>
-                      <Badge className="bg-primary text-white text-xs px-2 py-0 border-0">
+                      <Badge className="bg-primary text-primary-foreground text-xs px-2 py-0 border-0">
                         Pro
                       </Badge>
                     </div>
@@ -398,7 +398,7 @@ export default function LearnMore() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="font-bold text-lg">LUT Optimizer</h3>
-                      <Badge className="bg-primary text-white text-xs px-2 py-0 border-0">
+                      <Badge className="bg-primary text-primary-foreground text-xs px-2 py-0 border-0">
                         Pro
                       </Badge>
                     </div>

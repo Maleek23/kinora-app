@@ -90,6 +90,58 @@ export const insertPresetSchema = createInsertSchema(presets).omit({
 export type InsertPreset = z.infer<typeof insertPresetSchema>;
 export type SavedPreset = typeof presets.$inferSelect;
 
+// ---------------------------------------------------------------- Growth: analytics and waitlist
+// First-party product counts. Each row is an event name, a random anonymous ID
+// the browser made up (not the account) and the path. No IP, email or user ID.
+export const ANALYTICS_EVENTS = [
+  "landing_view",
+  "open_kinora_click",
+  "first_look_applied",
+  "first_export",
+  "waitlist_signup",
+  "pack_download",
+] as const;
+export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[number];
+
+export const analyticsEvents = pgTable("analytics_events", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  anonId: text("anon_id").notNull(),
+  path: text("path"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const analyticsEventSchema = z.object({
+  name: z.enum(ANALYTICS_EVENTS),
+  anonId: z.string().trim().regex(/^[A-Za-z0-9-]{8,64}$/, "anonId must be 8-64 letters, digits or dashes"),
+  path: z.string().max(80).regex(/^\/[A-Za-z0-9/_.\-]*$/).optional(),
+});
+export type AnalyticsEventInput = z.infer<typeof analyticsEventSchema>;
+
+// The iPhone beta waitlist: email, what they shoot on, an optional handle.
+export const WAITLIST_DEVICES = ["iphone", "dji", "other"] as const;
+export type WaitlistDevice = (typeof WAITLIST_DEVICES)[number];
+
+export const waitlist = pgTable("waitlist", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  device: text("device").notNull(),
+  handle: text("handle"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export type WaitlistEntry = typeof waitlist.$inferSelect;
+
+export const waitlistSignupSchema = z.object({
+  email: z.string().trim().toLowerCase().min(3, "Enter your email.").max(254, "That email is too long.").email("Enter a valid email, like you@example.com."),
+  device: z.enum(WAITLIST_DEVICES, { errorMap: () => ({ message: "Pick what you shoot on: iPhone, DJI or other." }) }),
+  handle: z.string().trim().max(40, "Keep the handle under 40 characters.")
+    .regex(/^@?[A-Za-z0-9._-]*$/, "A handle can use letters, numbers, dots, dashes and underscores.")
+    .optional().transform(v => (v ? v.replace(/^@?/, "@") : undefined)),
+  // Honeypot: real people never see or fill this field.
+  website: z.string().max(0).optional(),
+});
+export type WaitlistSignup = z.infer<typeof waitlistSignupSchema>;
+
 // LUT Analysis Response Schema
 export const lutAnalysisSchema = z.object({
   dominantColors: z.array(z.object({

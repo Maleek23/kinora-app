@@ -373,7 +373,7 @@ export default function Convert() {
                       <Crown className="w-3 h-3 mr-1" />Pro
                     </Badge>
                   ) : isCreatorOrHigher ? (
-                    <Badge className="bg-primary text-white border-0">
+                    <Badge className="bg-primary text-primary-foreground border-0">
                       <Sparkles className="w-3 h-3 mr-1" />Creator
                     </Badge>
                   ) : (
@@ -456,7 +456,7 @@ export default function Convert() {
                   </CardDescription>
                 </div>
                 {isCreatorOrHigher && (
-                  <Badge className="bg-primary text-white border-0">
+                  <Badge className="bg-primary text-primary-foreground border-0">
                     <Sparkles className="w-3 h-3 mr-1" />Creator+
                   </Badge>
                 )}

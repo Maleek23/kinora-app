@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Lock, CheckCircle, AlertCircle } from "lucide-react";
 import { Footer } from "@/components/layout/Footer";
-import logoImage from "@assets/logo-full-transparent-v2.png";
 
 export default function ResetPassword() {
   const [location] = useLocation();
@@ -31,11 +30,11 @@ export default function ResetPassword() {
 
   // SEO Meta Tags
   useEffect(() => {
-    document.title = "Reset Password - CHROMA by UN/TITLD";
+    document.title = "Reset password · Kinora";
     
     const metaTags = [
-      { name: "description", content: "Create a new password for your CHROMA account." },
-      { property: "og:title", content: "Reset Password - CHROMA by UN/TITLD" },
+      { name: "description", content: "Create a new password for your Kinora account." },
+      { property: "og:title", content: "Reset password · Kinora" },
     ];
 
     metaTags.forEach(({ name, property, content }) => {
@@ -53,7 +52,7 @@ export default function ResetPassword() {
     });
 
     return () => {
-      document.title = "CHROMA by UN/TITLD";
+      document.title = "Kinora";
     };
   }, []);
 
@@ -112,11 +111,7 @@ export default function ResetPassword() {
           {/* Branding Header */}
           <div className="text-center space-y-6">
             <Link href="/">
-              <img 
-                src={logoImage} 
-                alt="CHROMA" 
-                className="h-20 sm:h-24 w-auto mx-auto hover:scale-105 transition-transform duration-300 cursor-pointer" 
-              />
+              <span className="studio-mark" aria-label="Kinora home">Kinora</span>
             </Link>
           </div>
 
@@ -125,7 +120,7 @@ export default function ResetPassword() {
             <CardHeader className="space-y-2">
               <CardTitle className="text-2xl font-bold">Create New Password</CardTitle>
               <CardDescription>
-                Choose a strong password for your CHROMA account.
+                Choose a strong password for your Kinora account.
               </CardDescription>
             </CardHeader>
             <CardContent>

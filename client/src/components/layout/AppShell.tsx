@@ -81,7 +81,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
                     const active = isActive(location, item.href);
                     const Icon = item.icon;
                     return (
-                      <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}>
+                      <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} data-k-nav>
                         <span
                           data-testid={item.testid}
                           className={`group flex cursor-pointer items-start gap-2.5 rounded-[10px] px-2.5 py-2 transition-colors duration-150 ${
@@ -123,6 +123,11 @@ export function AppShell({ title, description, flush = false, children }: AppShe
                   <Link href="/settings" className="nav-text" data-testid="appnav-settings-side">
                     Settings
                   </Link>
+                  {(user as { isAdmin?: boolean }).isAdmin && (
+                    <Link href="/admin" className="nav-text" data-testid="appnav-admin">
+                      Admin
+                    </Link>
+                  )}
                   <button
                     type="button"
                     className="nav-text"
@@ -136,7 +141,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
             ) : (
               <Link href="/auth">
                 <span className="studio-btn inline-block w-full text-center" data-testid="appnav-login">
-                  Sign in
+                  Log in
                 </span>
               </Link>
             )}
@@ -198,7 +203,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
               <Link href="/auth">
                 <span className="studio-btn" data-testid="appnav-login-top">
                   <LogIn className="mr-1.5 inline h-3 w-3" />
-                  Sign in
+                  Log in
                 </span>
               </Link>
             )}

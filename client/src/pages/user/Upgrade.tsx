@@ -49,7 +49,7 @@ export default function Upgrade() {
     } catch (error: any) {
       console.error("Upgrade error:", error);
       toast({
-        title: "Upgrade Failed",
+        title: "Upgrade failed",
         description: error.message || "Failed to start checkout process. Please try again.",
         variant: "destructive",
       });
@@ -87,13 +87,9 @@ export default function Upgrade() {
       <div className="min-h-screen">
       <div className="container max-w-7xl mx-auto px-4 py-16">
         <div className="text-center mb-12">
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">
-            <span className="text-foreground">
-              Plans
-            </span>
-          </h1>
-          <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto">
-            Professional color grading tools for every creator, from hobbyists to agencies
+          <h2 className="k-title">Plans</h2>
+          <p className="k-lede mx-auto">
+            Develop is free in your browser. Paid plans raise the limits below.
           </p>
         </div>
 
@@ -105,7 +101,7 @@ export default function Upgrade() {
           >
             {currentTier === "free" && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge variant="default" data-testid="badge-current-tier-free">Current Plan</Badge>
+                <Badge variant="default" data-testid="badge-current-tier-free">Current plan</Badge>
               </div>
             )}
             <CardHeader>
@@ -150,7 +146,7 @@ export default function Upgrade() {
               ) : (
                 <Button variant="outline" className="w-full" disabled>
                   <Film className="w-4 h-4 mr-2" />
-                  {currentTier === "free" ? "Current Plan" : "Downgrade"}
+                  {currentTier === "free" ? "Current plan" : "Downgrade"}
                 </Button>
               )}
             </CardFooter>
@@ -163,7 +159,7 @@ export default function Upgrade() {
           >
             {currentTier === "creator" && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge variant="default" data-testid="badge-current-tier-creator">Current Plan</Badge>
+                <Badge variant="default" data-testid="badge-current-tier-creator">Current plan</Badge>
               </div>
             )}
             <CardHeader>
@@ -214,11 +210,11 @@ export default function Upgrade() {
                     Processing...
                   </>
                 ) : currentTier === "creator" ? (
-                  "Current Plan"
+                  "Current plan"
                 ) : (
                   <>
                     <Layers className="w-4 h-4 mr-2" />
-                    {currentTier === null ? "Choose Creator" : currentTier === "free" ? "Upgrade" : "Switch Plan"}
+                    {currentTier === null ? "Choose Creator" : currentTier === "free" ? "Upgrade" : "Switch plan"}
                   </>
                 )}
               </Button>
@@ -232,7 +228,7 @@ export default function Upgrade() {
           >
             {currentTier !== "pro" && currentTier !== "studio" && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge className="bg-primary text-white border-0" data-testid="badge-recommended">
+                <Badge className="bg-primary text-primary-foreground border-0" data-testid="badge-recommended">
                   <Sparkles className="w-3 h-3 mr-1" />
                   Most Popular
                 </Badge>
@@ -240,7 +236,7 @@ export default function Upgrade() {
             )}
             {currentTier === "pro" && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge variant="default" data-testid="badge-current-tier-pro">Current Plan</Badge>
+                <Badge variant="default" data-testid="badge-current-tier-pro">Current plan</Badge>
               </div>
             )}
             <div className="absolute top-0 left-0 right-0 h-1 bg-primary" />
@@ -293,11 +289,11 @@ export default function Upgrade() {
                     Processing...
                   </>
                 ) : currentTier === "pro" ? (
-                  "Current Plan"
+                  "Current plan"
                 ) : (
                   <>
                     <Crown className="w-4 h-4 mr-2" />
-                    {currentTier === null ? "Choose Pro" : currentTier === "free" || currentTier === "creator" ? "Upgrade" : "Switch Plan"}
+                    {currentTier === null ? "Choose Pro" : currentTier === "free" || currentTier === "creator" ? "Upgrade" : "Switch plan"}
                   </>
                 )}
               </Button>
@@ -311,7 +307,7 @@ export default function Upgrade() {
           >
             {currentTier === "studio" && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge variant="default" data-testid="badge-current-tier-studio">Current Plan</Badge>
+                <Badge variant="default" data-testid="badge-current-tier-studio">Current plan</Badge>
               </div>
             )}
             <CardHeader>
@@ -351,7 +347,7 @@ export default function Upgrade() {
                     Processing...
                   </>
                 ) : currentTier === "studio" ? (
-                  "Current Plan"
+                  "Current plan"
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4 mr-2" />
@@ -365,12 +361,12 @@ export default function Upgrade() {
 
         {/* Why Upgrade Section */}
         <div className="mt-16 text-center">
-          <h3 className="text-2xl font-bold mb-8">Why Upgrade?</h3>
+          <h3 className="text-2xl font-bold mb-8">Why upgrade</h3>
           <div className="grid md:grid-cols-3 gap-6 max-w-4xl mx-auto">
             <Card className="border-muted/50 bg-card">
               <CardHeader>
                 <Sparkles className="w-8 h-8 text-primary mb-2" />
-                <CardTitle className="text-lg">Full Professional Power</CardTitle>
+                <CardTitle className="text-lg">Full set of tools</CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-muted-foreground">
@@ -382,7 +378,7 @@ export default function Upgrade() {
             <Card className="border-muted/50 bg-card">
               <CardHeader>
                 <Zap className="w-8 h-8 text-primary mb-2" />
-                <CardTitle className="text-lg">Build Your Library</CardTitle>
+                <CardTitle className="text-lg">Build your library</CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-muted-foreground">
@@ -394,7 +390,7 @@ export default function Upgrade() {
             <Card className="border-muted/50 bg-card">
               <CardHeader>
                 <Crown className="w-8 h-8 text-primary mb-2" />
-                <CardTitle className="text-lg">Team Collaboration</CardTitle>
+                <CardTitle className="text-lg">Team collaboration</CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-muted-foreground">
@@ -413,7 +409,7 @@ export default function Upgrade() {
                 <Shield className="w-6 h-6 text-green-500" />
               </div>
             </div>
-            <CardTitle className="text-xl">Secure & Trusted Payment</CardTitle>
+            <CardTitle className="text-xl">Secure payment</CardTitle>
             <CardDescription>Your payment information is always protected</CardDescription>
           </CardHeader>
           <CardContent>
@@ -424,7 +420,7 @@ export default function Upgrade() {
                     <CreditCard className="w-5 h-5 text-primary" />
                   </div>
                 </div>
-                <h4 className="font-semibold text-sm">Stripe Payments</h4>
+                <h4 className="font-semibold text-sm">Stripe payments</h4>
                 <p className="text-xs text-muted-foreground">
                   Industry-leading payment security. We never store your card details.
                 </p>
@@ -446,7 +442,7 @@ export default function Upgrade() {
                     <Shield className="w-5 h-5 text-chart-2" />
                   </div>
                 </div>
-                <h4 className="font-semibold text-sm">Privacy First</h4>
+                <h4 className="font-semibold text-sm">Privacy first</h4>
                 <p className="text-xs text-muted-foreground">
                   Your images are processed in-memory and deleted immediately.
                 </p>

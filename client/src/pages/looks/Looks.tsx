@@ -13,6 +13,7 @@ import { readKinora, writeKinora } from "@/lib/lab/lookfile";
 import { previewPhotoFor, type ComparePhoto } from "@/lib/lab/compare";
 import { RecipeSheet } from "./RecipeSheet";
 import { LOG_SPACES, RESOLVE_PROJECTS, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, type ResolveProject } from "@/lib/lab/logexport";
+import { track } from "@/lib/analytics";
 import {
   allCategories, builtinParams, cubeFor, download, duplicateLook, haldFor, logCubeFor, lookKey, lutPack, prefs, previewPick, refreshPreviewSource, slug,
   useLookImageThumbs, useLookPrefs, type ExportableLook,
@@ -146,7 +147,7 @@ export default function Looks() {
     setStatus(`Moved ${list.filter(e => e.kind === "saved").length === 1 ? "look" : "looks"} to ${category}.`);
   };
   const exportPack = async (list: Entry[], name: string) => {
-    try { setStatus(`Building ${name}…`); await download(await lutPack(list.map(exportable), name), `${slug(name)}_luts.zip`); setStatus(`${name}: ${list.length} LUTs exported.`); }
+    try { setStatus(`Building ${name}…`); await download(await lutPack(list.map(exportable), name), `${slug(name)}_luts.zip`); track("pack_download"); setStatus(`${name}: ${list.length} LUTs exported.`); }
     catch (err) { setStatus((err as Error).message || "Export failed. Try again."); }
   };
 
