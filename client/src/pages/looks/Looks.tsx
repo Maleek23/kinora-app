@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
-  Aperture, BarChart3, Check, Copy, Download, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Shuffle, Star, Trash2, Upload, Wand2, X, Zap,
+  Aperture, BarChart3, Check, Columns2, Copy, Download, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Shuffle, Star, Trash2, Upload, Wand2, X, Zap,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { NAV } from "@/components/layout/nav-items";
@@ -183,6 +183,7 @@ export default function Looks() {
           <p className="looks-sub">Every look you've made and Kinora's film looks, shown on a real photo. Favourite, sort and hide them, or export to any editor.</p>
         </div>
         <div className="looks-head-actions">
+          <Link href="/looks/compare" className="looks-btn" data-testid="looks-compare"><Columns2 className="h-4 w-4" aria-hidden /> Compare</Link>
           <Link href="/studio" className="looks-btn primary" data-testid="looks-new"><Wand2 className="h-4 w-4" aria-hidden /> Match a new look</Link>
         </div>
       </header>
@@ -322,6 +323,8 @@ export default function Looks() {
       {selecting && (
         <div className="looks-bulk" role="toolbar" aria-label="Selected looks" data-testid="looks-bulk">
           <span>{selectedEntries.length} selected</span>
+          <button type="button" disabled={!selectedEntries.length || selectedEntries.length > 6} title={selectedEntries.length > 6 ? "Compare up to six looks" : undefined}
+            onClick={() => navigate(`/looks/compare?looks=${encodeURIComponent(selectedEntries.map(e => e.key).join(","))}`)} data-testid="looks-bulk-compare"><Columns2 className="h-4 w-4" aria-hidden /> Compare</button>
           <button type="button" disabled={!selectedEntries.length} onClick={() => exportPack(selectedEntries, "Kinora selection")}><Download className="h-4 w-4" aria-hidden /> Export</button>
           <button type="button" disabled={!selectedEntries.some(e => e.kind === "saved")} onClick={() => setMoveOpen(selectedEntries)}><FolderInput className="h-4 w-4" aria-hidden /> Move</button>
           {filter === "hidden"

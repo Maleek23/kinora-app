@@ -23,6 +23,7 @@ import Studio from "@/pages/studio/Studio";
 import Lab from "@/pages/lab/Lab";
 import Guides from "@/pages/info/Guides";
 import Looks from "@/pages/looks/Looks";
+import Compare from "@/pages/looks/Compare";
 import AuthPage from "@/pages/auth/AuthPage";
 import ForgotPassword from "@/pages/auth/ForgotPassword";
 import ResetPassword from "@/pages/auth/ResetPassword";
@@ -122,6 +123,7 @@ function Router() {
           <Redirect to="/guides?tab=learn" replace />
         </Route>
         <Route path="/looks" component={LooksRoute} />
+        <Route path="/looks/compare" component={CompareRoute} />
         {/* Legacy routes -> Studio (client-side, so auth state is preserved) */}
         <Route path="/generate">
           <Redirect to="/studio" />
@@ -172,6 +174,15 @@ function LooksRoute() {
   return (
     <AppShell title={NAV.looks.label} description={NAV.looks.hint}>
       <Looks />
+    </AppShell>
+  );
+}
+
+/** Compare (/looks/compare): looks side by side across many photos. */
+function CompareRoute() {
+  return (
+    <AppShell title="Compare looks" description="Looks side by side on your photos">
+      <Compare />
     </AppShell>
   );
 }
