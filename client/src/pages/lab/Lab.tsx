@@ -36,6 +36,7 @@ import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildL
 import { dngToImage, isDng } from "@/lib/lab/dng";
 import { arrange, lookKey, renderThumb, useLookPrefs } from "@/lib/lab/looklib";
 import { track } from "@/lib/analytics";
+import { betaStep } from "@/lib/beta";
 import { develop } from "@/lib/motion";
 import { lastEdit as recentEdit } from "@/lib/lab/recent";
 import { FilmStripProgress, useDonePulse } from "@/components/motion/Film";
@@ -91,6 +92,7 @@ type ExportOpts = { photo?: PhotoChoice; video?: VideoChoice };
 /** Embedded hosts (e.g. a sandboxed preview) can supply their own save; otherwise use a normal browser download. */
 function download(data: Blob, filename: string) {
   track("first_export", { once: true });
+  betaStep(/\.(cube|3dl|dctl|look|xmp|zip)$/i.test(filename) ? "export_lut" : "develop_photo");
   const host = (window as unknown as { chromaLabSave?: HostSave }).chromaLabSave;
   if (host) return host(data, filename);
   const url = URL.createObjectURL(data), a = document.createElement("a");
@@ -406,7 +408,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied, openRecipe }: {
   const [hist, setHist] = useState<{ params: LabParams; past: LabParams[]; future: LabParams[] }>({ params: item.params, past: [], future: [] });
   const params = hist.params;
   // Anonymous count of the first time a look goes on a photo in this browser (see lib/analytics)
-  useEffect(() => { if (params.look !== item.params.look) track("first_look_applied", { once: true }); }, [params.look, item.params.look]);
+  useEffect(() => { if (params.look !== item.params.look) { track("first_look_applied", { once: true }); betaStep("develop_photo"); } }, [params.look, item.params.look]);
   const lastEdit = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const [tab, setTab] = useState<Tab>("looks");
   const [device, setDevice] = useState<DeviceProfile>(DEVICES[0]);

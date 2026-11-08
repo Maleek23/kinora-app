@@ -9,6 +9,7 @@ import { shrink } from "@/lib/lab/looklib";
 import { DEFAULT_PARAMS } from "@/lib/lab/pipeline";
 import { applyLut, bakeStrength, cubeToLut, decodeImage, toDataUrl, writeCube, type CustomLut } from "@/components/lut/lookPreview";
 import { track } from "@/lib/analytics";
+import { betaStep } from "@/lib/beta";
 
 /**
  * Look Lab (/studio): "make my footage look like these references".
@@ -65,6 +66,7 @@ function post(url: string, form: FormData, onUpload: (f: number) => void): Promi
 
 function download(text: string, name: string) {
   track("first_export", { once: true });
+  betaStep("export_lut");
   const blob = new Blob([text], { type: "text/plain" }), a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);

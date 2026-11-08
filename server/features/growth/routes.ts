@@ -10,7 +10,7 @@ function refusesTracking(req: Request): boolean {
   return req.get("DNT") === "1" || req.get("Sec-GPC") === "1";
 }
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (!req.isAuthenticated?.()) return res.status(401).json({ error: "Log in to see this page." });
   const user = req.user as User | undefined;
   if (!isAdminEmail(user?.email)) return res.status(403).json({ error: "This page is for Kinora admins." });
@@ -33,13 +33,13 @@ const waitlistLimiter = rateLimit({
   message: { error: "Too many sign-ups from this connection. Try again in 15 minutes." },
 });
 
-const csvCell = (v: unknown) => {
+export const csvCell = (v: unknown) => {
   const s = v == null ? "" : String(v);
   // Quote everything; neutralise spreadsheet formulas (=, +, -, @) in user-supplied text.
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   return `"${safe.replace(/"/g, '""')}"`;
 };
-const csv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+export const csv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 
 const clampDays = (v: unknown) => Math.min(365, Math.max(1, Number.parseInt(String(v ?? "30"), 10) || 30));
 

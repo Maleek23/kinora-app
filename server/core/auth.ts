@@ -18,6 +18,8 @@ declare global {
     interface User extends SelectUser {
       /** Holds a Founder Pro lifetime purchase (set per request, see core/entitlements.ts). */
       lifetimePro?: boolean;
+      /** Redeemed a beta invite. */
+      beta?: boolean;
     }
   }
 }

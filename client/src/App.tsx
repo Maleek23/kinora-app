@@ -33,6 +33,7 @@ import AccountSettings from "@/pages/user/AccountSettings";
 import Admin from "@/pages/user/Admin";
 import Downloads from "@/pages/user/Downloads";
 import PurchaseSuccess from "@/pages/user/PurchaseSuccess";
+import Beta from "@/pages/user/Beta";
 import Resources from "@/pages/info/Resources";
 import InstallLuts from "@/pages/info/InstallLuts";
 import LutFormats from "@/pages/info/LutFormats";
@@ -103,7 +104,7 @@ function Router() {
           path="/admin"
           component={Admin}
           title="Admin"
-          description="Growth: anonymous events and the iPhone beta list"
+          description="Growth, the beta waitlist, invites and feedback"
         />
         <AppRoute
           path="/downloads"
@@ -163,6 +164,7 @@ function Router() {
         <Route path="/resources/create-from-images">
           <Redirect to="/studio" replace />
         </Route>
+        <Route path="/beta" component={Beta} />
         <Route path="/privacy" component={Privacy} />
         <Route path="/terms" component={Terms} />
         <Route path="/refunds" component={Refunds} />

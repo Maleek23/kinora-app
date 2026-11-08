@@ -27,6 +27,7 @@ import { registerGrowthRoutes } from "../features/growth/routes";
 import { registerSeoRoutes } from "../features/growth/seo";
 import { registerCommerceRoutes, registerStripeWebhook } from "../features/commerce/routes";
 import { warmPackCache } from "../features/commerce/packs";
+import { registerBetaRoutes } from "../features/beta/routes";
 
 // Configure multer with file validation
 const upload = multer({ 
@@ -95,6 +96,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // First-party analytics, the iPhone beta waitlist and the admin growth view
   registerGrowthRoutes(app);
   registerSeoRoutes(app);
+  // Beta: admin invites, invite redeem, first-run checklist, in-app feedback
+  registerBetaRoutes(app);
 
   // Get usage statistics for current user
   app.get("/api/usage", requireAuth, async (req, res) => {

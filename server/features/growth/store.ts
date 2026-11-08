@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { sql } from "drizzle-orm";
+import { sql, eq, and, isNull, gt } from "drizzle-orm";
 import { db } from "../../core/db";
 import {
   ANALYTICS_EVENTS,
@@ -21,7 +21,16 @@ import {
  */
 
 export type DayCounts = { day: string; visitors: number } & Record<AnalyticsEventName, number>;
-export type WaitlistRow = { email: string; device: string; handle: string | null; createdAt: Date };
+export type InviteFields = {
+  inviteCode: string | null;
+  invitedAt: Date | null;
+  inviteExpiresAt: Date | null;
+  inviteEmailedAt: Date | null;
+  inviteUsedBy: number | null;
+  inviteUsedAt: Date | null;
+};
+export type WaitlistRow = { email: string; device: string; handle: string | null; createdAt: Date } & InviteFields;
+export type RedeemResult = "ok" | "already_yours" | "used" | "expired" | "invalid";
 
 export interface GrowthStore {
   addEvent(e: AnalyticsEventInput): Promise<void>;
@@ -30,6 +39,21 @@ export interface GrowthStore {
   /** Counts per UTC day for the last `days` days, oldest first, zero-filled. */
   dailyCounts(days: number): Promise<DayCounts[]>;
   waitlist(): Promise<WaitlistRow[]>;
+  /** Give a waitlist entry a new single-use invite code (replacing an unused one). Null when the email isn't on the list. */
+  setInvite(email: string, code: string, expiresAt: Date): Promise<WaitlistRow | null>;
+  inviteByCode(code: string): Promise<WaitlistRow | null>;
+  /** Mark the code used by this user. Single use: a second user gets "used". */
+  useInvite(code: string, userId: number): Promise<RedeemResult>;
+  markInviteEmailed(code: string): Promise<void>;
+}
+
+
+/** Why a code can't be redeemed now, or "ok". */
+export function inviteState(row: WaitlistRow | null, userId: number | null, now = Date.now()): RedeemResult {
+  if (!row || !row.inviteCode) return "invalid";
+  if (row.inviteUsedBy != null) return row.inviteUsedBy === userId ? "already_yours" : "used";
+  if (row.inviteExpiresAt && row.inviteExpiresAt.getTime() < now) return "expired";
+  return "ok";
 }
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -51,8 +75,18 @@ type FileShape = {
   counts: Record<string, Partial<Record<AnalyticsEventName, number>>>;
   /** day -> anonymous IDs seen that day (for a visitors count) */
   ids: Record<string, string[]>;
-  waitlist: { email: string; device: string; handle: string | null; createdAt: string }[];
+  waitlist: ({ email: string; device: string; handle: string | null; createdAt: string } & Partial<Record<keyof InviteFields, string | number | null>>)[];
 };
+
+const dateOrNull = (v: unknown) => (v == null ? null : new Date(String(v)));
+function fileRow(r: FileShape["waitlist"][number]): WaitlistRow {
+  return {
+    email: r.email, device: r.device, handle: r.handle, createdAt: new Date(r.createdAt),
+    inviteCode: (r.inviteCode as string) ?? null,
+    invitedAt: dateOrNull(r.invitedAt), inviteExpiresAt: dateOrNull(r.inviteExpiresAt), inviteEmailedAt: dateOrNull(r.inviteEmailedAt),
+    inviteUsedBy: r.inviteUsedBy == null ? null : Number(r.inviteUsedBy), inviteUsedAt: dateOrNull(r.inviteUsedAt),
+  };
+}
 
 class FileGrowthStore implements GrowthStore {
   private file: string;
@@ -114,7 +148,34 @@ class FileGrowthStore implements GrowthStore {
   }
 
   async waitlist() {
-    return this.data.waitlist.map((r) => ({ ...r, createdAt: new Date(r.createdAt) }));
+    return this.data.waitlist.map(fileRow);
+  }
+
+  async setInvite(email: string, code: string, expiresAt: Date) {
+    const r = this.data.waitlist.find((w) => w.email === email);
+    if (!r) return null;
+    Object.assign(r, { inviteCode: code, invitedAt: new Date().toISOString(), inviteExpiresAt: expiresAt.toISOString(), inviteEmailedAt: null, inviteUsedBy: null, inviteUsedAt: null });
+    this.flush(true);
+    return fileRow(r);
+  }
+
+  async inviteByCode(code: string) {
+    const r = this.data.waitlist.find((w) => w.inviteCode === code);
+    return r ? fileRow(r) : null;
+  }
+
+  async useInvite(code: string, userId: number) {
+    const r = this.data.waitlist.find((w) => w.inviteCode === code);
+    const state = inviteState(r ? fileRow(r) : null, userId);
+    if (state !== "ok") return state;
+    Object.assign(r!, { inviteUsedBy: userId, inviteUsedAt: new Date().toISOString() });
+    this.flush(true);
+    return "ok" as const;
+  }
+
+  async markInviteEmailed(code: string) {
+    const r = this.data.waitlist.find((w) => w.inviteCode === code);
+    if (r) { r.inviteEmailedAt = new Date().toISOString(); this.flush(true); }
   }
 }
 
@@ -132,6 +193,10 @@ class PgGrowthStore implements GrowthStore {
       await db.execute(sql`CREATE TABLE IF NOT EXISTS waitlist (
         id serial PRIMARY KEY, email text NOT NULL UNIQUE, device text NOT NULL, handle text,
         created_at timestamp NOT NULL DEFAULT now())`);
+      // Beta invite columns (added after the table first shipped).
+      for (const col of [sql`invite_code text`, sql`invited_at timestamp`, sql`invite_expires_at timestamp`, sql`invite_emailed_at timestamp`, sql`invite_used_by integer`, sql`invite_used_at timestamp`])
+        await db.execute(sql`ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS ${col}`);
+      await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS waitlist_invite_code_idx ON waitlist (invite_code)`);
     })().catch((e) => { this.ready = null; throw e; }));
   }
 
@@ -174,8 +239,45 @@ class PgGrowthStore implements GrowthStore {
   async waitlist() {
     await this.ensure();
     const rows = await db.select().from(waitlist).orderBy(waitlist.createdAt);
-    return rows.map((r: typeof waitlist.$inferSelect) => ({ email: r.email, device: r.device, handle: r.handle, createdAt: r.createdAt }));
+    return rows.map(pgRow);
   }
+
+  async setInvite(email: string, code: string, expiresAt: Date) {
+    await this.ensure();
+    const rows = await db.update(waitlist)
+      .set({ inviteCode: code, invitedAt: new Date(), inviteExpiresAt: expiresAt, inviteEmailedAt: null, inviteUsedBy: null, inviteUsedAt: null })
+      .where(eq(waitlist.email, email)).returning();
+    return rows[0] ? pgRow(rows[0]) : null;
+  }
+
+  async inviteByCode(code: string) {
+    await this.ensure();
+    const rows = await db.select().from(waitlist).where(eq(waitlist.inviteCode, code)).limit(1);
+    return rows[0] ? pgRow(rows[0]) : null;
+  }
+
+  async useInvite(code: string, userId: number) {
+    await this.ensure();
+    // One statement, so two people redeeming at once can't both win.
+    const won = await db.update(waitlist).set({ inviteUsedBy: userId, inviteUsedAt: new Date() })
+      .where(and(eq(waitlist.inviteCode, code), isNull(waitlist.inviteUsedBy), gt(waitlist.inviteExpiresAt, new Date())))
+      .returning({ id: waitlist.id });
+    if (won.length) return "ok" as const;
+    return inviteState(await this.inviteByCode(code), userId);
+  }
+
+  async markInviteEmailed(code: string) {
+    await this.ensure();
+    await db.update(waitlist).set({ inviteEmailedAt: new Date() }).where(eq(waitlist.inviteCode, code));
+  }
+}
+
+function pgRow(r: typeof waitlist.$inferSelect): WaitlistRow {
+  return {
+    email: r.email, device: r.device, handle: r.handle, createdAt: r.createdAt,
+    inviteCode: r.inviteCode ?? null, invitedAt: r.invitedAt ?? null, inviteExpiresAt: r.inviteExpiresAt ?? null,
+    inviteEmailedAt: r.inviteEmailedAt ?? null, inviteUsedBy: r.inviteUsedBy ?? null, inviteUsedAt: r.inviteUsedAt ?? null,
+  };
 }
 
 export const growthStore: GrowthStore = process.env.DATABASE_URL ? new PgGrowthStore() : new FileGrowthStore();

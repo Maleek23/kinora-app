@@ -6,6 +6,7 @@ import { CARD_SIZES, recipeCardPng, recipeFileName, recipeFor, type CardSize } f
 import { writeKinora } from "@/lib/lab/lookfile";
 import { lastLogSpace } from "@/lib/lab/logexport";
 import { download, slug } from "@/lib/lab/looklib";
+import { betaStep } from "@/lib/beta";
 
 const CARD_EDGE = 1080;
 const SIZE_KEY = "kinora.recipe.size";
@@ -54,6 +55,7 @@ export function RecipeSheet({ name, params, custom, kind, photo, onClose, catego
     setBusy(true); setStatus(null);
     try {
       await download(preview.blob, recipeFileName(slug(name), size));
+      betaStep("recipe_card");
       if (withFile) await download(new Blob([writeKinora({ name, params, custom, category, origin }, lastLogSpace().id)], { type: "application/json" }), `${slug(name)}.kinora`);
       setStatus(withFile ? "Recipe card and .kinora file saved." : "Recipe card saved.");
     } catch (e) { setStatus((e as Error).message || "Saving failed. Try again."); }

@@ -14,6 +14,7 @@ import { DEFAULT_PARAMS, LOOKS, bakeLut, haldClut, sampleCustom, writeCube, type
 import { gallery, library, DEFAULT_CATEGORIES, type SavedLook } from "./gallery";
 import { bakeLogLut, dwgCubeFileName, writeLogCube, shortName, type LogSpace, type ResolveProject } from "./logexport";
 import { track } from "@/lib/analytics";
+import { betaStep } from "@/lib/beta";
 
 // ---------------------------------------------------------------- keys
 
@@ -177,6 +178,7 @@ type HostSave = (data: Blob, filename: string) => unknown;
 /** Save a file; embedded hosts (the artifact) supply their own save. */
 export function download(data: Blob, filename: string) {
   track("first_export", { once: true });
+  if (/\.(cube|3dl|dctl|look|xmp|zip)$/i.test(filename)) betaStep("export_lut");
   const host = (window as unknown as { chromaLabSave?: HostSave }).chromaLabSave;
   if (host) return host(data, filename);
   const url = URL.createObjectURL(data), a = document.createElement("a");

@@ -103,6 +103,7 @@ export const ANALYTICS_EVENTS = [
   "plans_view",
   "checkout_start",
   "purchase_complete",
+  "feedback_sent",
 ] as const;
 export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[number];
 
@@ -131,6 +132,13 @@ export const waitlist = pgTable("waitlist", {
   device: text("device").notNull(),
   handle: text("handle"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  // Beta invite, stored with the entry: a single-use code with an expiry.
+  inviteCode: text("invite_code").unique(),
+  invitedAt: timestamp("invited_at"),
+  inviteExpiresAt: timestamp("invite_expires_at"),
+  inviteEmailedAt: timestamp("invite_emailed_at"),
+  inviteUsedBy: integer("invite_used_by"),
+  inviteUsedAt: timestamp("invite_used_at"),
 });
 export type WaitlistEntry = typeof waitlist.$inferSelect;
 
@@ -162,6 +170,40 @@ export const purchases = pgTable("purchases", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 export type Purchase = typeof purchases.$inferSelect;
+
+// ---------------------------------------------------------------- Beta: members and feedback
+// A user who redeemed a beta invite. The row is the account's beta flag; it
+// also keeps the first-run checklist ticks.
+export const BETA_STEPS = ["develop_photo", "print_lab", "export_lut", "recipe_card", "feedback"] as const;
+export type BetaStep = (typeof BETA_STEPS)[number];
+
+export const betaMembers = pgTable("beta_members", {
+  userId: integer("user_id").primaryKey(),
+  inviteCode: text("invite_code"),
+  steps: text("steps").notNull().default("[]"), // JSON array of BetaStep
+  joinedAt: timestamp("joined_at").defaultNow().notNull(),
+});
+
+export const feedback = pgTable("feedback", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id"),
+  email: text("email"),
+  message: text("message").notNull(),
+  page: text("page"),
+  screenshot: text("screenshot"), // data:image/jpeg;base64,... (downscaled in the browser)
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export type FeedbackRow = typeof feedback.$inferSelect;
+
+export const FEEDBACK_SCREENSHOT_MAX = 1_500_000; // characters of data URL (~1.1 MB image)
+export const feedbackSchema = z.object({
+  message: z.string().trim().min(3, "Tell us a little more: at least a few words.").max(5000, "Keep it under 5,000 characters."),
+  page: z.string().max(200).optional(),
+  screenshot: z.string().max(FEEDBACK_SCREENSHOT_MAX, "That screenshot is too large. Try a smaller one.")
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, "The screenshot must be a PNG, JPEG or WebP image.")
+    .optional(),
+});
 
 // LUT Analysis Response Schema
 export const lutAnalysisSchema = z.object({

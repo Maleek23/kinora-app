@@ -1,5 +1,6 @@
 /**
- * Server tests for one-time purchases, entitlements and downloads. No network: Stripe is constructed with a dummy key and webhook
+ * Server tests for one-time purchases, entitlements, downloads and beta
+ * onboarding. No network: Stripe is constructed with a dummy key and webhook
  * payloads are signed locally with a test secret. Storage is the JSON-file
  * fallback in a temp folder.
  *
@@ -26,7 +27,9 @@ for (const v of ["STRIPE_PRICE_PACK_STARTER", "STRIPE_PRICE_PACK_CINEPRINT", "ST
 const { default: express } = await import("express");
 const { default: Stripe } = await import("stripe");
 const { registerCommerceRoutes, registerStripeWebhook } = await import("../features/commerce/routes");
+const { registerBetaRoutes } = await import("../features/beta/routes");
 const { purchaseStore, forgetLifetime } = await import("../features/commerce/store");
+const { growthStore } = await import("../features/growth/store");
 const { withEntitlements } = await import("../core/entitlements");
 const { requireTier } = await import("../middleware/tierGuard");
 const tiers = await import("@shared/tiers");
@@ -39,6 +42,8 @@ const users: Record<string, U> = {
   other: { id: 102, email: "other@example.test", tier: "free", tierExpiresAt: null },
   pro: { id: 103, email: "pro@example.test", tier: "pro", tierExpiresAt: null },
   life: { id: 104, email: "life@example.test", tier: "free", tierExpiresAt: new Date("2020-01-01") },
+  admin: { id: 105, email: "admin@example.test", tier: "free", tierExpiresAt: null },
+  beta1: { id: 106, email: "b1@example.test", tier: "free", tierExpiresAt: null },
   beta2: { id: 107, email: "b2@example.test", tier: "free", tierExpiresAt: null },
 };
 
@@ -64,6 +69,7 @@ before(async () => {
   });
   registerStripeWebhook(app, stripe);
   registerCommerceRoutes(app, stripe);
+  registerBetaRoutes(app);
   app.get("/pro-only", requireTier("pro"), (_req, res) => res.json({ ok: true }));
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -252,4 +258,70 @@ test("test-only purchase route exists only under NODE_ENV=test", async () => {
   const r = await call("/api/test/purchase", { user: "beta2", body: { product: "pack_cineprint" } });
   assert.equal(r.status, 200);
   assert.equal((await call("/api/downloads/pack_cineprint/rec709", { user: "beta2" })).status, 503); // owned, not built here
+});
+
+// ---------------------------------------------------------------- beta
+
+test("beta: invite is single use, expires, and invalid codes are handled", async () => {
+  await growthStore.addWaitlist({ email: "b1@example.test", device: "iphone", handle: "@b1" });
+  await growthStore.addWaitlist({ email: "late@example.test", device: "dji" });
+  // Only admins can invite.
+  assert.equal((await call("/api/admin/invites", { user: "other", body: { email: "b1@example.test" } })).status, 403);
+  const inv = await call("/api/admin/invites", { user: "admin", body: { email: "b1@example.test" } });
+  assert.equal(inv.status, 201);
+  const { link, emailed, reason } = await inv.json();
+  assert.equal(emailed, false, "never sends real email in tests");
+  assert.match(reason, /tests/);
+  const code = new URL(link).searchParams.get("code")!;
+
+  assert.equal((await (await call(`/api/beta/invite/${code}`)).json()).state, "ok");
+  assert.equal((await (await call(`/api/beta/invite/not-a-real-code-123`)).json()).state, "invalid");
+  assert.equal((await call("/api/beta/redeem", { body: { code } })).status, 401);
+  const ok = await call("/api/beta/redeem", { user: "beta1", body: { code } });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).state, "joined");
+  const me = await (await call("/api/beta/me", { user: "beta1" })).json();
+  assert.equal(me.beta, true);
+  // Single use.
+  const again = await call("/api/beta/redeem", { user: "beta2", body: { code } });
+  assert.equal(again.status, 410);
+  assert.equal((await again.json()).state, "used");
+
+  // Expired.
+  await growthStore.setInvite("late@example.test", "expiredcode123", new Date(Date.now() - 1000));
+  const exp = await call("/api/beta/redeem", { user: "beta2", body: { code: "expiredcode123" } });
+  assert.equal(exp.status, 410);
+  assert.equal((await exp.json()).state, "expired");
+  assert.equal((await call("/api/beta/redeem", { user: "beta2", body: { code: "unknowncode123" } })).status, 404);
+
+  // Checklist ticks are per user and only for members.
+  const t = await (await call("/api/beta/steps", { user: "beta1", body: { step: "print_lab" } })).json();
+  assert.deepEqual(t.steps, ["print_lab"]);
+  assert.equal((await (await call("/api/beta/steps", { user: "other", body: { step: "print_lab" } })).json()).beta, false);
+  assert.equal((await call("/api/beta/steps", { user: "beta1", body: { step: "nope" } })).status, 400);
+
+  // Admin list and CSV.
+  const admin = await (await call("/api/admin/beta", { user: "admin" })).json();
+  assert.equal(admin.waitlist.find((w: any) => w.email === "b1@example.test").status, "used");
+  const csv = await (await call("/api/admin/invites.csv", { user: "admin" })).text();
+  assert.match(csv, /b1@example\.test/);
+});
+
+test("feedback: stored with screenshot, ticks the step, admin sees it", async () => {
+  assert.equal((await call("/api/feedback", { body: { message: "hello" } })).status, 401);
+  assert.equal((await call("/api/feedback", { user: "beta1", body: { message: "x" } })).status, 400);
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const r = await call("/api/feedback", { user: "beta1", body: { message: "The skin on K-1 looks too warm at night.", page: "/lab", screenshot: png } });
+  assert.equal(r.status, 201);
+  const me = await (await call("/api/beta/me", { user: "beta1" })).json();
+  assert.ok(me.steps.includes("feedback"));
+  const list = await (await call("/api/admin/feedback", { user: "admin" })).json();
+  assert.equal(list.feedback[0].hasScreenshot, true);
+  assert.equal(list.feedback[0].screenshot, undefined);
+  const shot = await call(`/api/admin/feedback/${list.feedback[0].id}/screenshot`, { user: "admin" });
+  assert.equal(shot.status, 200);
+  assert.equal(shot.headers.get("content-type"), "image/png");
+  const csv = await (await call("/api/admin/feedback.csv", { user: "admin" })).text();
+  assert.match(csv, /too warm at night/);
+  assert.equal((await call("/api/admin/feedback.csv", { user: "beta1" })).status, 403);
 });

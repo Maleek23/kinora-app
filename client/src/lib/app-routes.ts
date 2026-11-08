@@ -65,6 +65,7 @@ export function authReason(next: string | null): string | null {
   if (path.startsWith("/upgrade")) return "Sign in to choose a plan. You start on Free — no card needed.";
   if (path.startsWith("/settings")) return "Sign in to manage your account.";
   if (path.startsWith("/downloads") || path.startsWith("/purchase")) return "Sign in with the account you bought with to see your downloads.";
+  if (path.startsWith("/beta")) return "Sign up or sign in to join the Kinora beta. Your invite is kept.";
   if (path.startsWith("/convert")) return "Sign in to convert LUTs between formats.";
   if (path.startsWith("/analyze")) return "Sign in to check a LUT for banding and clipping.";
   if (path.startsWith("/optimize")) return "Sign in to repair a LUT.";

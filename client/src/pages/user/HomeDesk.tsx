@@ -10,6 +10,7 @@ import { LIBRARY } from "@/pages/info/landing-data";
 import { DevelopIn, FrameSkeleton } from "@/components/motion/Film";
 import { Tour, tourSeen } from "@/components/motion/Tour";
 import { haptic, knock } from "@/lib/motion";
+import { FirstRunChecklist } from "@/components/beta/FirstRunChecklist";
 
 interface DashboardStats {
   savedPresets: number;
@@ -151,6 +152,8 @@ export default function HomeDesk() {
           </Link>
         ))}
       </nav>
+
+      <FirstRunChecklist />
 
       <section className="home2-section" aria-labelledby="home-recent">
         <div className="home2-section-head">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
+import { betaStep } from "@/lib/beta";
 import { COLOR_PRINT_IDS, PRINT_LAB_KEYS, PRINT_NEGATIVES, PRINT_STOCKS, printLabState, type LabParams } from "@/lib/lab/pipeline";
 import type { SkinMeasure } from "@/lib/lab/skin";
 import {
@@ -100,7 +101,9 @@ export function GradePanel({ params, setParams, lightNotes, skin }: {
  * Print Lab: any negative through any print, with the lab's processing options.
  * Everything here is colour, so it is baked into LUT and log exports.
  */
-function PrintSection({ params, setParams }: { params: LabParams; setParams: (p: Partial<LabParams>) => void }) {
+function PrintSection({ params, setParams: setRaw }: { params: LabParams; setParams: (p: Partial<LabParams>) => void }) {
+  // Any Print Lab change ticks "Try Print Lab" on a beta tester's first-run checklist.
+  const setParams = (p: Partial<LabParams>) => { betaStep("print_lab"); setRaw(p); };
   const st = printLabState(params);
   const reset = () => setParams(Object.fromEntries(PRINT_LAB_KEYS.map(k => [k, undefined])) as Partial<LabParams>);
   const sel = "min-h-[44px] w-full rounded-lg border border-[var(--lab-line)] bg-[var(--lab-raised)] px-3 text-sm text-[var(--lab-fg)]";

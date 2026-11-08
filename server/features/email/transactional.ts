@@ -2,12 +2,15 @@ import { Resend } from "resend";
 import { emailFrom, publicUrl, supportEmail } from "../../utils/site";
 
 /**
- * Purchase receipts, sent through Resend when RESEND_API_KEY
+ * Beta invites and purchase receipts, sent through Resend when RESEND_API_KEY
  * is set. Without a key (or under NODE_ENV=test) nothing is sent and the
- * caller gets { sent: false, reason }.
+ * caller gets { sent: false, reason }, so /admin can show the invite link to
+ * copy and send by hand.
  *
- * Copy adapted from the founder's drafted LUT-pack delivery email. Optional:
+ * Copy adapted from the founder's drafted sequences (beta invite email 1 and
+ * the LUT-pack delivery email). Optional settings:
  *   FOUNDER_NAME      sign-off (default "The Kinora team")
+ *   TESTFLIGHT_LINK   public TestFlight link, added to the invite when set
  *   POSTAL_ADDRESS    shown in the footer when set
  */
 
@@ -42,6 +45,47 @@ const p = (s: string) => `<p style="margin:0 0 14px">${s}</p>`;
 const h = (s: string) => `<h2 style="font-size:17px;margin:24px 0 8px">${s}</h2>`;
 const ul = (items: string[]) => `<ul style="margin:0 0 16px;padding-left:20px">${items.map(i => `<li style="margin:0 0 6px">${i}</li>`).join("")}</ul>`;
 const button = (href: string, label: string) => `<p style="margin:24px 0"><a href="${esc(href)}" style="background:#15212b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600;display:inline-block">${esc(label)}</a></p>`;
+
+export function inviteLink(code: string): string {
+  return `${publicUrl()}/beta?code=${encodeURIComponent(code)}`;
+}
+
+export function betaInviteEmail(opts: { to: string; code: string; firstName?: string | null; expiresAt: Date }) {
+  const link = inviteLink(opts.code);
+  const tf = process.env.TESTFLIGHT_LINK?.trim();
+  const name = opts.firstName?.trim() || "there";
+  const expires = opts.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const subject = "You're in: the Kinora beta";
+  const preview = "Your invite link, what works, what doesn't yet, and the one thing I'd love you to try.";
+  const html = layout(preview, [
+    p(`Hi ${esc(name)},`),
+    p("You're in. Thanks for helping, and please be blunt."),
+    h("Join the beta"),
+    p(`This link is just for you and works once, until ${esc(expires)}. Sign up or log in with it and your account joins the beta.`),
+    button(link, "Join the Kinora beta"),
+    tf ? h("On iPhone") + ul(["Install Apple's <strong>TestFlight</strong> app from the App Store.", "Open the TestFlight link on your iPhone and tap <strong>Accept</strong>, then <strong>Install</strong>."]) + button(tf, "Install with TestFlight") : "",
+    h("What works"),
+    ul(["Develop photos and RAW files with a film look, in your browser or on iPhone.", "Export the look as a .cube LUT for Resolve or CapCut."]),
+    h("What doesn't yet"),
+    ul(["It's a beta: expect bugs, and the odd crash on very large RAW files.", "The film looks are <strong>modelled</strong>, not yet checked against real film rolls."]),
+    h("The one thing I'd love you to do this week"),
+    p("Develop three of your own shots. Tell me which look felt most like film to you, and where any look felt wrong (skin, highlights, night lights)."),
+    p(`Reply to this email, or use <strong>Send feedback</strong> on your Home page in Kinora.`),
+    p(esc(founder())),
+  ].join(""), "You're getting this because you joined the Kinora beta waitlist. Reply \"stop\" and we won't email you again.");
+  const text = [
+    `Hi ${name},`, "", "You're in. Thanks for helping, and please be blunt.", "",
+    "JOIN THE BETA", "", `This link is just for you and works once, until ${expires}. Sign up or log in with it and your account joins the beta.`, "",
+    `Join the Kinora beta: ${link}`, "",
+    ...(tf ? ["ON IPHONE", "", "- Install Apple's TestFlight app from the App Store.", "- Open the link below on your iPhone and tap Accept, then Install.", "", `Install with TestFlight: ${tf}`, ""] : []),
+    "WHAT WORKS", "", "- Develop photos and RAW files with a film look, in your browser or on iPhone.", "- Export the look as a .cube LUT for Resolve or CapCut.", "",
+    "WHAT DOESN'T YET", "", "- It's a beta: expect bugs, and the odd crash on very large RAW files.", "- The film looks are modelled, not yet checked against real film rolls.", "",
+    "THE ONE THING I'D LOVE YOU TO DO THIS WEEK", "", "Develop three of your own shots. Tell me which look felt most like film to you, and where any look felt wrong (skin, highlights, night lights).", "",
+    "Reply to this email, or use Send feedback on your Home page in Kinora.", "", founder(), "", "--",
+    "You're getting this because you joined the Kinora beta waitlist. Reply \"stop\" and we won't email you again.",
+  ].join("\n");
+  return { subject, html, text, link };
+}
 
 export function receiptEmail(opts: { productName: string; order: string; amount: string; isPack: boolean }) {
   const downloads = `${publicUrl()}/downloads`;
@@ -82,6 +126,10 @@ async function send(to: string, m: { subject: string; html: string; text: string
   } catch (e) {
     return { sent: false, reason: e instanceof Error ? e.message : "Sending failed." };
   }
+}
+
+export function sendBetaInvite(opts: { to: string; code: string; firstName?: string | null; expiresAt: Date }): Promise<SendResult> {
+  return send(opts.to, betaInviteEmail(opts));
 }
 
 export function sendPurchaseReceipt(to: string, opts: Parameters<typeof receiptEmail>[0]): Promise<SendResult> {
