@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { goBack } from "@/lib/nav-history";
 import { SectionChips, looksFor, surpriseStyle, type LookFilter } from "./SectionChips";
@@ -36,6 +36,9 @@ import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildL
 import { dngToImage, isDng } from "@/lib/lab/dng";
 import { arrange, lookKey, renderThumb, useLookPrefs } from "@/lib/lab/looklib";
 import { track } from "@/lib/analytics";
+import { develop } from "@/lib/motion";
+import { lastEdit as recentEdit } from "@/lib/lab/recent";
+import { FilmStripProgress, useDonePulse } from "@/components/motion/Film";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
@@ -133,6 +136,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const camera = q.get("camera") === "1";
   const rollId = q.get("roll");
   const diaryOpen = q.get("diary") === "1";
+  const recipeOpen = q.get("recipe") === "1"; // from Home: open the photo straight onto its recipe card
   // Photos just imported can reach the URL a render before they reach `items`.
   const justAdded = useRef(new Set<string>());
   useEffect(() => {
@@ -238,7 +242,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
         />
       )}
       {active
-        ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId}
+        ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId} openRecipe={recipeOpen}
             onApplied={() => navigate(`/lab?photo=${encodeURIComponent(active.id)}`, { replace: true })} />
         : diaryOpen
           ? <DiaryView items={items.filter(i => i.diaryId === DIARY_ID)} onBack={back} onSave={(blob, params, name) => addFiles([blob], [name], params, false, { stay: true })} />
@@ -318,7 +322,7 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
       <main className={`${inShell ? "" : "with-bottom-tabs "}flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]`}>
         {loaded && items.length === 0 && (
           <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
-            
+            <span className="k-empty-art" aria-hidden>{[0, 1, 2, 3, 4].map(k => <i key={k} />)}</span>
             <p className="studio-kicker">Develop · photos &amp; video</p>
             <h2 className="text-4xl font-normal leading-none tracking-[-0.04em]">Make a look once.<br />Use it everywhere.</h2>
             <p className="text-sm text-[var(--lab-muted)]">
@@ -394,8 +398,8 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
 
 // ---------------------------------------------------------------- editor
 
-function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
-  item: GalleryItem; onSave: (i: GalleryItem) => void; onClose: () => void;
+function Editor({ item, onSave, onClose, applyLookId, onApplied, openRecipe }: {
+  item: GalleryItem; onSave: (i: GalleryItem) => void; onClose: () => void; openRecipe?: boolean;
   /** A saved look (My looks) to apply as the photo opens. */
   applyLookId?: string | null; onApplied?: () => void;
 }) {
@@ -409,6 +413,17 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
   const [sheet, setSheet] = useState<"device" | "export" | null>(null);
   const [recipeName, setRecipeName] = useState<string | null>(null);
   const [custom, setCustom] = useState<CustomLut | null>(item.custom ?? null);
+  // The look name, as people see it (exports, recipe cards, Home's "continue")
+  const lookName = LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "";
+  // Home's "continue where you left off" remembers this photo and its look
+  useEffect(() => { recentEdit.set({ id: item.id, name: item.name, look: lookName }); }, [item.id, lookName]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Home's "Make a recipe card" opens the photo straight onto its card
+  useEffect(() => { if (openRecipe) { setRecipeName(`${lookName || "Kinora"} look`); onApplied?.(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The develop reveal: when the look changes, the photo emerges from the negative's orange mask
+  const developRef = useRef<HTMLSpanElement>(null);
+  const lookSig = `${params.look}|${custom?.title ?? ""}`;
+  const firstLook = useRef(lookSig);
+  useEffect(() => { if (lookSig !== firstLook.current) { firstLook.current = ""; develop(developRef.current, "negative", "develop"); } }, [lookSig]);
   const [showOriginal, setShowOriginal] = useState(false);
   // Before/after: a draggable split (null = off) and a latched tap-toggle that crossfades the whole frame
   const [split, setSplit] = useState<number | null>(null);
@@ -755,6 +770,7 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied }: {
                 {...holdOriginal}
                 aria-label={`${video ? "Video" : "Photo"} preview. Press and hold to see the original.`}
               />
+              <span ref={developRef} className="k-develop" aria-hidden data-testid="lab-develop" />
               {split !== null && <SplitOverlay value={split} onChange={setSplit} />}
               </div>
             </DeviceFrame>
@@ -1063,7 +1079,7 @@ function LookTile({ name, sub, thumb, swatch, on, onClick, title }: { name: stri
   return (
     <button type="button" onClick={onClick} aria-pressed={on} title={title ?? name}
       className="group w-[84px] shrink-0 text-left">
-      <div className={`relative h-[84px] w-[84px] overflow-hidden rounded-[12px] ring-offset-2 ring-offset-[var(--lab-panel)] transition-shadow duration-150 ${on ? "ring-2 ring-[var(--lab-accent)]" : "ring-1 ring-[var(--lab-line)] group-hover:ring-[var(--lab-muted)]"}`}>
+      <div className={`k-grain relative h-[84px] w-[84px] overflow-hidden rounded-[12px] ring-offset-2 ring-offset-[var(--lab-panel)] transition-shadow duration-150 ${on ? "ring-2 ring-[var(--lab-accent)]" : "ring-1 ring-[var(--lab-line)] group-hover:ring-[var(--lab-muted)]"}`}>
         {thumb
           ? <img src={thumb} alt="" className="h-full w-full object-cover" draggable={false} />
           : <div className="flex h-full">{swatch.map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</div>}
@@ -1470,6 +1486,17 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
+  // The film-strip progress stays where the last export ran, and shows "done" for a moment after
+  const lastBusy = useRef<string | null>(null);
+  if (busy) lastBusy.current = busy;
+  const done = useDonePulse(!!busy);
+  const stripFor = (where: string) => {
+    const b = busy ?? (done ? lastBusy.current : null);
+    if (!b || b !== where) return null;
+    const measured = b === "photo" || b === "video" || b === "resolve";
+    const label = b === "resolve" ? "Baking the Resolve LUT" : b === "video" ? "Exporting the video" : b === "photo" ? "Exporting the photo" : "Exporting";
+    return <FilmStripProgress value={measured && progress > 0 ? progress : null} label={label} done={!busy && done} />;
+  };
   // What video export produces here: frame-accurate MP4/WebM via WebCodecs, or a real-time recording
   const [fmt, setFmt] = useState<{ ext: "mp4" | "webm"; frameAccurate: boolean } | null | undefined>(undefined);
   useEffect(() => { if (video) probeVideoExport().then(setFmt, () => setFmt(null)); }, [video]);
@@ -1487,7 +1514,8 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
       {video ? <VideoQualitySection src={srcFull} onChange={setVideoChoice} /> : <PhotoFormatSection src={srcFull} crop={crop} onChange={setPhotoChoice} />}
       <div className="grid gap-1.5">
         {targets.map(t => (
-          <button key={t.id} type="button" disabled={!!busy || (t.id === "video" && !fmt)}
+          <Fragment key={t.id}>
+          <button type="button" disabled={!!busy || (t.id === "video" && !fmt)}
             onClick={async () => {
               setBusy(t.id); setStatus(null); setProgress(0);
               const label = t.id === "photo" ? photoLabel : t.label;
@@ -1501,6 +1529,8 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
             </div>
             <div className="text-xs text-[var(--lab-muted)]">{t.apps}</div>
           </button>
+          {stripFor(t.id)}
+          </Fragment>
         ))}
         {[0].map(k => (
           <button key={"kinora" + k} type="button" disabled={!!busy} data-testid="lab-export-kinora"
@@ -1555,6 +1585,7 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
             {busy === "resolve" ? `Baking ${Math.round(progress * 100)}%` : "Export .cube"}
           </button>
         </div>
+        {stripFor("resolve")}
         <p className="text-xs text-[var(--lab-muted)]">{project === "managed"
           ? "Color Managed: timeline DaVinci WG/Intermediate, output Rec.709 Gamma 2.4, Input and Output DRT (tone mapping) None. Don't use a Simple-project LUT here: it would be converted twice."
           : "For log footage in DaVinci Resolve: DaVinci YRGB, Rec.709 Gamma 2.4 timeline; balance before the LUT."}</p>

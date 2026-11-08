@@ -277,7 +277,7 @@ export default function Looks() {
           const ref = e.saved?.refThumbs?.[0];
           return (
             <article key={e.key} id={`look-${e.key}`} className={`looks-card ${isSel ? "sel" : ""} ${isNew ? "new" : ""} ${isHidden ? "hidden-look" : ""}`} data-testid={`look-card-${e.key}`}>
-              <button type="button" className="looks-card-img" onClick={() => (selecting ? toggleSelect(e.key) : apply(e))}
+              <button type="button" className="looks-card-img k-grain" onClick={() => (selecting ? toggleSelect(e.key) : apply(e))}
                 aria-label={selecting ? `${isSel ? "Deselect" : "Select"} ${e.name}` : `Apply ${e.name} to your latest photo in Develop`}>
                 {thumbs[e.key]
                   ? <img src={thumbs[e.key]} alt="" draggable={false} className={!e.saved?.thumb && shownOn === "sample" ? "wide" : undefined} />

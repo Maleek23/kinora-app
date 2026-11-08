@@ -14,6 +14,14 @@ import { ExposureDial, LightMeter, LookDial, ModeSwitch, type ShootMode } from "
 import { isNativeCamera } from "@/lib/native/camera";
 import { NativeCameraView } from "./NativeCamera";
 import { useCameraLookStrip } from "./cameraLooks";
+import { haptic, shutter } from "@/lib/motion";
+import { FrameCounter } from "@/components/motion/Film";
+
+/** Frames shot this browser session in Photo mode (each shot opens in Develop, so it outlives the camera). */
+const sessionFrames = {
+  get(): number { try { return Number(sessionStorage.getItem("kinora.frames") || 0); } catch { return 0; } },
+  add(): number { const n = sessionFrames.get() + 1; try { sessionStorage.setItem("kinora.frames", String(n)); } catch { /* per view */ } return n; },
+};
 
 /**
  * Lab camera. The viewfinder can show the chosen stock live, or stay clean so
@@ -99,6 +107,8 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [flash, setFlash] = useState(false);
+  const shutterRef = useRef<HTMLSpanElement>(null);
+  const [frameNo, setFrameNo] = useState(sessionFrames.get);
 
   // Start (or switch) the camera
   useEffect(() => {
@@ -188,6 +198,8 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const shoot = async () => {
     const v = videoRef.current; if (!v || busy) return;
     tick(true);
+    // Blades close and open, then the flash; the transport advances once the frame is safe
+    shutter(shutterRef.current);
     setFlash(true); setTimeout(() => setFlash(false), 120);
     try {
       const blob = await grabStill();
@@ -198,8 +210,10 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
         if (n >= roll.size) { rolls.save(null); setRoll(null); onRollDone?.(roll.id); }
         else { rolls.save(next); setRoll(next); }
       } else {
+        setFrameNo(sessionFrames.add());
         onCapture(blob, shotParams());
       }
+      haptic("advance");
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(null); }
   };
@@ -363,7 +377,8 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
         {error
           ? <p className="max-w-sm px-6 text-center text-sm text-white/80" role="alert">{error}</p>
           : <canvas ref={canvasRef} onClick={onViewfinderTap} className="max-h-full max-w-full" style={{ aspectRatio: size.w && size.h ? `${size.w} / ${size.h}` : "3 / 4", width: "100%", objectFit: "contain" }} aria-label="Viewfinder: tap to meter a point" />}
-        {flash && <div className="pointer-events-none absolute inset-0 bg-white/70" />}
+        <span ref={shutterRef} className="k-shutter" aria-hidden />
+        {flash && <div className="pointer-events-none absolute inset-0 bg-white/55" />}
         {recording && <span className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 rounded-full bg-red-600/90 px-3 py-1 text-xs" role="status">● Recording clip</span>}
       </div>
 
@@ -526,7 +541,11 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
 
         </div>
         <div className="flex shrink-0 items-center justify-around px-6 pt-1">
-          <span className="w-11" />
+          {mode === "reel"
+            ? <span className="w-11" />
+            : mode === "roll" && roll
+              ? <FrameCounter n={roll.count} total={roll.size} testId="frame-counter" />
+              : <FrameCounter n={frameNo} testId="frame-counter" />}
           {mode === "reel"
             ? <button type="button" onClick={e => { if (recording) stopClip(); else if (e.timeStamp >= autoStoppedAt.current) startClip(); }} disabled={!!busy || !!error || (!recording && clips.length >= 15) || !!reel}
                 aria-label={recording ? "Stop clip" : "Record clip"} aria-pressed={recording} data-testid="reel-record"

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { tick, type MeterReading } from "@/lib/lab/shoot";
+import { knock } from "@/lib/motion";
 
 /**
  * Tactile camera controls: snap-scrolling dials with detents (a tick on each
@@ -20,6 +21,9 @@ function Dial({ items, value, onChange, label, itemWidth, render, testId }: {
   const settling = useRef<number | null>(null);
   const last = useRef(value);
   const programmatic = useRef(false);
+  const mark = useRef<HTMLSpanElement>(null);
+  // A detent: the haptic tick plus the index mark knocking, so it's felt on phones and seen everywhere
+  const detent = () => { tick(); knock(mark.current); };
 
   // Keep the selected item centred when the value changes from outside
   useEffect(() => {
@@ -34,7 +38,7 @@ function Dial({ items, value, onChange, label, itemWidth, render, testId }: {
     const el = ref.current; if (!el || programmatic.current) return;
     const i = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollLeft / itemWidth)));
     const id = items[i]?.id;
-    if (id && id !== last.current) { last.current = id; tick(); }
+    if (id && id !== last.current) { last.current = id; detent(); }
     if (settling.current) clearTimeout(settling.current);
     settling.current = window.setTimeout(() => { if (id && id !== value) onChange(id); }, 90);
   };
@@ -42,7 +46,7 @@ function Dial({ items, value, onChange, label, itemWidth, render, testId }: {
   const step = (d: number) => {
     const i = items.findIndex(it => it.id === value);
     const n = items[Math.max(0, Math.min(items.length - 1, i + d))];
-    if (n && n.id !== value) { tick(); onChange(n.id); }
+    if (n && n.id !== value) { detent(); onChange(n.id); }
   };
 
   return (
@@ -51,14 +55,14 @@ function Dial({ items, value, onChange, label, itemWidth, render, testId }: {
       <div ref={ref} onScroll={onScroll} className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
         style={{ paddingInline: `calc(50% - ${itemWidth / 2}px)`, scrollbarWidth: "none" }}>
         {items.map(it => (
-          <button key={it.id} type="button" role="option" aria-selected={it.id === value} onClick={() => { if (it.id !== value) { tick(); onChange(it.id); } }}
+          <button key={it.id} type="button" role="option" aria-selected={it.id === value} onClick={() => { if (it.id !== value) { detent(); onChange(it.id); } }}
             className="flex shrink-0 snap-center flex-col items-center justify-center" style={{ width: itemWidth }}>
             {render(it, it.id === value)}
           </button>
         ))}
       </div>
       {/* centre index mark */}
-      <span className="pointer-events-none absolute left-1/2 top-0 h-2 w-[2px] -translate-x-1/2 rounded bg-amber-300" aria-hidden />
+      <span className="pointer-events-none absolute left-1/2 top-0 -ml-px" aria-hidden><span ref={mark} className="k-dial-mark block h-2 w-[2px] rounded" /></span>
     </div>
   );
 }
