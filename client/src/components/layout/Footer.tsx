@@ -17,8 +17,8 @@ export function Footer() {
           <Link href="/about" data-testid="link-about">
             About
           </Link>
-          <Link href="/support" data-testid="link-support">
-            Support
+          <Link href="/help" data-testid="link-help">
+            Help
           </Link>
           <Link href="/privacy" data-testid="link-privacy">
             Privacy

@@ -11,6 +11,7 @@ import {
   Crown,
   Library,
   Home as HomeIcon,
+  LifeBuoy,
 } from "lucide-react";
 
 /**
@@ -38,6 +39,7 @@ export const NAV = {
   guides: { key: "guides", href: "/guides", label: "Guides", hint: "Editor guides & how Kinora works", icon: Clapperboard },
   learn: { key: "learn", href: "/guides?tab=learn", label: "How Kinora works", hint: "The colour science, in plain words", icon: BookOpen },
   plans: { key: "plans", href: "/upgrade", label: "Plans", hint: "Plans & limits", icon: Crown },
+  help: { key: "help", href: "/help", label: "Help", hint: "Answers & contact", icon: LifeBuoy },
 } satisfies Record<string, NavEntry>;
 
 /**

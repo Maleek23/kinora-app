@@ -1,8 +1,10 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sparkles, Target, Users, Zap } from "lucide-react";
 import { Footer } from "@/components/layout/Footer";
+import { useSupportEmail } from "@/hooks/use-support-email";
 
 export default function About() {
+  const supportEmail = useSupportEmail();
   return (
     <div className="min-h-screen relative">
 
@@ -167,16 +169,12 @@ export default function About() {
               </p>
               <ul className="space-y-2 text-sm">
                 <li>
-                  <strong>Support:</strong>{' '}
-                  <a href="mailto:support@untitld.co" className="text-primary hover:underline">
-                    support@untitld.co
-                  </a>
+                  <strong>Email:</strong>{' '}
+                  <a href={`mailto:${supportEmail}`} className="text-primary hover:underline">{supportEmail}</a>
                 </li>
                 <li>
-                  <strong>Business Inquiries:</strong>{' '}
-                  <a href="mailto:hello@untitld.co" className="text-primary hover:underline">
-                    hello@untitld.co
-                  </a>
+                  <strong>Help centre:</strong>{' '}
+                  <a href="/help" className="text-primary hover:underline">answers to common questions</a>
                 </li>
               </ul>
             </CardContent>

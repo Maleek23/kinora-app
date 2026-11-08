@@ -1,0 +1,22 @@
+{
+  "note": "Approved .cube SHA-256s. Re-approve only with a reason in the PR: npx tsx scripts/ci/lut-hashes.ts --update",
+  "size": 33,
+  "hashes": {
+    "kinora-k1__rec709__33": "0eedd8625437998f765b12f3dd438fd8e89105408e808991793b2b5ddcfca19f",
+    "kinora-k1__applelog__33": "85c0d4be168b572986b0b80c1bf2138872746c82642f248f1e77a983a6f1b54a",
+    "kinora-k1__dji-dlogm__33": "fb38a405103392ec20c2292d407fcba4e46d1e3f7dced0e13e5c4d34cfeea887",
+    "kinora-k1__dwg-managed__33": "050d45a9ea8ba50849ee3e3648b38614dc8e926dfd2d6f6df7193fa1b23a3867",
+    "film-250d__rec709__33": "fd1c773647131393deb594d8f2a4c329958d36e6dad88b5c749677b4fb8e32f4",
+    "film-250d__applelog__33": "43ed842bb81331498b55bdc96ffa861294e7310437a9d2fab6c3b4e3f837265f",
+    "film-250d__dji-dlogm__33": "df7d314190bb105c233e364552be90170c653131ee93af711c09ccdd28b911e8",
+    "film-250d__dwg-managed__33": "3c374fbfb349f736079d0eb0b9b53e6a3ed2c0c7e60772c7fe949f7faf490fa9",
+    "film-500t__rec709__33": "004d156acf80326f08fa3a947111dfeb109797793625ef2c82df934283e64021",
+    "film-500t__applelog__33": "ed9533e88a046a83f974aa347a214f1dd8ff3358a8a7897b1694944fc70f06f5",
+    "film-500t__dji-dlogm__33": "aa0c7a85cb96163c7c0daf79237ee708fac11f410bbb1e44268c57ffde29c95e",
+    "film-500t__dwg-managed__33": "bad993f2e0b69db11a67525a1a65655cacbf8b40a96d40014e8b5a9cf9d59f66",
+    "style-cp-01__rec709__33": "f62f462ca44906956939c2ad484470b4483688f58078e2a37a7cd57490e662ab",
+    "style-cp-01__applelog__33": "aeaad69322c678868afe8db869951f9200ee2e20bf9200ee66cea383ef99b07a",
+    "style-cp-01__dji-dlogm__33": "89e6f4cfe656581c48f561351dcdf2073b1ac865e838194c8a33f5f46f54415f",
+    "style-cp-01__dwg-managed__33": "d9b9a796b3ff6b01d92996e7e3893ce36c0624cbfe00aeafc3c8aa915c1b119c"
+  }
+}

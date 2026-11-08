@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { emailFrom, publicUrl, supportEmail } from '../../utils/site';
 
 // Construct the Resend client lazily on first use. Building it at module scope
 // made the entire server fail to boot when RESEND_API_KEY was unset, because
@@ -32,12 +33,12 @@ export async function sendPasswordResetEmail({
       return { success: false, error: message };
     }
 
-    const resetUrl = `${process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000'}/reset-password?token=${resetToken}`;
+    const resetUrl = `${publicUrl()}/reset-password?token=${resetToken}`;
     
     const { data, error } = await resend.emails.send({
-      from: 'CHROMA <noreply@updates.replit.app>',
+      from: emailFrom(),
       to: [to],
-      subject: 'Reset Your CHROMA Password',
+      subject: 'Reset Your Kinora Password',
       html: `
         <!DOCTYPE html>
         <html>
@@ -53,7 +54,7 @@ export async function sendPasswordResetEmail({
                     <!-- Header -->
                     <tr>
                       <td style="padding: 40px 40px 20px; text-align: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px 8px 0 0;">
-                        <h1 style="margin: 0; color: #ffffff; font-size: 32px; font-weight: 700; letter-spacing: -0.5px;">CHROMA</h1>
+                        <h1 style="margin: 0; color: #ffffff; font-size: 32px; font-weight: 700; letter-spacing: -0.5px;">Kinora</h1>
                         <p style="margin: 8px 0 0; color: rgba(255,255,255,0.9); font-size: 14px;">Professional LUT Tools</p>
                       </td>
                     </tr>
@@ -64,7 +65,7 @@ export async function sendPasswordResetEmail({
                         <h2 style="margin: 0 0 16px; color: #1a1a1a; font-size: 24px; font-weight: 600;">Reset Your Password</h2>
                         ${userName ? `<p style="margin: 0 0 16px; color: #666666; font-size: 16px;">Hi ${userName},</p>` : ''}
                         <p style="margin: 0 0 24px; color: #666666; font-size: 16px; line-height: 1.5;">
-                          We received a request to reset your password for your CHROMA account. Click the button below to create a new password.
+                          We received a request to reset your password for your Kinora account. Click the button below to create a new password.
                         </p>
                         
                         <!-- CTA Button -->
@@ -104,10 +105,10 @@ export async function sendPasswordResetEmail({
                     <tr>
                       <td style="padding: 32px; border-top: 1px solid #eeeeee; text-align: center;">
                         <p style="margin: 0 0 8px; color: #999999; font-size: 13px;">
-                          Need help? Contact us at <a href="mailto:support@chroma.com" style="color: #667eea; text-decoration: none;">support@chroma.com</a>
+                          Need help? Contact us at <a href="mailto:${supportEmail()}" style="color: #667eea; text-decoration: none;">${supportEmail()}</a>
                         </p>
                         <p style="margin: 0; color: #cccccc; font-size: 12px;">
-                          © 2025 CHROMA by UN/TITLD. All rights reserved.
+                          © ${new Date().getFullYear()} Kinora
                         </p>
                       </td>
                     </tr>

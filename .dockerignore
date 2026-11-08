@@ -1,0 +1,14 @@
+node_modules
+dist
+data
+.env
+.env.*
+!.env.example
+.git
+.tmp
+*.log
+/*.png
+ios
+docs/screenshots
+docs/images
+attached_assets/video_test

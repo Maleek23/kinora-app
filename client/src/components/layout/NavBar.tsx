@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { href: NAV.looks.href, label: NAV.looks.label, testid: "nav-looks" },
   { href: NAV.guides.href, label: NAV.guides.label, testid: "nav-workflows" },
   { href: NAV.plans.href, label: NAV.plans.label, testid: "nav-pricing" },
+  { href: NAV.help.href, label: NAV.help.label, testid: "nav-help" },
 ];
 
 export function NavBar() {

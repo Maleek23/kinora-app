@@ -12,7 +12,7 @@ export function LegalDraftNotice() {
       <strong className="font-medium">Draft — pending legal review.</strong>{" "}
       <span className="text-muted-foreground">
         This page is a plain-language starting point and may change before it is final. Questions? See{" "}
-        <a href="/support" className="underline">Support</a>.
+        <a href="/help#contact" className="underline">Support</a>.
       </span>
     </div>
   );

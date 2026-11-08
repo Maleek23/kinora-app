@@ -41,7 +41,7 @@ import Refunds from "@/pages/legal/Refunds";
 import About from "@/pages/info/About";
 import Landing from "@/pages/info/Landing";
 import Technical from "@/pages/info/Technical";
-import Support from "@/pages/info/Support";
+import Help from "@/pages/info/Help";
 import { installNavHistory } from "@/lib/nav-history";
 
 installNavHistory();
@@ -151,7 +151,11 @@ function Router() {
         <Route path="/terms" component={Terms} />
         <Route path="/refunds" component={Refunds} />
         <Route path="/about" component={About} />
-        <Route path="/support" component={Support} />
+        <Route path="/help" component={Help} />
+        {/* The old Support page became the help centre */}
+        <Route path="/support">
+          <Redirect to="/help#contact" />
+        </Route>
         <ShellRoute path="/upgrade" component={Upgrade} title={NAV.plans.label} description="Plans & limits" />
         <Route path="/auth" component={AuthPage} />
         <Route path="/forgot-password" component={ForgotPassword} />

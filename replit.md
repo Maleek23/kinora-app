@@ -1,4 +1,10 @@
-# CHROMA by UN/TITLD
+# CHROMA by UN/TITLD (historical notes)
+
+> **Read this first (8 November 2026).** This file is the old Replit agent's notes from October 2025, when the product was CHROMA. Kinora no longer depends on Replit. Current sources of truth: `README.md` (architecture and environment), `shared/tiers.ts` (plans: Free, Plus, Pro), `docs/DEPLOY.md` (hosting), and `docs/ops/` (operations). Corrections to the notes below:
+> - The Tool page, `UploadZone`, `PreviewGallery` and the other `components/lut/*` components were removed (commit `495bc31`).
+> - `/support` is now the help centre at `/help`, with one configurable contact address (`SUPPORT_EMAIL`, placeholder `support@kinorafilm.com`). The untitld.co addresses are retired.
+> - Plans are Free, Plus and Pro. Stored `creator` and `studio` tiers map to Plus and Pro.
+> - The database can be any Postgres (Render, Neon, Docker), not only Neon.
 
 ## Overview
 CHROMA is a professional toolkit for cinematographers and colorists, offering comprehensive LUT (Look-Up Table) conversion, generation, and analysis. It provides industry-standard support for all major LUT formats with a freemium pricing model. The project aims to provide an essential tool for creators and professionals in the color grading industry, featuring an Image-to-LUT generator that authentically extracts color science from reference images, and robust tools for LUT conversion and analysis.
@@ -17,7 +23,7 @@ CHROMA is a professional toolkit for cinematographers and colorists, offering co
 - **2025-10-22**: Fixed Landing and How It Works pages to use CHROMA gradient palette consistently - replaced all literal color gradients with semantic tokens (primary, chart-2, chart-3).
 - **2025-10-22**: Completed systematic page consistency audit - fixed all pages to use correct gradient colors and removed all nested CinemaBackground wrappers for optimal performance.
 - **2025-10-22**: Simplified Dashboard layout - removed Color Scopes histogram section and Live Preview workspace. Dashboard now features only Quick Actions (4 cards), Recent Activity, and Usage Stats.
-- **2025-10-22**: Reduced UploadZone height from 500px to 280px with smaller icons (48px) and more compact typography for professional, space-efficient design.
+- **2025-10-22** (UploadZone since removed): Reduced UploadZone height from 500px to 280px with smaller icons (48px) and more compact typography for professional, space-efficient design.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
@@ -52,14 +58,14 @@ Design: Cinema-grade professional aesthetic with translucent cards, minimal layo
 - **File Handling**: Multer for `multipart/form-data` with in-memory storage.
 
 ### Data Storage
-- **Database**: PostgreSQL via Neon serverless, using Drizzle ORM.
+- **Database**: PostgreSQL via Drizzle ORM (Neon's HTTP driver for Neon URLs, node-postgres for any other Postgres).
 - **Schema**: Users (id, email, password, tier, profile details, usage), presets (id, name, userId, folder, format, lutData), password_reset_tokens.
 - **Session Management**: Express session with `connect-pg-simple` and Passport.js.
 
 ### System Design Choices
 - **UI/UX**: Strict minimalism - clean, professional interface focused on functionality and color science tools only.
 - **Navigation Architecture**: Hub-and-spoke model with Image-to-LUT generation as the main entry point.
-- **Pricing Strategy**: Freemium model with Free, Creator, Pro, and Studio tiers, integrated with Stripe.
+- **Pricing Strategy**: Free, Plus and Pro (see `shared/tiers.ts`), integrated with Stripe. Creator and Studio are retired names.
 - **Technical Implementations**: Professional color science pipeline verified against VES/CIE standards (ACEScg/Lab/LCh transforms, k-means clustering, filmic tone curves, gamut mapping, skin tone protection, blue-fastest indexing, trilinear interpolation, server-side validation, real-time preview).
 - **Feature Specifications**:
     - **Image to LUT**: Cinema-grade color extraction, tier-dependent grid size and output format.
@@ -71,7 +77,7 @@ Design: Cinema-grade professional aesthetic with translucent cards, minimal layo
     - **Preset Management**: Saving and organization with tier-dependent limits and metadata.
     - **Usage Tracking**: Monthly conversions tracked for Free tier.
     - **Email Delivery**: Automatic email delivery of generated LUT files and password reset emails via Resend.
-    - **Support Page**: Comprehensive support center (`/support`) with email contact (hello@untitld.co), FAQ section, and documentation links.
+    - **Help centre**: `/help` (formerly `/support`), FAQ with search and the `SUPPORT_EMAIL` contact address.
 
 ## External Dependencies
 

@@ -47,20 +47,23 @@ export function setupAuth(app: Express) {
     cookie: {
       maxAge: 1000 * 60 * 60 * 24 * 7, // 1 week
       httpOnly: true,
-      // Secure cookies require an HTTPS origin. Serving the production build
-      // over plain HTTP (localhost:5000 being the common case) makes the browser
-      // silently discard connect.sid: login returns 200, then every subsequent
-      // request is 401 and the app looks like it simply refuses to sign you in.
-      // ALLOW_INSECURE_COOKIES=true is the explicit opt-out for that local case.
-      // Never set it on a real deployment.
-      secure:
-        process.env.NODE_ENV === "production" &&
-        process.env.ALLOW_INSECURE_COOKIES !== "true",
+      // "auto": the cookie is Secure exactly when the request arrived over
+      // HTTPS. With "trust proxy" set below, Express reads that from the
+      // X-Forwarded-Proto header the host's load balancer adds (Render, Fly,
+      // Heroku-style hosts terminate TLS there), so production behind HTTPS
+      // gets Secure cookies, while `npm start` on http://localhost keeps the
+      // login (a Secure cookie over plain HTTP is silently dropped by the
+      // browser: login returns 200, then every request is 401).
+      // In development it is never Secure.
+      secure: process.env.NODE_ENV === "production" ? "auto" : false,
       sameSite: "lax",
     },
   };
 
-  app.set("trust proxy", 1);
+  // Trust the first proxy hop (the host's load balancer) for the protocol and
+  // client IP. Behind a second proxy (e.g. Cloudflare in front of Render) set
+  // TRUST_PROXY=2. This must be set before the session middleware.
+  app.set("trust proxy", Number(process.env.TRUST_PROXY || 1));
   app.use(session(sessionSettings));
   app.use(passport.initialize());
   app.use(passport.session());

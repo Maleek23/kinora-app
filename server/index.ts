@@ -1,6 +1,8 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./api/routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { supportEmail } from "./utils/site";
+import { readFileSync } from "node:fs";
 
 const app = express();
 // Keep the raw bytes for the Stripe webhook: its signature is over the exact body Stripe sent.
@@ -11,6 +13,30 @@ app.use(express.json({
   },
 }));
 app.use(express.urlencoded({ extended: false, limit: '50mb' }));
+
+// Health check for the host (Render healthCheckPath, Docker HEALTHCHECK, uptime
+// monitors). Cheap on purpose: no database round trip, so a slow database
+// doesn't make the host restart a healthy web process.
+const startedAt = Date.now();
+// server/index.ts in development and dist/index.js in production both sit one level below package.json.
+const version = (() => {
+  try { return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string; }
+  catch { return process.env.npm_package_version || "unknown"; }
+})();
+app.get("/api/health", (_req, res) => {
+  res.set("Cache-Control", "no-store").json({
+    ok: true,
+    version,
+    commit: (process.env.RENDER_GIT_COMMIT || process.env.GIT_SHA || "").slice(0, 7) || null,
+    storage: process.env.DATABASE_URL ? "postgres" : "local",
+    uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+  });
+});
+
+// Public, non-secret settings the client reads at runtime.
+app.get("/api/public-config", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=300").json({ supportEmail: supportEmail() });
+});
 
 app.use((req, res, next) => {
   const start = Date.now();

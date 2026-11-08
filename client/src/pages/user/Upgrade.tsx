@@ -205,7 +205,7 @@ export default function Upgrade() {
             New subscriptions can be refunded within 14 days. See the <Link href="/refunds" className="underline">refund policy</Link> and{" "}
             <Link href="/terms" className="underline">terms</Link>. In the iPhone app, Apple handles billing.
           </p>
-          <p>Students and creator-programme members get 40% off yearly plans. Ask through <Link href="/support" className="underline">Support</Link>.</p>
+          <p>Students and creator-programme members get 40% off yearly plans. Ask through <Link href="/help#discounts" className="underline">Help</Link>.</p>
         </div>
       </div>
     </div>

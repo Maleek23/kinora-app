@@ -1,3 +1,5 @@
+> **Archived (8 November 2026).** Out of date: kept for history only. Current plans live in `shared/tiers.ts`; see [README.md](README.md) in this folder.
+
 # CHROMA Feature Tier Summary
 
 ## Current Implementation (Session 4) ✅

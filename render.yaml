@@ -1,0 +1,77 @@
+# Kinora on Render: one web service plus Postgres, from this repository.
+# Render > New > Blueprint > pick the repo. Render reads this file, creates both
+# resources and asks for every `sync: false` value (none are stored here).
+# Full steps, custom domain and smoke test: docs/DEPLOY.md
+#
+# Immutable once created: the database's name, region and Postgres version, and
+# the service's runtime. Pick the region before the first sync.
+
+databases:
+  - name: kinora-db
+    plan: basic-256mb          # smallest paid Postgres; daily backups. Scale up in the dashboard.
+    region: oregon
+    postgresMajorVersion: "16"
+    databaseName: kinora
+    user: kinora
+    ipAllowList: []            # private network only. Add your IP in the dashboard for pg_dump from a laptop.
+
+services:
+  - type: web
+    name: kinora
+    runtime: node
+    region: oregon             # same region as the database (private network)
+    plan: starter              # 0.5 CPU / 512 MB. Move to standard if memory alerts fire.
+    # Don't set NODE_ENV here: `npm ci` would then skip the build tools.
+    # `npm start` sets NODE_ENV=production itself.
+    buildCommand: npm ci && npm run build
+    # Additive schema changes only (see docs/ops/release-checklist.md).
+    preDeployCommand: npx drizzle-kit push
+    startCommand: npm start
+    healthCheckPath: /api/health
+    # Deploy a commit only after its GitHub checks (the CI workflow) pass.
+    autoDeployTrigger: checksPass
+    # Add the custom domain here or in the dashboard once DNS is ready:
+    # domains:
+    #   - kinorafilm.com
+    #   - www.kinorafilm.com
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: kinora-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true    # random 256-bit value made by Render; never in git
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: PUBLIC_URL
+        sync: false            # e.g. https://kinorafilm.com (or the onrender.com URL at first)
+      - key: SUPPORT_EMAIL
+        sync: false            # placeholder support@kinorafilm.com until the mailbox exists
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_PLUS_MONTHLY
+        sync: false
+      - key: STRIPE_PRICE_PLUS_YEARLY
+        sync: false
+      - key: STRIPE_PRICE_PRO_MONTHLY
+        sync: false
+      - key: STRIPE_PRICE_PRO_YEARLY
+        sync: false
+      - key: STRIPE_PRICE_PACK_STARTER
+        sync: false
+      - key: STRIPE_PRICE_PACK_CINE
+        sync: false
+      - key: STRIPE_PRICE_PRO_LIFETIME
+        sync: false
+      - key: STRIPE_ANNUAL_TRIAL_DAYS
+        sync: false
+      - key: STRIPE_AUTOMATIC_TAX
+        sync: false

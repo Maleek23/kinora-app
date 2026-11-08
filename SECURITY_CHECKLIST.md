@@ -85,7 +85,7 @@ console.log(`[DEBUG] Generated filename: ${filename}`);
 
 ### Client-Side Files (11 locations)
 
-**File: `client/src/components/lut/PreviewGallery.tsx`**
+**File: `client/src/components/lut/PreviewGallery.tsx`** (removed in `495bc31`; nothing to do)
 - [ ] Line 107: `console.error("Preview generation error:", error);`
 
 **File: `client/src/pages/user/Upgrade.tsx`**
@@ -100,7 +100,7 @@ console.log(`[DEBUG] Generated filename: ${filename}`);
 - [ ] Line 246: `console.error("Apply preset error:", error);`
 - [ ] Line 287: `console.error("Download error:", error);`
 
-**File: `client/src/pages/tools/Tool.tsx`**
+**File: `client/src/pages/tools/Tool.tsx`** (removed in `495bc31`; nothing to do)
 - [ ] Line 130: `console.error("Upload error:", error);`
 - [ ] Line 170: `console.error("Preview error:", error);`
 - [ ] Line 257: `console.error("Generation error:", error);`

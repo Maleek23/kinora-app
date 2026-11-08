@@ -16,7 +16,8 @@ export const PUBLIC_PAGES: { path: string; priority: string; changefreq: string 
   { path: "/resources/install-luts", priority: "0.5", changefreq: "monthly" },
   { path: "/resources/lut-formats", priority: "0.5", changefreq: "monthly" },
   { path: "/about", priority: "0.4", changefreq: "yearly" },
-  { path: "/support", priority: "0.4", changefreq: "yearly" },
+  { path: "/help", priority: "0.5", changefreq: "monthly" },
+  { path: "/refunds", priority: "0.3", changefreq: "yearly" },
   { path: "/privacy", priority: "0.3", changefreq: "yearly" },
   { path: "/terms", priority: "0.3", changefreq: "yearly" },
 ];

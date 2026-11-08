@@ -1,8 +1,10 @@
 import { LegalDraftNotice } from "@/components/legal/LegalDraftNotice";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Footer } from "@/components/layout/Footer";
+import { useSupportEmail } from "@/hooks/use-support-email";
 
 export default function Privacy() {
+  const supportEmail = useSupportEmail();
   return (
       <div className="container mx-auto px-4 py-12 max-w-4xl">
         <div className="mb-8">
@@ -111,9 +113,7 @@ export default function Privacy() {
               </ul>
               <p className="text-muted-foreground mt-4">
                 To exercise these rights, contact us at{' '}
-                <a href="mailto:privacy@untitld.co" className="text-primary hover:underline">
-                  privacy@untitld.co
-                </a>
+                <a href={`mailto:${supportEmail}`} className="text-primary hover:underline">{supportEmail}</a>
               </p>
             </CardContent>
           </Card>
@@ -218,9 +218,7 @@ export default function Privacy() {
               <ul className="mt-4 space-y-2">
                 <li>
                   <strong>Email:</strong>{' '}
-                  <a href="mailto:privacy@untitld.co" className="text-primary hover:underline">
-                    privacy@untitld.co
-                  </a>
+                  <a href={`mailto:${supportEmail}`} className="text-primary hover:underline">{supportEmail}</a>
                 </li>
                 <li><strong>Company:</strong> UN/TITLD</li>
               </ul>

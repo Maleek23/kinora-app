@@ -123,6 +123,9 @@ export function AppShell({ title, description, flush = false, children }: AppShe
                   <Link href="/settings" className="nav-text" data-testid="appnav-settings-side">
                     Settings
                   </Link>
+                  <Link href="/help" className="nav-text" data-testid="appnav-help">
+                    Help
+                  </Link>
                   {(user as { isAdmin?: boolean }).isAdmin && (
                     <Link href="/admin" className="nav-text" data-testid="appnav-admin">
                       Admin

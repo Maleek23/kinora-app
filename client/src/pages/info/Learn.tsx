@@ -43,9 +43,9 @@ const TOPICS = [
     body: "Step-by-step recipes for using a Kinora LUT in each editor.",
   },
   {
-    href: "/support",
+    href: "/help",
     icon: LifeBuoy,
-    title: "Support",
+    title: "Help",
     body: "Stuck? Get help and answers to common questions.",
   },
 ];

@@ -1,0 +1,77 @@
+# Kinora quality gates: run on every pull request and every push.
+# This file takes effect once chromatic-lut-tool is the root of its own
+# repository (e.g. Maleek23/chromatic-lut-tool). It needs no secrets: every
+# value below is a dummy. Render's Blueprint deploys only after these checks
+# pass (autoDeployTrigger: checksPass).
+#
+# Gates (operating plan, section 11):
+#   1. Types        npx tsc --noEmit
+#   2. Build        npm run build (client bundle + server bundle)
+#   3. LUT colour   16 .cube files baked with the export code, byte-identical to
+#                   scripts/ci/lut-hashes.json
+#   4. Smoke e2e    headless Chromium: /api/health, landing, Develop with the
+#                   sample photo, a Cube LUT export, the help centre
+name: CI
+
+on:
+  pull_request:
+  # Every push, docs included: Render's checksPass deploy waits for this run.
+  push:
+    branches: ["**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SESSION_SECRET: ci-dummy-session-secret-not-used-anywhere
+      ADMIN_EMAILS: ci@example.invalid
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npm run build
+
+      - name: LUT byte-identity (colour regressions)
+        run: npm run ci:lut-hashes
+
+      - name: Cache Playwright's Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Smoke e2e
+        run: npm run ci:smoke
+        env:
+          PORT: "6610"
+          SMOKE_OUT: .tmp/smoke
+
+      - name: Keep smoke screenshots and server log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-artefacts
+          path: .tmp/smoke
+          retention-days: 7

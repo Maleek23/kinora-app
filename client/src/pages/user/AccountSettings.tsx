@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useMutation } from "@tanstack/react-query";
 import { Footer } from "@/components/layout/Footer";
+import { useSupportEmail } from "@/hooks/use-support-email";
 import {
   User,
   Mail,
@@ -30,6 +31,7 @@ import {
   Loader2
 } from "lucide-react";
 export default function AccountSettings() {
+  const supportEmail = useSupportEmail();
   const { user, logoutMutation } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
@@ -424,6 +426,20 @@ export default function AccountSettings() {
                   )}
                 </Button>
               </form>
+            </CardContent>
+          </Card>
+
+          {/* Help and support */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">Help and support</CardTitle>
+              <CardDescription>Answers about exports, Resolve, plans, refunds and privacy</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <Link href="/help" className="k-btn-line" data-testid="settings-help">Open the help centre</Link>
+              <p className="text-muted-foreground">
+                Still stuck? Email <a href={`mailto:${supportEmail}`} className="underline">{supportEmail}</a> from {user.email}.
+              </p>
             </CardContent>
           </Card>
 

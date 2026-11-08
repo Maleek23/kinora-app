@@ -93,7 +93,7 @@ export NODE_ENV=production
 1. **`SECURITY.md`** - Full security audit with detailed explanations
 2. **`SECURITY_CHECKLIST.md`** - Line-by-line fix guide with exact locations
 3. **`server/utils/logger.ts`** - Secure logging utility (already created)
-4. **`DEPLOYMENT.md`** - Updated with security requirements
+4. **`DEPLOYMENT.md`** - Updated with security requirements (now archived at `docs/archive/DEPLOYMENT-replit-2025.md`; current guide: `docs/DEPLOY.md`)
 5. **`SECURITY_SUMMARY.md`** - This document (executive overview)
 
 ---

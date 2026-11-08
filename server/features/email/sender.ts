@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { emailFrom, publicUrl } from '../../utils/site';
 
 // Construct the Resend client lazily on first use. Building it at module scope
 // made the entire server fail to boot when RESEND_API_KEY was unset, because
@@ -41,7 +42,7 @@ export async function sendLutEmail({
     const base64Content = lutBuffer.toString('base64');
 
     const { data, error } = await resend.emails.send({
-      from: 'CHROMA <noreply@updates.replit.app>',
+      from: emailFrom(),
       to: [to],
       subject: `Your LUT is ready: ${filename}`,
       html: `
@@ -59,7 +60,7 @@ export async function sendLutEmail({
                     <!-- Header -->
                     <tr>
                       <td style="padding: 40px 40px 20px; text-align: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px 8px 0 0;">
-                        <h1 style="margin: 0; color: #ffffff; font-size: 32px; font-weight: 700; letter-spacing: -0.5px;">CHROMA</h1>
+                        <h1 style="margin: 0; color: #ffffff; font-size: 32px; font-weight: 700; letter-spacing: -0.5px;">Kinora</h1>
                         <p style="margin: 8px 0 0; color: rgba(255,255,255,0.9); font-size: 14px;">Professional LUT Tools</p>
                       </td>
                     </tr>
@@ -108,7 +109,7 @@ export async function sendLutEmail({
                         <table width="100%" cellpadding="0" cellspacing="0">
                           <tr>
                             <td align="center" style="padding: 20px 0;">
-                              <a href="https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co/install-luts" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
+                              <a href="${publicUrl()}/resources/install-luts" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">
                                 View Installation Guides
                               </a>
                             </td>
@@ -121,10 +122,10 @@ export async function sendLutEmail({
                     <tr>
                       <td style="padding: 30px 40px; background-color: #f8f9fa; border-radius: 0 0 8px 8px; border-top: 1px solid #e9ecef;">
                         <p style="margin: 0 0 8px; color: #999999; font-size: 12px; text-align: center;">
-                          This email was sent because you generated a LUT on CHROMA.
+                          This email was sent because you generated a LUT on Kinora.
                         </p>
                         <p style="margin: 0; color: #999999; font-size: 12px; text-align: center;">
-                          © ${new Date().getFullYear()} CHROMA by UN/TITLD. All rights reserved.
+                          © ${new Date().getFullYear()} Kinora
                         </p>
                       </td>
                     </tr>

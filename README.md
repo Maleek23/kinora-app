@@ -60,13 +60,22 @@ Open **http://localhost:5000** (or the `PORT` you set).
 | --- | :---: | --- |
 | `SESSION_SECRET` | Yes | Signs session cookies; the server refuses to boot without it. |
 | `ADMIN_EMAILS` | No | Comma-separated operator allowlist; these accounts run as Pro. |
-| `DATABASE_URL` | No | Neon/Postgres via Drizzle. Unset uses `data/storage.json`. |
+| `DATABASE_URL` | No | Any Postgres (Render, Neon, Docker) via Drizzle. Unset uses `data/storage.json`. |
+| `PGSSLMODE` | No | `require` for TLS to an external Postgres. |
 | `DATA_DIR` | No | Override the local store directory. |
 | `RESEND_API_KEY` | No | Password-reset and delivery email. |
 | `STRIPE_SECRET_KEY` | No | Billing checkout. |
 | `STRIPE_WEBHOOK_SECRET` | No | Stripe webhook verification. |
+| `STRIPE_PRICE_*` | No | Stripe Price IDs per plan; see `.env.example`. |
+| `PUBLIC_URL` | No | Public origin for emails, sitemap and checkout, e.g. `https://kinorafilm.com`. |
+| `SUPPORT_EMAIL` | No | The contact address shown in the app and emails (placeholder `support@kinorafilm.com`). |
+| `EMAIL_FROM` | No | Sender for Resend email; its domain must be verified in Resend. |
+| `TRUST_PROXY` | No | Proxy hops in front of the app (default 1). |
 | `PORT` | No | Defaults to `5000`. |
-| `ALLOW_INSECURE_COOKIES` | No | Local HTTP production builds only. |
+
+The session cookie is `Secure` only when the request came in over HTTPS (read from the host's proxy), so `npm start` on `http://localhost` keeps you signed in and a deployment behind HTTPS gets secure cookies with no setting.
+
+Deploying: see [docs/DEPLOY.md](docs/DEPLOY.md) (Render Blueprint or Docker).
 
 If you use Postgres, push the schema once with `npm run db:push`.
 
@@ -77,6 +86,8 @@ If you use Postgres, push the schema once with `npm run db:push`.
 | `npm run dev` | Development server (Express + Vite). |
 | `npm run build` / `npm start` | Production build and server. |
 | `npm run check` | TypeScript check. |
+| `npm run ci:smoke` | Headless browser smoke test against a running server (see `scripts/ci/`). |
+| `npm run ci:lut-hashes` | Bakes a subset of looks and compares them with the approved hashes. |
 | `npm run packs -- all --out <dir>` | Builds the downloadable LUT packs (Resolve, DJI, Cine Print). |
 | `npm run landing:media` / `npm run landing:check` | Re-renders the landing page pictures through the current engine, and checks the counts the page states. |
 
