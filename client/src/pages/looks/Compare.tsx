@@ -117,7 +117,7 @@ export default function Compare() {
                 <div className="cmp-rowhead"><b>{ph.name}</b>{ph.sample ? <span>Sample · {ph.sample.credit.license}</span> : <span>Your photo</span>}</div>
                 <div className="cmp-track">
                   {columns.map(l => (
-                    <Cell key={l?.key ?? "orig"} look={l} photo={ph} onOpen={el => open(pi, l?.key ?? null, el)} />
+                    <Cell key={l?.key ?? "orig"} look={l} photo={ph} eager={pi < 2} onOpen={el => open(pi, l?.key ?? null, el)} />
                   ))}
                 </div>
               </div>
@@ -173,9 +173,10 @@ function useRendered(look: CompareLook | null, photo: ComparePhoto, edge: number
   return url;
 }
 
-function Cell({ look, photo, onOpen }: { look: CompareLook | null; photo: ComparePhoto; onOpen: (el: HTMLElement) => void }) {
+function Cell({ look, photo, eager, onOpen }: { look: CompareLook | null; photo: ComparePhoto; eager?: boolean; onOpen: (el: HTMLElement) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const [seen, setSeen] = useState(false);
+  // the first rows render straight away (all looks side by side); the rest as they come near the screen
+  const [seen, setSeen] = useState(!!eager);
   // render only what is on (or near) the screen, so long grids stay fast on phones
   useEffect(() => {
     const el = ref.current; if (!el || seen) return;
