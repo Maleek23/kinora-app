@@ -4,9 +4,9 @@ import { Check, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { track } from "@/lib/analytics";
+import { PackCards } from "@/components/shop/PackCards";
 import {
   TIER_CONFIG,
-  ONE_TIME_PRODUCTS,
   annualSavingPercent,
   billingPlanFor,
   normalizeTier,
@@ -185,24 +185,24 @@ export default function Upgrade() {
         })}
       </div>
 
-      <div className="mx-auto mt-10 grid max-w-4xl gap-6 md:grid-cols-2">
-        <div className="space-y-2">
-          <h3 className="k-section-title">One-time LUT packs</h3>
-          <ul className="space-y-1 text-sm text-muted-foreground" data-testid="one-time-products">
-            {ONE_TIME_PRODUCTS.map((p) => (
-              <li key={p.id} className="flex justify-between gap-4">
-                <span>{p.name}</span>
-                <span className="tabular-nums">{money(p.price)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-muted-foreground">Packs are .cube files with an install guide and a test chart. They open on the web soon; Pro includes them.</p>
+      <section className="mt-14 space-y-4" aria-labelledby="plans-one-time">
+        <div className="k-page-head" style={{ marginBottom: 8 }}>
+          <p className="k-eyebrow">Pay once</p>
+          <h2 id="plans-one-time" className="k-title" style={{ fontSize: "clamp(22px, 2.6vw, 30px)" }}>LUT packs and the Founder deal</h2>
+          <p className="k-lede">
+            Ready-made .cube LUTs for your editor, baked with Kinora's own export code and checked against it. Pro includes
+            both packs. Buy on the web; downloads appear in <Link href="/downloads" className="underline">Your downloads</Link>.
+          </p>
         </div>
+        <PackCards testIdPrefix="plans" />
+      </section>
+
+      <div className="mx-auto mt-10 grid max-w-4xl gap-6">
         <div className="space-y-2 text-sm text-muted-foreground">
           <h3 className="k-section-title text-foreground">Good to know</h3>
           <p>Prices are in US dollars; tax is added where required. Cancel any time and keep access to the end of the period.</p>
           <p>
-            New subscriptions can be refunded within 14 days. See the <Link href="/refunds" className="underline">refund policy</Link> and{" "}
+            New subscriptions, packs and the Founder deal can be refunded within 14 days. See the <Link href="/refunds" className="underline">refund policy</Link> and{" "}
             <Link href="/terms" className="underline">terms</Link>. In the iPhone app, Apple handles billing.
           </p>
           <p>Students and creator-programme members get 40% off yearly plans. Ask through <Link href="/help#discounts" className="underline">Help</Link>.</p>

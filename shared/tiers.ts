@@ -241,12 +241,160 @@ export function billingPlanFor(tier: TierType, interval: BillingInterval): Billi
   return BILLING_PLANS[`${tier}_${interval === "year" ? "yearly" : "monthly"}` as BillingPlanId];
 }
 
-/** One-time web purchases. Not wired to checkout yet; listed for the Plans page and Stripe setup. */
-export const ONE_TIME_PRODUCTS = [
-  { id: "pack_starter", name: "Resolve & DJI Starter pack", price: 24, envVar: "STRIPE_PRICE_PACK_STARTER" },
-  { id: "pack_cine", name: "Cine Print 240-cube pack", price: 49, envVar: "STRIPE_PRICE_PACK_CINE" },
-  { id: "pro_lifetime", name: "Founder Pro lifetime (first 250, web only)", price: 149, envVar: "STRIPE_PRICE_PRO_LIFETIME" },
-] as const;
+// ---------------------------------------------------------------- one-time web purchases
+
+export type ProductId = "pack_starter" | "pack_cineprint" | "pro_lifetime";
+export const PRODUCT_IDS: ProductId[] = ["pack_starter", "pack_cineprint", "pro_lifetime"];
+
+/** One downloadable zip of a pack, as the server's pack cache stores it. */
+export interface PackFile {
+  /** URL-safe id, used in /api/downloads/:product/:file. */
+  id: string;
+  /** File name in the pack cache (PACKS_DIR). */
+  file: string;
+  label: string;
+  /** For the download list: who this file is for. */
+  hint: string;
+  /** Approximate zipped size in MB, from the last build (display only). */
+  sizeMb: number;
+}
+
+export interface OneTimeProduct {
+  id: ProductId;
+  name: string;
+  short: string;
+  /** Display price in USD. Checkout charges the Stripe Price ID in `envVar`. */
+  price: number;
+  envVar: string;
+  /** Older variable names still read, so an existing setup keeps working. */
+  legacyEnvVars: string[];
+  kind: "pack" | "lifetime";
+  /** Which half of `npm run packs` builds this product's files. */
+  build?: "resolve" | "cineprint";
+  files: PackFile[];
+  /** What's inside, for the pack cards. Only facts the pack builder produces. */
+  inside: string[];
+  cameras: string;
+}
+
+export const ONE_TIME: Record<ProductId, OneTimeProduct> = {
+  pack_starter: {
+    id: "pack_starter",
+    name: "Resolve & DJI Starter pack",
+    short: "Starter pack",
+    price: 24,
+    envVar: "STRIPE_PRICE_PACK_STARTER",
+    legacyEnvVars: [],
+    kind: "pack",
+    build: "resolve",
+    files: [
+      { id: "resolve", file: "Kinora-Resolve-Pack.zip", label: "Resolve pack", hint: "Blackmagic Film Gen 5, Sony S-Log3, ARRI LogC3, DaVinci Intermediate and DWG Color Managed", sizeMb: 116 },
+      { id: "dji", file: "Kinora-DJI-Action5-Pack.zip", label: "DJI pack", hint: "DJI D-Log M after DJI's own LUT (Simple and DWG Color Managed), or DJI Normal mode", sizeMb: 91 },
+    ],
+    inside: [
+      "13 Kinora film looks as 65-point .cube LUTs",
+      "Folders per camera, plus DWG Color Managed versions",
+      "A READ ME with Resolve setup and the measured accuracy of every cube",
+    ],
+    cameras: "Blackmagic (BRAW, Film Gen 5), Sony S-Log3, ARRI LogC3, DJI D-Log M and DJI Normal, any camera through DaVinci Wide Gamut",
+  },
+  pack_cineprint: {
+    id: "pack_cineprint",
+    name: "Cine Print pack",
+    short: "Cine Print pack",
+    price: 49,
+    envVar: "STRIPE_PRICE_PACK_CINEPRINT",
+    legacyEnvVars: ["STRIPE_PRICE_PACK_CINE"],
+    kind: "pack",
+    build: "cineprint",
+    files: [
+      { id: "rec709", file: "Kinora-Cine-Print-Pack-Rec709.zip", label: "Rec.709 video", hint: "Phones, DJI Normal mode, any Rec.709 clip, any editor", sizeMb: 79 },
+      { id: "apple-log", file: "Kinora-Cine-Print-Pack-Apple-Log.zip", label: "Apple Log (iPhone)", hint: "iPhone 15 Pro and later in Apple Log", sizeMb: 76 },
+      { id: "dji-dlogm", file: "Kinora-Cine-Print-Pack-DJI-D-Log-M.zip", label: "DJI D-Log M", hint: "After DJI's own D-Log M to Rec.709 LUT", sizeMb: 80 },
+      { id: "davinci-intermediate", file: "Kinora-Cine-Print-Pack-DaVinci-Intermediate.zip", label: "DaVinci Intermediate", hint: "Any camera after a Color Space Transform, Resolve Simple project", sizeMb: 50 },
+      { id: "dwg", file: "Kinora-Cine-Print-Pack-DWG-Color-Managed.zip", label: "DWG Color Managed", hint: "Resolve Color Managed project with a DWG timeline", sizeMb: 48 },
+      { id: "all", file: "Kinora-Cine-Print-Pack.zip", label: "Everything", hint: "All five inputs in one zip", sizeMb: 326 },
+    ],
+    inside: [
+      "24 negative × print × process looks, 240 .cube files",
+      "Each look for 5 inputs, at 65 points (grading) and 33 points (monitoring)",
+      "A contact sheet and a READ ME with measured accuracy",
+    ],
+    cameras: "iPhone (normal video and Apple Log), DJI D-Log M and Normal, any camera in Resolve through DaVinci Wide Gamut",
+  },
+  pro_lifetime: {
+    id: "pro_lifetime",
+    name: "Founder Pro lifetime",
+    short: "Founder lifetime",
+    price: 149,
+    envVar: "STRIPE_PRICE_LIFETIME",
+    legacyEnvVars: ["STRIPE_PRICE_PRO_LIFETIME"],
+    kind: "lifetime",
+    files: [],
+    inside: [
+      "Pro for the life of Kinora, paid once",
+      "Both LUT packs included, and future Pro features",
+      "First 250 buyers, on the web only",
+    ],
+    cameras: "Everything Pro covers",
+  },
+};
+
+/** Older callers read a list. */
+export const ONE_TIME_PRODUCTS = PRODUCT_IDS.map(id => ONE_TIME[id]);
+
+export function isProductId(v: unknown): v is ProductId {
+  return typeof v === "string" && (PRODUCT_IDS as string[]).includes(v);
+}
+
+/** The Founder lifetime deal: at most this many, web only. */
+export const LIFETIME_CAP = 250;
+
+export type LifetimeState = "open" | "sold_out" | "closed";
+/**
+ * Whether the Founder deal can be bought. `open` is the LIFETIME_OPEN flag
+ * (false once the App Store app launches); `sold` counts completed purchases.
+ */
+export function lifetimeStatus(sold: number, open: boolean, cap = LIFETIME_CAP): { state: LifetimeState; left: number; sold: number; cap: number } {
+  const left = Math.max(0, cap - sold);
+  return { state: !open ? "closed" : left <= 0 ? "sold_out" : "open", left, sold, cap };
+}
+
+// ---------------------------------------------------------------- entitlements
+
+/** What a user has beyond the stored tier. */
+export interface Entitlements {
+  /** Operator allowlist (ADMIN_EMAILS). */
+  admin?: boolean;
+  /** Holds a completed Founder Pro lifetime purchase. */
+  lifetimePro?: boolean;
+}
+
+/**
+ * The tier a request runs with. A lifetime purchase reads as Pro forever:
+ * it ignores the stored tier, so a cancelled subscription (which stores "free")
+ * can't take Pro away. Everyone else keeps their stored (normalised) tier.
+ */
+export function effectiveTier(storedTier: string | null | undefined, ent: Entitlements = {}): TierType {
+  if (ent.admin || ent.lifetimePro) return "pro";
+  return normalizeTier(storedTier);
+}
+
+/** A paid tier with an expiry date in the past reads as expired; lifetime never expires. */
+export function tierExpired(expiresAt: Date | string | null | undefined, ent: Entitlements = {}, now = Date.now()): boolean {
+  if (ent.admin || ent.lifetimePro || !expiresAt) return false;
+  return new Date(expiresAt).getTime() < now;
+}
+
+/**
+ * May this user download a pack? Owners of the pack, and Pro (subscription,
+ * lifetime or admin), since Pro includes both packs.
+ */
+export function canDownloadPack(tier: string | null | undefined, owned: readonly string[], product: ProductId): boolean {
+  if (ONE_TIME[product]?.kind !== "pack") return false;
+  if (owned.includes(product)) return true;
+  return getTierLimits(tier ?? "free").resolvePacks;
+}
 
 // ---------------------------------------------------------------- helpers
 

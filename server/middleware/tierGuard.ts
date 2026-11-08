@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { User } from "@shared/schema";
-import { tierAtLeast, normalizeTier, type TierType } from "@shared/tiers";
+import { tierAtLeast, normalizeTier, tierExpired, type TierType } from "@shared/tiers";
 
 export type Tier = TierType;
 
@@ -18,10 +18,11 @@ export function requireTier(minTier: Tier) {
       });
     }
 
-    const user = req.user as User;
-    
-    // Check if tier has expired
-    if (user.tierExpiresAt && new Date(user.tierExpiresAt) < new Date()) {
+    const user = req.user as User & { lifetimePro?: boolean };
+
+    // A dated paid tier can expire; a Founder lifetime purchase never does
+    // (req.user already reads as Pro for it, see core/entitlements.ts).
+    if (tierExpired(user.tierExpiresAt, { lifetimePro: user.lifetimePro })) {
       return res.status(403).json({
         error: "Your subscription has expired",
         upgradeRequired: true,

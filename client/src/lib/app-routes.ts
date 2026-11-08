@@ -20,6 +20,8 @@ export const APP_ROUTE_PREFIXES = [
   "/looks",
   "/guides",
   "/admin",
+  "/downloads",
+  "/purchase",
 ];
 
 /** Routes that are app sections whether or not anyone is signed in. */
@@ -62,6 +64,7 @@ export function authReason(next: string | null): string | null {
   if (path.startsWith("/studio") || path.startsWith("/look-lab")) return "Sign in to use Look Lab. Free plan: 3 looks a month.";
   if (path.startsWith("/upgrade")) return "Sign in to choose a plan. You start on Free — no card needed.";
   if (path.startsWith("/settings")) return "Sign in to manage your account.";
+  if (path.startsWith("/downloads") || path.startsWith("/purchase")) return "Sign in with the account you bought with to see your downloads.";
   if (path.startsWith("/convert")) return "Sign in to convert LUTs between formats.";
   if (path.startsWith("/analyze")) return "Sign in to check a LUT for banding and clipping.";
   if (path.startsWith("/optimize")) return "Sign in to repair a LUT.";

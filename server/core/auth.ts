@@ -6,7 +6,8 @@ import session from "express-session";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { storage } from "./storage";
-import { isAdminEmail, withAdminTier, ADMIN_TIER } from "./admins";
+import { isAdminEmail, ADMIN_TIER } from "./admins";
+import { withEntitlements } from "./entitlements";
 import { User as SelectUser } from "@shared/schema";
 import { validatePassword } from "../middleware/validation";
 import { authRateLimiter } from "../middleware/rateLimiter";
@@ -14,7 +15,10 @@ import { sendPasswordResetEmail } from "../features/email/passwordReset";
 
 declare global {
   namespace Express {
-    interface User extends SelectUser {}
+    interface User extends SelectUser {
+      /** Holds a Founder Pro lifetime purchase (set per request, see core/entitlements.ts). */
+      lifetimePro?: boolean;
+    }
   }
 }
 
@@ -79,19 +83,23 @@ export function setupAuth(app: Express) {
         if (!(await comparePasswords(password, user.password))) {
           return done(null, false, { message: "Incorrect password. Please try again." });
         }
-        return done(null, withAdminTier(user));
+        return done(null, await withEntitlements(user));
       }
     ),
   );
 
   passport.serializeUser((user, done) => done(null, user.id));
   passport.deserializeUser(async (id: number, done) => {
-    const user = await storage.getUser(id);
-    done(null, user ? withAdminTier(user) : user);
+    try {
+      const user = await storage.getUser(id);
+      done(null, user ? await withEntitlements(user) : user);
+    } catch (e) {
+      done(e);
+    }
   });
 
   // Sanitize user object by removing password
-  const sanitizeUser = (user: SelectUser): Omit<SelectUser, "password"> & { isAdmin: boolean } => {
+  const sanitizeUser = (user: Express.User): Omit<Express.User, "password"> & { isAdmin: boolean } => {
     const { password, ...sanitized } = user;
     // isAdmin only decides whether the client shows the admin link; every admin
     // route checks ADMIN_EMAILS on the server again.
@@ -124,7 +132,7 @@ export function setupAuth(app: Express) {
       tier,
       password: await hashPassword(req.body.password),
     });
-    const effectiveUser = withAdminTier(user);
+    const effectiveUser = await withEntitlements(user);
 
     req.login(effectiveUser, (err) => {
       if (err) return next(err);

@@ -1,0 +1,89 @@
+import { Resend } from "resend";
+import { emailFrom, publicUrl, supportEmail } from "../../utils/site";
+
+/**
+ * Purchase receipts, sent through Resend when RESEND_API_KEY
+ * is set. Without a key (or under NODE_ENV=test) nothing is sent and the
+ * caller gets { sent: false, reason }.
+ *
+ * Copy adapted from the founder's drafted LUT-pack delivery email. Optional:
+ *   FOUNDER_NAME      sign-off (default "The Kinora team")
+ *   POSTAL_ADDRESS    shown in the footer when set
+ */
+
+export type SendResult = { sent: true; id?: string } | { sent: false; reason: string };
+
+let client: Resend | null = null;
+export function emailConfigured(): boolean {
+  return !!process.env.RESEND_API_KEY && process.env.NODE_ENV !== "test";
+}
+function resend(): Resend | null {
+  if (!emailConfigured()) return null;
+  return (client ??= new Resend(process.env.RESEND_API_KEY!));
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const founder = () => process.env.FOUNDER_NAME?.trim() || "The Kinora team";
+
+/** The founder's email layout: white card, small KINORA mark, one dark button. */
+function layout(preview: string, bodyHtml: string, footer: string): string {
+  const addr = process.env.POSTAL_ADDRESS?.trim();
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#f3f5f6;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#15212b">
+<div style="display:none;max-height:0;overflow:hidden">${esc(preview)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:8px">
+<tr><td style="padding:28px 28px 8px;font-size:13px;letter-spacing:4px;font-weight:600">KINORA</td></tr>
+<tr><td style="padding:8px 28px 28px;font-size:16px;line-height:1.55">${bodyHtml}</td></tr>
+<tr><td style="padding:16px 28px 28px;font-size:12px;line-height:1.5;color:#5b6873;border-top:1px solid #d6dde2">${esc(footer)}${addr ? `<br>Kinora · ${esc(addr)}` : ""}</td></tr>
+</table></td></tr></table></body></html>`;
+}
+const p = (s: string) => `<p style="margin:0 0 14px">${s}</p>`;
+const h = (s: string) => `<h2 style="font-size:17px;margin:24px 0 8px">${s}</h2>`;
+const ul = (items: string[]) => `<ul style="margin:0 0 16px;padding-left:20px">${items.map(i => `<li style="margin:0 0 6px">${i}</li>`).join("")}</ul>`;
+const button = (href: string, label: string) => `<p style="margin:24px 0"><a href="${esc(href)}" style="background:#15212b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600;display:inline-block">${esc(label)}</a></p>`;
+
+export function receiptEmail(opts: { productName: string; order: string; amount: string; isPack: boolean }) {
+  const downloads = `${publicUrl()}/downloads`;
+  const subject = opts.isPack ? `Your Kinora pack: download and install` : `Your Founder Pro lifetime is active`;
+  const preview = opts.isPack ? "Your download link, which folder to use for your camera, and a 2-minute install." : "Pro is yours for the life of Kinora. Both LUT packs are in Your downloads.";
+  const body = opts.isPack ? [
+    p(`Thanks for buying the ${esc(opts.productName)} (order ${esc(opts.order)}, ${esc(opts.amount)}). Here it is:`),
+    button(downloads, "Download your pack"),
+    h("Pick the right folder"),
+    p("The pack is sorted by what you shoot. Use the folder that matches your footage. Use the 65-point files for grading and the 33-point ones for monitoring or editors that prefer smaller files."),
+    h("Install in Resolve (free)"),
+    p("Project Settings → Color Management → Open LUT Folder. Copy the folder in, then Update Lists. On the Color page: right-click a node → LUT."),
+    h("Install in CapCut"),
+    p("Adjust → LUT → Import → choose the .cube."),
+    p("The LUTs carry colour only. Grain and halation go on top in your editor. The READ ME in the pack has the details."),
+  ] : [
+    p(`Thanks for buying ${esc(opts.productName)} (order ${esc(opts.order)}, ${esc(opts.amount)}). Your account now has Pro for the life of Kinora, with nothing to renew.`),
+    p("Both LUT packs are included. Download them any time:"),
+    button(downloads, "Open Your downloads"),
+  ];
+  const html = layout(preview, [p("Hi,"), ...body,
+    p(`Something not working? Reply here or write to ${esc(supportEmail())}. Refunds follow our refund policy: ${esc(publicUrl())}/refunds.`),
+    p(esc(founder()))].join(""), "You're getting this because you bought something from Kinora. This is a receipt, not marketing.");
+  const text = [`Hi,`, "", opts.isPack
+    ? `Thanks for buying the ${opts.productName} (order ${opts.order}, ${opts.amount}).\n\nDownload your pack: ${downloads}\n\nInstall in Resolve (free): Project Settings → Color Management → Open LUT Folder. Copy the folder in, then Update Lists. On the Color page: right-click a node → LUT.\nInstall in CapCut: Adjust → LUT → Import → choose the .cube.\n\nThe LUTs carry colour only. Grain and halation go on top in your editor.`
+    : `Thanks for buying ${opts.productName} (order ${opts.order}, ${opts.amount}). Your account now has Pro for the life of Kinora.\n\nBoth LUT packs are included: ${downloads}`,
+    "", `Something not working? Reply here or write to ${supportEmail()}. Refund policy: ${publicUrl()}/refunds`, "", founder()].join("\n");
+  return { subject, html, text };
+}
+
+async function send(to: string, m: { subject: string; html: string; text: string }): Promise<SendResult> {
+  const r = resend();
+  if (!r) return { sent: false, reason: process.env.NODE_ENV === "test" ? "Email is off in tests." : "Email isn't set up (RESEND_API_KEY is unset)." };
+  try {
+    const { data, error } = await r.emails.send({ from: emailFrom(), to: [to], replyTo: supportEmail(), subject: m.subject, html: m.html, text: m.text });
+    if (error) return { sent: false, reason: error.message };
+    return { sent: true, id: data?.id };
+  } catch (e) {
+    return { sent: false, reason: e instanceof Error ? e.message : "Sending failed." };
+  }
+}
+
+export function sendPurchaseReceipt(to: string, opts: Parameters<typeof receiptEmail>[0]): Promise<SendResult> {
+  return send(to, receiptEmail(opts));
+}

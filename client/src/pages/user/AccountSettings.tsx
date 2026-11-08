@@ -177,7 +177,7 @@ export default function AccountSettings() {
                 <Label className="text-sm font-medium">Current plan</Label>
                 <div className="flex items-center justify-between mt-2 p-3 bg-muted rounded-lg">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold" data-testid="text-current-plan">{getTierDisplayName(normalizeTier(user.tier))}</span>
+                    <span className="text-sm font-semibold" data-testid="text-current-plan">{getTierDisplayName(normalizeTier(user.tier))}{(user as { lifetimePro?: boolean }).lifetimePro ? " · Founder lifetime" : ""}</span>
                   </div>
                   {!isPro && (
                     <Button size="sm" variant="outline" onClick={() => navigate("/upgrade")} data-testid="button-upgrade">
@@ -185,12 +185,23 @@ export default function AccountSettings() {
                     </Button>
                   )}
                 </div>
-                {normalizeTier(user.tier) !== "free" && (
+                {(user as { lifetimePro?: boolean }).lifetimePro && (
+                  <p className="text-xs text-muted-foreground mt-1" data-testid="text-lifetime">Pro for the life of Kinora, paid once. Nothing renews.</p>
+                )}
+                {normalizeTier(user.tier) !== "free" && (!(user as { lifetimePro?: boolean }).lifetimePro || !!user.stripeSubscriptionId) && (
                   <div className="mt-3">
                     <ManageBilling />
                     <p className="text-xs text-muted-foreground mt-1">Change plan, update your card, get invoices or cancel, on Stripe.</p>
                   </div>
                 )}
+              </div>
+
+              <div>
+                <Label className="text-sm font-medium">Your downloads</Label>
+                <div className="flex items-center justify-between gap-3 mt-2 p-3 bg-muted rounded-lg">
+                  <span className="text-sm text-muted-foreground">LUT packs you've bought, and the ones Pro includes.</span>
+                  <Link href="/downloads" className="k-btn-line" data-testid="settings-downloads">Open</Link>
+                </div>
               </div>
             </CardContent>
           </Card>

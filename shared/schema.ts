@@ -102,6 +102,7 @@ export const ANALYTICS_EVENTS = [
   "pack_download",
   "plans_view",
   "checkout_start",
+  "purchase_complete",
 ] as const;
 export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[number];
 
@@ -143,6 +144,24 @@ export const waitlistSignupSchema = z.object({
   website: z.string().max(0).optional(),
 });
 export type WaitlistSignup = z.infer<typeof waitlistSignupSchema>;
+
+// ---------------------------------------------------------------- Commerce: one-time purchases
+// One row per completed Stripe Checkout in payment mode (LUT packs, Founder
+// lifetime). The Stripe session id is unique, so a webhook retried by Stripe
+// records the purchase once.
+export const purchases = pgTable("purchases", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  product: text("product").notNull(), // pack_starter | pack_cineprint | pro_lifetime
+  stripeSessionId: text("stripe_session_id").notNull().unique(),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  amountTotal: integer("amount_total"), // smallest currency unit, as Stripe reports it
+  currency: text("currency"),
+  email: text("email"),
+  status: text("status").notNull().default("completed"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export type Purchase = typeof purchases.$inferSelect;
 
 // LUT Analysis Response Schema
 export const lutAnalysisSchema = z.object({

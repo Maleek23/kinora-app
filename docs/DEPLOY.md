@@ -38,7 +38,9 @@ The region in `render.yaml` is `oregon`. Change it before step 4 if most users a
 | `STRIPE_SECRET_KEY` | For billing | `sk_live_…` (or `sk_test_…` while testing). |
 | `STRIPE_WEBHOOK_SECRET` | For billing | `whsec_…` from the webhook (section 3). Required in production. |
 | `STRIPE_PRICE_PLUS_MONTHLY`, `STRIPE_PRICE_PLUS_YEARLY`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY` | For billing | Price IDs (`price_…`). A missing one disables that plan's checkout safely. |
-| `STRIPE_PRICE_PACK_STARTER`, `STRIPE_PRICE_PACK_CINE`, `STRIPE_PRICE_PRO_LIFETIME` | Later | One-time products; not wired to checkout yet. |
+| `STRIPE_PRICE_PACK_STARTER`, `STRIPE_PRICE_PACK_CINEPRINT`, `STRIPE_PRICE_LIFETIME` | For packs | One-time products (Checkout in payment mode). See docs/STRIPE_SETUP.md. |
+| `LIFETIME_OPEN` | Optional | `false` ends the Founder lifetime deal (set it at the App Store launch). |
+| `PACKS_DIR` | For packs | Where built pack zips live. Needs a persistent disk (~1 GB; ~2.5 GB free while building). See docs/STRIPE_SETUP.md, "Pack files". |
 | `STRIPE_ANNUAL_TRIAL_DAYS` | Optional | `7` for a 7-day trial on yearly plans, else empty. |
 | `STRIPE_AUTOMATIC_TAX` | Optional | `true` once Stripe Tax is set up. |
 | `NODE_VERSION` | Set | `22`, from `render.yaml`. |

@@ -13,7 +13,8 @@
     "landing:check": "tsx scripts/landing/check-counts.ts",
     "packs": "tsx scripts/packs/make-packs.ts",
     "ci:smoke": "node scripts/ci/smoke.mjs",
-    "ci:lut-hashes": "tsx scripts/ci/lut-hashes.ts"
+    "ci:lut-hashes": "tsx scripts/ci/lut-hashes.ts",
+    "test:server": "tsx --test server/test/*.test.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.0",

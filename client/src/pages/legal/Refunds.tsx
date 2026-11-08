@@ -19,8 +19,14 @@ export default function Refunds() {
             <li><strong>Technical problems:</strong> if a paid feature doesn't work on your device and we can't fix it, we refund the affected period.</li>
           </ul>
         </LegalSection>
-        <LegalSection title="Packs and the Founder lifetime offer">
-          <p>Refundable within 14 days if you haven't downloaded the pack files. After a download, we'll still help if a pack doesn't work as described in your editor.</p>
+        <LegalSection title="LUT packs and the Founder lifetime offer">
+          <p>LUT packs are digital goods: zip files you download from <Link href="/downloads">Your downloads</Link>. The Founder lifetime offer is a one-time payment for Pro.</p>
+          <ul>
+            <li><strong>Within 14 days:</strong> ask within 14 days of buying and we refund it in full if you haven't downloaded the pack files.</li>
+            <li><strong>After a download:</strong> we'll still help if a pack doesn't work as described in your editor, and refund it if we can't fix it.</li>
+            <li>A refunded pack is removed from Your downloads; a refunded Founder lifetime returns the account to the plan it had before.</li>
+          </ul>
+          <p>To ask, email us from the address on your account (see <Link href="/help#contact">Help</Link>) with the product name and the date you bought it. You don't need a reason.</p>
         </LegalSection>
         <LegalSection title="Purchases in the iPhone app">
           <p>Apple handles billing for purchases made in the app. Request a refund from Apple at reportaproblem.apple.com. We can't refund App Store purchases ourselves.</p>

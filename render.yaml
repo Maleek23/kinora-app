@@ -67,10 +67,12 @@ services:
         sync: false
       - key: STRIPE_PRICE_PACK_STARTER
         sync: false
-      - key: STRIPE_PRICE_PACK_CINE
+      - key: STRIPE_PRICE_PACK_CINEPRINT
         sync: false
-      - key: STRIPE_PRICE_PRO_LIFETIME
+      - key: STRIPE_PRICE_LIFETIME
         sync: false
+      - key: LIFETIME_OPEN
+        value: "true"          # set to false at the App Store launch to end the Founder deal
       - key: STRIPE_ANNUAL_TRIAL_DAYS
         sync: false
       - key: STRIPE_AUTOMATIC_TAX

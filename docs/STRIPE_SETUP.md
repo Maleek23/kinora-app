@@ -2,7 +2,7 @@
 
 The app never hardcodes an amount. Checkout charges whatever the Stripe Price IDs in the environment point to, and the Plans page shows the display prices in `shared/tiers.ts`. Keep the two in step.
 
-If a Price ID is missing, `POST /api/create-checkout-session` refuses with HTTP 503 and `code: "price_not_configured"`, and the Plans page shows "Checkout for this plan isn't set up yet". Nothing is charged.
+If a Price ID is missing, checkout refuses with HTTP 503 and `code: "price_not_configured"` (`POST /api/create-checkout-session` for plans, `POST /api/checkout/one-time` for packs and the Founder deal), and the Plans page shows "Checkout for this … isn't set up yet. No payment was taken." Nothing is charged.
 
 Do everything in **test mode** first, then repeat in live mode.
 
@@ -14,9 +14,9 @@ Do everything in **test mode** first, then repeat in live mode.
 | Kinora Plus | $39.99 / year | Recurring, yearly | `STRIPE_PRICE_PLUS_YEARLY` |
 | Kinora Pro | $9.99 / month | Recurring, monthly | `STRIPE_PRICE_PRO_MONTHLY` |
 | Kinora Pro | $79.00 / year | Recurring, yearly | `STRIPE_PRICE_PRO_YEARLY` |
-| Resolve & DJI Starter pack | $24.00 | One-time | `STRIPE_PRICE_PACK_STARTER` (not wired yet) |
-| Cine Print 240-cube pack | $49.00 | One-time | `STRIPE_PRICE_PACK_CINE` (not wired yet) |
-| Kinora Pro, Founder lifetime | $149.00 | One-time, first 250, web only | `STRIPE_PRICE_PRO_LIFETIME` (not wired yet) |
+| Resolve & DJI Starter pack | $24.00 | One-time | `STRIPE_PRICE_PACK_STARTER` |
+| Cine Print pack (240 cubes) | $49.00 | One-time | `STRIPE_PRICE_PACK_CINEPRINT` (the older `STRIPE_PRICE_PACK_CINE` is still read) |
+| Kinora Pro, Founder lifetime | $149.00 | One-time, first 250, web only | `STRIPE_PRICE_LIFETIME` (the older `STRIPE_PRICE_PRO_LIFETIME` is still read) |
 
 Steps in the dashboard:
 
@@ -31,7 +31,7 @@ Steps in the dashboard:
 ## 2. Webhook
 
 1. **Developers → Webhooks → Add endpoint**: `https://<your-domain>/api/stripe-webhook`.
-2. Events: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
+2. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
 3. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`. In production the server rejects webhook calls when this is unset.
 
 ## 3. Tax, portal and trials
@@ -42,10 +42,39 @@ Steps in the dashboard:
 
 ## 4. Test
 
-1. Set `STRIPE_SECRET_KEY` (test key, `sk_test_…`) and the four `STRIPE_PRICE_*` IDs. Restart the server.
+1. Set `STRIPE_SECRET_KEY` (test key, `sk_test_…`) and the seven `STRIPE_PRICE_*` IDs. Restart the server.
 2. On /upgrade, choose a plan and pay with card `4242 4242 4242 4242`, any future date and any CVC.
 3. Check that the account's plan changes to Plus or Pro (Settings shows it), and that cancelling in the portal moves it back to Free at the end of the period.
-4. Repeat with live keys and live Price IDs.
+4. Buy the Starter pack: you land on /purchase/success, then **Your downloads** lists it and the zip downloads. Buy the Founder lifetime with another test account: Settings shows Pro, and the Plans card's count drops by one.
+5. Repeat with live keys and live Price IDs.
+
+## One-time purchases: packs and the Founder lifetime deal
+
+**How a purchase works.** The Plans page (and Looks) call `POST /api/checkout/one-time` with `pack_starter`, `pack_cineprint` or `pro_lifetime`. The server opens Stripe Checkout in `mode: payment` with the product's Price ID and puts `userId` and `product` in the session metadata. When Stripe sends `checkout.session.completed` (or `checkout.session.async_payment_succeeded` for slower payment methods), the webhook records a row in `purchases`: user, product, Checkout session id, PaymentIntent id, amount, currency and time. The session id is unique, so a retried webhook is recorded once. If the buyer reaches the success page before the webhook, the page asks the server, which reads that session from Stripe and records it the same way.
+
+**Founder lifetime.** A completed `pro_lifetime` purchase makes the account read as Pro on every request, with no expiry, whatever the stored plan says, so a cancelled subscription can't remove it (`shared/tiers.ts` `effectiveTier`, `server/core/entitlements.ts`). The server counts completed lifetime purchases and refuses new checkouts at 250 (HTTP 409 `sold_out`); the Plans page shows "X of 250 left" from the same count. Checkout sessions expire after 30 minutes, so at most a handful of sessions opened just before the 250th sale can still complete; they are honoured and logged. **End the deal at the App Store launch** by setting `LIFETIME_OPEN=false` (HTTP 410 `lifetime_closed`, and the card says it has ended).
+
+**Refunds.** Refund in the Stripe dashboard. The purchase row stays, so a refunded pack still downloads and a refunded lifetime still reads as Pro until you remove the row (`DELETE FROM purchases WHERE stripe_session_id = 'cs_…'`, or the entry in `data/commerce.json`). Handling `charge.refunded` automatically is a later step.
+
+**Receipts.** With `RESEND_API_KEY` set, the buyer gets a receipt with a link to /downloads. Without it the email is skipped (logged), and the success page and /downloads carry everything.
+
+### Pack files
+
+Downloads are checked on the server (`GET /api/downloads/:product/:file`): the account must own the pack, or be Pro (Pro includes both packs). Then the server streams a zip from `PACKS_DIR` (default `<DATA_DIR>/packs`). Zips are never committed to git.
+
+| Product | Files | Size (zipped) |
+|---|---|---|
+| Starter | `Kinora-Resolve-Pack.zip`, `Kinora-DJI-Action5-Pack.zip` | ~116 MB + ~91 MB |
+| Cine Print | one zip per input: Rec.709, Apple Log, DJI D-Log M, DaVinci Intermediate, DWG Color Managed (48–80 MB each), plus `Kinora-Cine-Print-Pack.zip` with everything (~326 MB) | ~660 MB in all |
+
+The Cine Print pack is split by input so people download only what they shoot; each part has the READ ME and contact sheet, and "Everything" is there for those who want it all.
+
+Fill the cache one of two ways:
+
+- **Ahead of time (recommended):** `npm run packs -- all --split --clean --out $PACKS_DIR`. It takes about 15 minutes of one CPU core (Cine Print alone ~12 minutes) and needs ~2.5 GB free while it runs, ~1 GB after.
+- **On demand:** the first download of a missing file starts a build on the server (the same builder through `tsx`, so it needs the dev dependencies, which Render's `npm ci` installs). A lock file stops two builds of the same pack; the buyer sees "We're preparing this pack" and tries again a few minutes later. `PACKS_BUILD_ON_START=true` builds at start instead; `PACKS_AUTO_BUILD=false` turns building off (the Docker image has no dev dependencies, so pre-build there).
+
+On Render, attach a persistent disk (1–3 GB) and set `PACKS_DIR` to a folder on it; without one the zips are rebuilt after every deploy.
 
 ## Existing subscribers
 

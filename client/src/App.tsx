@@ -31,6 +31,8 @@ import Upgrade from "@/pages/user/Upgrade";
 import LearnMore from "@/pages/info/LearnMore";
 import AccountSettings from "@/pages/user/AccountSettings";
 import Admin from "@/pages/user/Admin";
+import Downloads from "@/pages/user/Downloads";
+import PurchaseSuccess from "@/pages/user/PurchaseSuccess";
 import Resources from "@/pages/info/Resources";
 import InstallLuts from "@/pages/info/InstallLuts";
 import LutFormats from "@/pages/info/LutFormats";
@@ -102,6 +104,18 @@ function Router() {
           component={Admin}
           title="Admin"
           description="Growth: anonymous events and the iPhone beta list"
+        />
+        <AppRoute
+          path="/downloads"
+          component={Downloads}
+          title="Your downloads"
+          description="LUT packs you own or get with Pro"
+        />
+        <AppRoute
+          path="/purchase/success"
+          component={PurchaseSuccess}
+          title="Thank you"
+          description="Your purchase"
         />
         <AppRoute
           path="/convert"

@@ -52,6 +52,14 @@ export default function Terms() {
         <LegalSection title="7. What you may do with exports">
           <p>Images, video and LUTs you export are yours to use in personal and commercial work, on every plan. You may not resell or share Kinora looks or LUT packs as a pack or library, or use them to build a competing product.</p>
         </LegalSection>
+        <LegalSection id="licence" title="7a. Licence for LUT packs">
+          <p>When you buy a LUT pack (or get one with Pro), we give you a personal, non-exclusive, non-transferable licence to use its files:</p>
+          <ul>
+            <li><strong>You may</strong> use the LUTs in your own personal and commercial work: client projects, films, photos and social posts, with no credit needed. You may install them on all the computers and devices you use.</li>
+            <li><strong>You may not</strong> resell, share, give away or redistribute the pack or any of its files, on their own or inside another product (another LUT pack, preset, template or app), or put them where others can download them.</li>
+          </ul>
+          <p>Work you make with the LUTs is yours. The files stay ours. If you break this licence, it ends.</p>
+        </LegalSection>
         <LegalSection title="8. Acceptable use">
           <p>Do not use Kinora to break the law, get around plan limits or payment, scrape or overload the service, or harass other people in our community spaces. Do not reverse-engineer Kinora except where the law allows it.</p>
         </LegalSection>

@@ -16,6 +16,7 @@ export const EVENTS = [
   "pack_download",
   "plans_view",
   "checkout_start",
+  "purchase_complete",
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 

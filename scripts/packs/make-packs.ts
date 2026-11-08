@@ -16,6 +16,11 @@
  *                     (files relative to <dir>; only CC0 / CC BY pictures, since the
  *                     sheet ships inside the pack). Default: the frames listed below.
  *   --no-zip          leave the folders, skip the zips
+ *   --split           also zip the Cine Print pack once per input (Rec.709, Apple Log,
+ *                     DJI, DaVinci Intermediate, DWG), named as in shared/tiers.ts, so
+ *                     buyers can download only what they shoot. The .cube files are
+ *                     the same; only the packaging differs.
+ *   --clean           delete the unzipped folders once the zips are written
  *
  * Every .cube is checked against the engine after it is written (realistic
  * colours encoded for its input; DWG cubes through Resolve's output transform),
@@ -32,14 +37,18 @@ import { bakeLogLut, shortName, writeLogCube, type LogLutOutput } from "../../cl
 import { CINE_PRINT_PACK } from "../../client/src/lib/lab/styles";
 import { applyLut, deltaE2000, readCube, rgbToLab, type Lut3D } from "../../packages/color-core/src/index";
 import { encodeColour } from "../validation/kit";
+import { ONE_TIME } from "../../shared/tiers";
 import { cinePrintReadme, djiReadme, resolveReadme, type Checks, type CineInput, type LookLine } from "./readmes";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const args = process.argv.slice(2);
 const opt = (k: string) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
-const WHAT = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--") && args[i - 1] !== "--no-zip")) ?? "all";
+const FLAGS = ["--no-zip", "--split", "--clean"];
+const WHAT = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--") && !FLAGS.includes(args[i - 1]))) ?? "all";
 const OUT = path.resolve(opt("--out") ?? path.join(ROOT, "dist/packs"));
 const ZIP = !args.includes("--no-zip");
+const SPLIT = args.includes("--split");
+const CLEAN = args.includes("--clean");
 const DATE = new Date().toISOString().slice(0, 10);
 const space = (id: string) => LOG_SPACES.find(s => s.id === id)!;
 
@@ -178,6 +187,7 @@ async function resolvePacks() {
   const P = "Kinora-Resolve-Pack/";
   zip(OUT, "Kinora-Resolve-Pack.zip", [P + "READ ME FIRST - DaVinci Resolve setup.txt", ...folders.slice(0, 4).map(f => P + f.folder), P + "DWG Color Managed"]);
   zip(OUT, "Kinora-DJI-Action5-Pack.zip", [P + DJI, P + "DWG Color Managed", P + "DWG Color Managed - DJI D-Log M after DJI LUT"]);
+  if (CLEAN && ZIP) fs.rmSync(base, { recursive: true, force: true });
 }
 
 // ------------------------------------------------------------------ Cine Print pack
@@ -341,6 +351,14 @@ async function cinePrintPack() {
   write(path.join(base, "Distinctness (dE00).txt"), dist.report + "\n");
   write(path.join(base, "CREDITS.txt"), `Contact sheet: ${SHEET_CREDITS}\nFilm data adapted from spectral_film_lut (J. Lohse, MIT).\nLook names are Kinora's own.\n`);
   zip(OUT, `${NAME}.zip`, [NAME]);
+  if (SPLIT) {
+    // One zip per input, each with the READ ME, credits and contact sheet. File names come from the shop catalogue.
+    const files = ONE_TIME.pack_cineprint.files.filter(f => f.id !== "all");
+    if (files.length !== CINE_INPUTS.length) throw new Error("shared/tiers.ts Cine Print files don't match CINE_INPUTS");
+    const common = ["READ ME FIRST - Kinora Cine Print.txt", "CREDITS.txt", "Distinctness (dE00).txt", "Kinora Cine Print - contact sheet.jpg"].map(f => `${NAME}/${f}`);
+    CINE_INPUTS.forEach((inp, i) => zip(OUT, files[i].file, [...common, ...SIZES.map(sz => `${NAME}/${sz.folder}/${inp.folder}`)]));
+  }
+  if (CLEAN && ZIP) fs.rmSync(base, { recursive: true, force: true });
 }
 
 // ------------------------------------------------------------------ main

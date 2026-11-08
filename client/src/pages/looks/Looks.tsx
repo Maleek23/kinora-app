@@ -11,6 +11,7 @@ import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, t
 import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
 import { readKinora, writeKinora } from "@/lib/lab/lookfile";
 import { previewPhotoFor, type ComparePhoto } from "@/lib/lab/compare";
+import { PackCards } from "@/components/shop/PackCards";
 import { RecipeSheet } from "./RecipeSheet";
 import { LOG_SPACES, RESOLVE_PROJECTS, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, type ResolveProject } from "@/lib/lab/logexport";
 import { track } from "@/lib/analytics";
@@ -409,6 +410,16 @@ export default function Looks() {
           <NewCategory onAdd={c => prefs.addCategory(c)} />
         </Panel>
       )}
+
+      <section className="mt-12 space-y-3 border-t border-border pt-8" aria-labelledby="looks-packs" data-testid="looks-packs-section">
+        <p className="k-eyebrow">Ready-made LUT packs</p>
+        <h2 id="looks-packs" className="k-section-title text-lg">Kinora looks as .cube files for your editor</h2>
+        <p className="looks-muted max-w-2xl text-sm">
+          You can export any look above yourself. The packs save you the work: 13 film stocks (Starter) or 24 Cine Print
+          looks, each baked for every camera input, sorted into folders, with a READ ME. Pro includes both.
+        </p>
+        <PackCards founder={false} testIdPrefix="looks" />
+      </section>
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { lutGenerationSchema, extendedLutGenerationSchema, batchLutRequestSchema
 import { EDITOR_WORKFLOWS, EDITOR_TARGETS, buildEditorRecipe } from "@shared/resolve-workflows";
 import { setupAuth } from "../core/auth";
 import { requireAuth, requireTier } from "../middleware/tierGuard";
-import { normalizeTier, tierAtLeast, BILLING_PLANS, type BillingPlanId, type TierType } from "@shared/tiers";
+import { normalizeTier, tierAtLeast, BILLING_PLANS, type BillingPlanId } from "@shared/tiers";
 import { dynamicRateLimiter } from "../middleware/rateLimiter";
 import { hasFeature, canConvert } from "../middleware/validation";
 import { checkUsageLimit, incrementUsage, getUsageLimits } from "../features/usage/tracker";
@@ -25,6 +25,8 @@ import { sendLutEmail } from "../features/email/sender";
 import { logger } from "../utils/logger";
 import { registerGrowthRoutes } from "../features/growth/routes";
 import { registerSeoRoutes } from "../features/growth/seo";
+import { registerCommerceRoutes, registerStripeWebhook } from "../features/commerce/routes";
+import { warmPackCache } from "../features/commerce/packs";
 
 // Configure multer with file validation
 const upload = multer({ 
@@ -276,6 +278,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (!req.user) {
       return res.status(401).json({ error: "Log in to choose a plan." });
     }
+    if (req.user.lifetimePro) {
+      return res.status(409).json({ error: "You have Founder Pro lifetime, so there's nothing to subscribe to. No payment was taken.", code: "lifetime_owned" });
+    }
 
     try {
       const user = req.user;
@@ -345,88 +350,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  /** Map a Stripe subscription's price back to a plan tier; falls back to its metadata, then Pro. */
-  function tierForSubscription(subscription: Stripe.Subscription): TierType {
-    const priceIds = subscription.items?.data?.map((i) => i.price?.id) ?? [];
-    for (const plan of Object.values(BILLING_PLANS)) {
-      const id = process.env[plan.envVar];
-      if (id && priceIds.includes(id)) return plan.tier;
-    }
-    const fromMeta = subscription.metadata?.tier;
-    // Subscriptions from the old $12/month "Kinora Pro" checkout carry no metadata: they are Pro.
-    return fromMeta ? normalizeTier(fromMeta) : "pro";
-  }
-
-  // Stripe webhook: keeps each account's plan in step with its subscription.
-  // Signatures are checked against the raw request body (captured in server/index.ts).
-  app.post("/api/stripe-webhook", async (req, res) => {
-    if (!stripe) {
-      return res.status(503).json({ error: "Payment processing not configured" });
-    }
-
-    const sig = req.headers["stripe-signature"];
-    const secret = process.env.STRIPE_WEBHOOK_SECRET;
-    let event: Stripe.Event;
-
-    try {
-      if (secret) {
-        if (!sig) return res.status(400).json({ error: "No signature" });
-        const rawBody: Buffer | string = (req as unknown as { rawBody?: Buffer }).rawBody ?? JSON.stringify(req.body);
-        event = stripe.webhooks.constructEvent(rawBody, sig, secret);
-      } else if (process.env.NODE_ENV === "production") {
-        logger.error("STRIPE_WEBHOOK_SECRET is not set: refusing unsigned webhook in production");
-        return res.status(400).json({ error: "Webhook signing secret not configured" });
-      } else {
-        console.warn("STRIPE_WEBHOOK_SECRET not set: accepting an unverified webhook (development only)");
-        event = req.body as Stripe.Event;
-      }
-    } catch (err: any) {
-      logger.error("Webhook signature verification failed", err);
-      return res.status(400).send(`Webhook Error: ${err.message}`);
-    }
-
-    const { storage } = await import("../core/storage");
-
-    try {
-      switch (event.type) {
-        case "checkout.session.completed": {
-          const session = event.data.object as Stripe.Checkout.Session;
-          const userId = session.metadata?.userId;
-          if (userId && session.subscription) {
-            const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
-            const tier = normalizeTier(session.metadata?.tier || "pro");
-            await storage.updateUserTier(parseInt(userId), tier === "free" ? "pro" : tier, null);
-            await storage.updateUserStripeInfo(parseInt(userId), session.customer as string, subscriptionId);
-          }
-          break;
-        }
-
-        case "customer.subscription.updated":
-        case "customer.subscription.deleted": {
-          const subscription = event.data.object as Stripe.Subscription;
-          const customerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
-          const user = await storage.getUserByStripeCustomerId(customerId);
-          if (!user) break;
-          const live = event.type !== "customer.subscription.deleted" && (subscription.status === "active" || subscription.status === "trialing");
-          // A plan switch in the portal (Plus <-> Pro) changes the tier; anything else not live drops to Free.
-          await storage.updateUserTier(user.id, live ? tierForSubscription(subscription) : "free", null);
-          break;
-        }
-
-        case "invoice.payment_failed": {
-          const invoice = event.data.object as Stripe.Invoice;
-          // Stripe retries and then cancels; the subscription.updated event moves the plan.
-          console.warn(`Payment failed for customer ${String(invoice.customer)}`);
-          break;
-        }
-      }
-
-      res.json({ received: true });
-    } catch (error) {
-      logger.error("Webhook handler error", error);
-      res.status(500).json({ error: "Webhook handler failed" });
-    }
-  });
+  // Subscriptions and one-time purchases (packs, Founder lifetime): webhook, checkout, downloads
+  registerStripeWebhook(app, stripe);
+  registerCommerceRoutes(app, stripe);
+  void warmPackCache();
 
   // Analyze image endpoint - supports both authenticated and unauthenticated access
   app.post("/api/analyze", async (req, res) => {
