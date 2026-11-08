@@ -1,0 +1,11 @@
+# Start Kinora fresh-from-cold and wait for the landing page (guests see it at "/").
+# "Develop a photo, free" is the hero button in client/src/pages/info/Landing.tsx.
+appId: app.kinora.camera
+---
+- launchApp:
+    stopApp: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: "Develop a photo, free"
+    timeout: 90000

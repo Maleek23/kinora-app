@@ -1,0 +1,22 @@
+# Step 6: Shoot. The simulator has no camera, so the native camera
+# (ios/App/App/KinoraCameraPlugin.swift) rejects with "No camera found on this
+# device." (or "Camera access is off..." if permission was refused) and
+# NativeCamera.tsx shows it in a role="alert" box.
+# OPTIONAL wait: the exact wording depends on what AVFoundation returns on this
+# simulator build, so a different message doesn't fail the step; the
+# screenshot shows what appeared.
+appId: app.kinora.camera
+---
+- runFlow: common/open-develop.yaml
+- tapOn: "Open camera"
+# A system permission prompt, if simctl/Maestro couldn't pre-grant the camera
+- tapOn:
+    text: "OK|Allow"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*(No camera found|Camera access is off|camera couldn.t start|can.t be used).*"
+    timeout: 30000
+    optional: true
+- takeScreenshot: 06-shoot
+- assertVisible: "Close camera"
+- tapOn: "Close camera"

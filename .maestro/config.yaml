@@ -1,0 +1,15 @@
+# Lets `maestro test .maestro` run the walkthrough locally in order. The
+# GitHub workflow (.github/workflows/kinora-ios-simulator.yml) runs each step
+# file on its own instead, so one failing step doesn't stop the rest.
+flows:
+  - "*.yaml"
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 01-home
+    - 02-develop-sample
+    - 03-looks-film-cineprint
+    - 04-grade-print-texture
+    - 05-export
+    - 06-shoot
+    - 07-compare

@@ -1,0 +1,317 @@
+# Kinora iPhone app in the iOS Simulator: build it on a GitHub-hosted Mac, run
+# it in a simulated iPhone, tap through the main screens with Maestro, and keep
+# screenshots, a video and the logs as downloadable artifacts.
+#
+# No Apple account, no signing and no secrets: simulator builds don't need them.
+# How to run it and read the results: docs/IOS.md, "Test in the iPhone Simulator
+# on GitHub".
+#
+# Works whether the Kinora app is at the repository root (its own repo) or in a
+# chromatic-lut-tool/ subfolder (this monorepo). An identical copy lives at
+# chromatic-lut-tool/.github/workflows/kinora-ios-simulator.yml so it travels
+# with the app when chromatic-lut-tool becomes its own repository. Keep the two
+# copies the same.
+#
+# Walkthrough steps: the Maestro flows in .maestro/ (next to capacitor.config.ts).
+name: Kinora iOS (Simulator test)
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "Simulator to use (falls back to another iPhone if missing)"
+        required: false
+        default: "iPhone 16 Pro"
+  push:
+    branches: [main, "kinora**"]
+    paths:
+      - "ios/**"
+      - "client/**"
+      - ".maestro/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "chromatic-lut-tool/ios/**"
+      - "chromatic-lut-tool/client/**"
+      - "chromatic-lut-tool/.maestro/**"
+      - "chromatic-lut-tool/capacitor.config.ts"
+      - "chromatic-lut-tool/package.json"
+      - "chromatic-lut-tool/package-lock.json"
+      - ".github/workflows/kinora-ios-simulator.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - "client/**"
+      - ".maestro/**"
+      - "chromatic-lut-tool/ios/**"
+      - "chromatic-lut-tool/client/**"
+      - "chromatic-lut-tool/.maestro/**"
+      - ".github/workflows/kinora-ios-simulator.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kinora-ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      SCHEME: App
+      DERIVED: ${{ github.workspace }}/.derived-data
+      OUT: ${{ github.workspace }}/simulator-output
+      PREFERRED_DEVICE: ${{ github.event.inputs.device || 'iPhone 16 Pro' }}
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the app folder and Node version
+        id: app
+        run: |
+          if [ -f chromatic-lut-tool/capacitor.config.ts ]; then APP_DIR=chromatic-lut-tool
+          elif [ -f capacitor.config.ts ]; then APP_DIR=.
+          else echo "::error::No capacitor.config.ts found at the root or in chromatic-lut-tool/"; exit 1; fi
+          # Node: .nvmrc if there is one, else 22 (Capacitor CLI 8 needs Node 22+)
+          NODE=22
+          if [ -f "$APP_DIR/.nvmrc" ]; then NODE=$(tr -d 'v \n' < "$APP_DIR/.nvmrc"); fi
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+          echo "dir=$APP_DIR" >> "$GITHUB_OUTPUT"
+          echo "node=$NODE" >> "$GITHUB_OUTPUT"
+          mkdir -p "$OUT/screenshots" "$OUT/logs" "$OUT/maestro"
+          : > "$OUT/results.tsv"
+          echo "App folder: $APP_DIR, Node $NODE"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.app.outputs.node }}
+          cache: npm
+          cache-dependency-path: ${{ steps.app.outputs.dir }}/package-lock.json
+
+      - name: Show Xcode and runtimes
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          xcrun simctl list runtimes available
+
+      - name: Pick and boot an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, re, sys
+          data = json.load(sys.stdin)["devices"]
+          def ver(rt):
+              m = re.search(r"iOS-(\d+)-(\d+)", rt)
+              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+          phones = [(ver(rt), d) for rt, ds in data.items() if "iOS" in rt
+                    for d in ds if d.get("isAvailable") and d["name"].startswith("iPhone")]
+          phones.sort(key=lambda p: p[0], reverse=True)
+          wanted = [os.environ.get("PREFERRED_DEVICE", ""), "iPhone 16 Pro", "iPhone 16",
+                    "iPhone 15 Pro", "iPhone 15", "iPhone 17 Pro", "iPhone 17"]
+          for name in wanted:
+              for _, d in phones:
+                  if d["name"] == name:
+                      print(d["udid"], d["name"], sep="\t"); sys.exit(0)
+          if phones:
+              print(phones[0][1]["udid"], phones[0][1]["name"], sep="\t"); sys.exit(0)
+          sys.exit("No iPhone simulator available")
+          ')
+          NAME=$(printf '%s' "$UDID" | cut -f2); UDID=$(printf '%s' "$UDID" | cut -f1)
+          echo "Using $NAME ($UDID)"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "SIM_NAME=$NAME" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true   # boots while the app builds
+
+      - name: Build the web app and copy it into the iOS project
+        run: |
+          cd "$APP_DIR"
+          npm ci --no-audit --no-fund
+          npx vite build
+          npx cap sync ios
+          test -f ios/App/App/public/index.html || { echo "::error::Web assets did not land in ios/App/App/public"; exit 1; }
+          echo -e "Web build + cap sync\tpass" >> "$OUT/results.tsv"
+
+      - name: Restore Swift packages and DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.derived-data
+          key: kinora-sim-dd-${{ runner.os }}-${{ hashFiles('**/ios/App/App.xcodeproj/project.pbxproj', '**/ios/App/CapApp-SPM/Package.swift', '**/ios/App/App/*.swift') }}
+          restore-keys: kinora-sim-dd-${{ runner.os }}-
+
+      - name: Build for the simulator (no signing)
+        id: build
+        run: |
+          cd "$APP_DIR"
+          # SPM project (ios/App/CapApp-SPM), no CocoaPods, so no pod install.
+          set -o pipefail
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath "$DERIVED" \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            > "$OUT/logs/xcodebuild.log" 2>&1 \
+            && result=pass || result=fail
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" "$OUT/logs/xcodebuild.log" | tail -40 || true
+          echo -e "Xcode build\t$result" >> "$OUT/results.tsv"
+          if [ "$result" != pass ]; then
+            echo "::error::xcodebuild failed. Last lines of the log:"; tail -80 "$OUT/logs/xcodebuild.log"; exit 1
+          fi
+          APP_PATH="$DERIVED/Build/Products/Debug-iphonesimulator/App.app"
+          test -d "$APP_PATH" || { echo "::error::Built app not found at $APP_PATH"; exit 1; }
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
+          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+          echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
+          echo "Built $APP_PATH ($BUNDLE_ID)"
+          if [ "$BUNDLE_ID" != "app.kinora.camera" ]; then
+            echo "::warning::Bundle id is $BUNDLE_ID; the Maestro flows in .maestro/ use appId app.kinora.camera."
+          fi
+
+      - name: Install, grant permissions and launch
+        run: |
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl install "$SIM_UDID" "$APP_PATH"
+          # Not every Xcode supports every service name; skip the ones it doesn't.
+          for svc in camera photos photos-add microphone; do
+            xcrun simctl privacy "$SIM_UDID" grant "$svc" "$BUNDLE_ID" 2>/dev/null \
+              && echo "granted $svc" || echo "simctl privacy: '$svc' not supported here, skipped"
+          done
+          xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" && result=pass || result=fail
+          echo -e "Install + launch\t$result" >> "$OUT/results.tsv"
+          sleep 8
+          xcrun simctl io "$SIM_UDID" screenshot "$OUT/screenshots/00-first-launch.png" || true
+          [ "$result" = pass ]
+
+      - name: Start screen recording
+        run: |
+          nohup xcrun simctl io "$SIM_UDID" recordVideo --codec=h264 --force "$OUT/walkthrough.mp4" \
+            > "$OUT/logs/recordVideo.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/record.pid"
+          sleep 3
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Maestro
+        id: maestro
+        continue-on-error: true
+        run: |
+          if curl -fsSL "https://get.maestro.mobile.dev" | bash && "$HOME/.maestro/bin/maestro" --version; then
+            echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+            echo -e "Maestro install\tpass" >> "$OUT/results.tsv"
+          else
+            echo -e "Maestro install\tfail" >> "$OUT/results.tsv"
+            exit 1
+          fi
+
+      - name: Walk through the app with Maestro
+        if: steps.maestro.outcome == 'success'
+        id: walk
+        continue-on-error: true
+        run: |
+          cd "$APP_DIR/.maestro"
+          failed=0
+          for flow in [0-9][0-9]-*.yaml; do
+            name="${flow%.yaml}"
+            mkdir -p "$OUT/maestro/$name"
+            echo "::group::$name"
+            # Run from the step's own folder so takeScreenshot files land there
+            ( cd "$OUT/maestro/$name" && maestro --device "$SIM_UDID" test \
+                --format junit --output "$OUT/maestro/$name/report.xml" \
+                --test-output-dir "$OUT/maestro/$name" \
+                --debug-output "$OUT/maestro/$name/debug" \
+                "$GITHUB_WORKSPACE/$APP_DIR/.maestro/$flow" ) \
+              > "$OUT/maestro/$name/maestro.log" 2>&1 && result=pass || { result=fail; failed=1; }
+            tail -40 "$OUT/maestro/$name/maestro.log"
+            echo "::endgroup::"
+            echo -e "Maestro: $name\t$result" >> "$OUT/results.tsv"
+          done
+          # Gather every screenshot Maestro wrote (named ones and failure shots)
+          find "$OUT/maestro" -name '*.png' | while read -r f; do
+            rel="${f#"$OUT/maestro/"}"; cp "$f" "$OUT/screenshots/$(printf '%s' "$rel" | tr '/' '_')"
+          done
+          exit $failed
+
+      - name: Fallback screenshots (if Maestro couldn't run)
+        if: always() && steps.build.outcome == 'success'
+        env:
+          MAESTRO_OUTCOME: ${{ steps.maestro.outcome }}
+        run: |
+          shots=$(find "$OUT/maestro" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')
+          if [ "$MAESTRO_OUTCOME" = success ] && [ "$shots" -gt 0 ]; then
+            echo "Maestro produced $shots screenshots; no fallback needed."; exit 0
+          fi
+          echo "::warning::Maestro didn't install or took no screenshots, so timed screenshots were taken instead."
+          xcrun simctl terminate "$SIM_UDID" "$BUNDLE_ID" || true
+          xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" || true
+          for i in $(seq -w 1 12); do
+            sleep 5
+            xcrun simctl io "$SIM_UDID" screenshot "$OUT/screenshots/fallback-$i.png" || true
+          done
+          echo -e "Fallback timed screenshots\tpass" >> "$OUT/results.tsv"
+
+      - name: Stop screen recording
+        if: always()
+        run: |
+          PID=$(cat "$RUNNER_TEMP/record.pid" 2>/dev/null || true)
+          if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+            kill -INT "$PID"
+            for _ in $(seq 1 30); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
+          fi
+          if [ -s "$OUT/walkthrough.mp4" ]; then r=pass; else r=fail; fi
+          echo -e "Video recorded\t$r" >> "$OUT/results.tsv"
+          xcrun simctl spawn "$SIM_UDID" log show --last 15m --style compact \
+            --predicate "process == \"App\"" > "$OUT/logs/app-device.log" 2>/dev/null || true
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Kinora iOS Simulator test"
+            echo ""
+            echo "Simulator: ${SIM_NAME:-?} · Xcode: $(xcodebuild -version | head -1) · App: ${BUNDLE_ID:-not built}"
+            echo ""
+            echo "| Step | Result |"
+            echo "|---|---|"
+            while IFS=$'\t' read -r step res; do
+              [ -z "$step" ] && continue
+              icon="pass"; [ "$res" = fail ] && icon="**FAIL**"
+              echo "| $step | $icon |"
+            done < "$OUT/results.tsv"
+            echo ""
+            echo "Screenshots: $(find "$OUT/screenshots" -name '*.png' | wc -l | tr -d ' ') · Video: $([ -s "$OUT/walkthrough.mp4" ] && echo yes || echo no)"
+            echo ""
+            echo "Download **kinora-ios-simulator-screenshots-and-video** and **kinora-ios-simulator-logs** from the Artifacts section at the bottom of this run's page."
+            echo "A failed Maestro step has its failure screenshot and log in the logs artifact under maestro/<step>/."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload screenshots and video
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinora-ios-simulator-screenshots-and-video
+          path: |
+            simulator-output/screenshots/
+            simulator-output/walkthrough.mp4
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload logs and Maestro reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinora-ios-simulator-logs
+          path: |
+            simulator-output/logs/
+            simulator-output/maestro/
+            simulator-output/results.tsv
+          retention-days: 14
+          if-no-files-found: warn

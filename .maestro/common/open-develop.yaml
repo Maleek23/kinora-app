@@ -1,0 +1,15 @@
+# Landing -> Develop gallery (/develop redirects to /lab).
+# "Open camera" is the aria-label of the camera button in the gallery header
+# (client/src/pages/lab/Lab.tsx, Gallery); it only exists on that screen.
+appId: app.kinora.camera
+---
+- runFlow: launch.yaml
+- scrollUntilVisible:
+    element:
+      text: "Develop a photo, free"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Develop a photo, free"
+- extendedWaitUntil:
+    visible: "Open camera"
+    timeout: 60000

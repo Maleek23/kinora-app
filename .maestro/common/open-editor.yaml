@@ -1,0 +1,26 @@
+# Develop gallery -> the sample photo open in the editor.
+# First run: "Try the sample photo" (empty gallery) adds it and opens it.
+# Later runs: the photo is already in the gallery; its tile's aria-label is
+# "Develop Welder sample". "Done" is the editor's top-left button.
+appId: app.kinora.camera
+---
+- runFlow: open-develop.yaml
+- runFlow:
+    when:
+      visible: "Try the sample photo"
+    commands:
+      - tapOn: "Try the sample photo"
+- extendedWaitUntil:
+    visible: "Done|Develop Welder sample.*"
+    timeout: 60000
+- runFlow:
+    when:
+      notVisible: "Done"
+    commands:
+      - tapOn: "Develop Welder sample.*"
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 60000
+# Give WebGL a moment to draw the photo before any screenshot
+- waitForAnimationToEnd:
+    timeout: 8000

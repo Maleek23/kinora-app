@@ -1,0 +1,7 @@
+# Step 2: open Develop and try the sample photo.
+appId: app.kinora.camera
+---
+- runFlow: common/open-develop.yaml
+- takeScreenshot: 02a-develop-gallery
+- runFlow: common/open-editor.yaml
+- takeScreenshot: 02b-develop-sample-photo

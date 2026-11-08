@@ -1,0 +1,15 @@
+# Step 1: the app opens and shows the landing page.
+# clearState gives every run the same starting point (empty gallery, no saved looks).
+appId: app.kinora.camera
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: "Develop a photo, free"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 01-home

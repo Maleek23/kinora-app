@@ -83,6 +83,116 @@ Install. To let others test, add them in App Store Connect → TestFlight.
 
 If a run fails, the log's last step shows the error. Paste it to Claude.
 
+## Test in the iPhone Simulator on GitHub (no Mac, no Apple account)
+
+The **Kinora iOS (Simulator test)** workflow
+(`.github/workflows/kinora-ios-simulator.yml`) builds the app on a
+GitHub-hosted Mac, opens it in a simulated iPhone, taps through the main
+screens and saves screenshots and a video for you to download. It needs no
+Apple Developer account, no signing and no secrets.
+
+What it walks through (the steps are Maestro flows in `.maestro/`):
+
+| Step | What it does | Screenshot(s) |
+|---|---|---|
+| 01 Home | Opens the app on the landing page | `01-home` |
+| 02 Develop | Opens Develop, taps **Try the sample photo** | `02a-develop-gallery`, `02b-develop-sample-photo` |
+| 03 Looks | Looks tab → **Film** chip, then Styles → **Cine Print** → first CP recipe | `03a-looks-film`, `03b-looks-cine-print` |
+| 04 Grade | Grade tab → **Print** section, then the **Texture** tab | `04a-grade-print`, `04b-texture` |
+| 05 Export | Opens the export sheet | `05-export-sheet` |
+| 06 Shoot | Opens Shoot; the simulator has no camera, so it checks the friendly message ("No camera found on this device.") | `06-shoot` |
+| 07 Compare | You → Looks → **Compare** | `07a-looks`, `07b-compare` |
+
+There is also `00-first-launch` (taken right after install) and a video,
+`walkthrough.mp4`, of the whole walkthrough.
+
+### Run it
+
+1. On GitHub, open the repository's **Actions** tab.
+2. In the left list pick **Kinora iOS (Simulator test)**.
+3. Click **Run workflow** (top right of the list), keep the branch (e.g.
+   `main`), optionally type a simulator name such as `iPhone 16`, and press the
+   green **Run workflow** button. A run takes roughly 15–30 minutes.
+
+It also runs by itself on pushes to `main` or any `kinora…` branch, and on pull
+requests, when files under `ios/`, `client/` or `.maestro/` change.
+
+**After moving the code to its own repository** (e.g.
+`Maleek23/chromatic-lut-tool`): the workflow is already at
+`chromatic-lut-tool/.github/workflows/kinora-ios-simulator.yml`, which becomes
+`.github/workflows/kinora-ios-simulator.yml` in the new repository, and it
+finds the app at the root by itself. Nothing to configure. GitHub only shows
+the **Run workflow** button once the workflow file is on the repository's
+default branch (usually `main`). If Actions is switched off for the new
+repository, turn it on under Settings → Actions → General.
+
+### Download the screenshots and video
+
+Open the finished run (Actions → the run's title). At the bottom of the page,
+under **Artifacts**:
+
+- **kinora-ios-simulator-screenshots-and-video**: a zip with all the PNG
+  screenshots and `walkthrough.mp4`.
+- **kinora-ios-simulator-logs**: the Xcode build log (`logs/xcodebuild.log`),
+  the app's device log, and one folder per Maestro step (`maestro/<step>/`) with
+  its log, JUnit report and, if it failed, the screenshot Maestro took at the
+  moment it failed.
+
+Artifacts are kept for 14 days.
+
+### Read the results
+
+The run's summary page shows a table with **pass** or **FAIL** for each part:
+web build, Xcode build, install and launch, Maestro install, each walkthrough
+step, and whether the video was recorded.
+
+- **Xcode build FAIL**: the Swift code didn't compile. The error lines are at
+  the end of the "Build for the simulator" step and in `logs/xcodebuild.log`.
+  Paste them to Claude.
+- **A Maestro step FAIL**: the app ran but a screen or button wasn't where the
+  step expected it. Look at that step's failure screenshot in the logs
+  artifact. It's either a real bug (e.g. a screen didn't open) or the step's
+  text no longer matches a label that changed in `client/src`; the comment at
+  the top of each `.maestro/*.yaml` file says which labels it relies on.
+- **Maestro install FAIL**: the job still takes a screenshot every 5 seconds
+  (`fallback-01.png` …) so you see the app start, and the video still records.
+- Two commands are marked optional because they may not be reliable in the
+  simulator: scrolling to and opening the **Print** section in step 04 (how
+  the web view exposes that heading varies) and waiting for the exact camera
+  message in step 06 (it depends on what the simulator reports). Check those
+  screenshots by eye.
+
+### Cost
+
+- **Public repository**: free. Standard GitHub-hosted runners, macOS included,
+  cost nothing in public repositories
+  ([GitHub Docs: how Actions use is measured](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
+- **Private repository**: macOS time comes out of the account's free monthly
+  Actions allowance at the macOS rate, $0.062 a minute against $0.006 for
+  Linux, so a macOS minute uses about 10 times as much
+  ([GitHub Docs: Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)).
+  GitHub now states the allowance as money: $12 a month on GitHub Free and
+  $18 on Pro or Team (at the Linux rate that works out to the familiar 2,000
+  and 3,000 minutes). That is roughly 190 macOS minutes a month on Free, or about 6–10 runs of this
+  workflow. A 25-minute run costs about $1.55 once the allowance is used up,
+  and only if a payment method and spending limit allow it. Without one, runs
+  stop when the allowance runs out.
+- To keep a private repository cheap, run it by hand (Run workflow) rather
+  than on every push, or remove the `push:` block from the workflow.
+
+### What the simulator can't tell you
+
+- **No real camera.** The simulator has no camera, so Shoot only shows its
+  "No camera found" message. RAW, ProRAW, Apple Log, the live look and video
+  recording all need a real iPhone (TestFlight route above).
+- **Not real speed.** The simulator runs on the Mac's CPU and GPU, so frame
+  rates, export times and memory use say nothing about a phone.
+- **WebGL differs.** The web view's WebGL runs through the Mac's graphics, not
+  an iPhone GPU. Precision, texture-size limits and colour output can differ,
+  so judge colour on a real phone, not from these screenshots.
+- No Photos saving, share sheet, haptics or real permission prompts are
+  checked; the account features depend on the hosted API being reachable.
+
 ## Xcode route (alternative)
 
 ### One-time setup on your Mac
