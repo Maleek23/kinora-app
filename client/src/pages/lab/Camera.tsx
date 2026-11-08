@@ -43,6 +43,28 @@ export function CameraView(props: CameraProps) {
   return isNativeCamera() ? <NativeCameraView {...props} /> : <WebCameraView {...props} />;
 }
 
+/** A plain-language message for each way getUserMedia can fail. */
+function cameraError(e: unknown): string {
+  switch ((e as DOMException)?.name) {
+    case "NotAllowedError": case "PermissionDeniedError":
+      return "Camera access was blocked. Allow the camera for this site in your browser settings, then try again.";
+    case "NotFoundError": case "DevicesNotFoundError":
+      return "No camera found. Connect one, or open Kinora on your phone.";
+    case "OverconstrainedError": case "ConstraintNotSatisfiedError":
+      return "This camera can't shoot in the mode Kinora asked for. Try the other camera, or open Kinora on your phone.";
+    case "NotReadableError": case "TrackStartError":
+      return "The camera is busy in another app or tab. Close it there, then try again.";
+    case "AbortError":
+      return "The camera stopped before it started. Try again.";
+    case "SecurityError":
+      return "This page isn't allowed to use the camera. Open Kinora directly (not inside another site) over https.";
+    case "TypeError":
+      return "This browser can't use the camera here. Open Kinora over https in Safari or Chrome.";
+    default:
+      return (e as Error)?.message || "The camera couldn't start.";
+  }
+}
+
 function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -104,10 +126,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
         });
         setError(null);
       } catch (e) {
-        const name = (e as DOMException).name;
-        setError(name === "NotAllowedError"
-          ? "Camera access was blocked. Allow the camera for this site in your browser settings, then try again."
-          : (e as Error).message || "The camera couldn't start.");
+        setError(cameraError(e));
       }
     })();
     return () => { alive = false; stop(); stream?.getTracks().forEach(t => t.stop()); videoRef.current = null; streamRef.current = null; };

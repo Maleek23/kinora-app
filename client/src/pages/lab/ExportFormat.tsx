@@ -137,8 +137,8 @@ export function VideoQualitySection({ src, onChange }: { src: { w: number; h: nu
             options={[{ id: "original", label: long > 1920 ? `Original (${Math.min(long, 4096) >= 3800 ? "4K" : `${Math.min(long, 4096)} px`})` : "Original" }, { id: "1080", label: "1080p", disabled: long <= 1920 }]} />
         </Row>
         {ten && (
-          <label className="flex min-h-[44px] items-center gap-2 text-sm">
-            <input type="checkbox" checked={choice.tenBit} onChange={e => set({ tenBit: e.target.checked })} data-testid="lab-video-10bit" className="h-4 w-4 accent-[var(--lab-accent)]" />
+          <label className="-mx-2 flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-[var(--lab-raised)]">
+            <input type="checkbox" checked={choice.tenBit} onChange={e => set({ tenBit: e.target.checked })} data-testid="lab-video-10bit" className="h-5 w-5 accent-[var(--lab-accent)]" />
             10-bit colour <span className="text-xs text-[var(--lab-muted)]">({ten})</span>
           </label>
         )}

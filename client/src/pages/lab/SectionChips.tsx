@@ -54,7 +54,7 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
             return (
               <button key={section} type="button" role="tab" aria-selected={on} onClick={() => onChange(on ? "Film" : section)}
                 data-testid={`look-section-${tid(section)}`}
-                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(on)}`}>
+                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(on)}`}>
                 {section} <span className="opacity-60">{looks.length}</span>
               </button>
             );
@@ -68,14 +68,14 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
             return (
               <button key={family} type="button" role="tab" aria-selected={on} onClick={() => onChange(on ? "Styles" : f)}
                 data-testid={`look-family-${tid(family)}`}
-                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(on)}`}>
+                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(on)}`}>
                 {family} <span className="opacity-60">{looks.length}</span>
               </button>
             );
           })}
           {onSurprise && (
             <button type="button" onClick={onSurprise} data-testid="look-surprise"
-              className={`flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(false)}`}>
+              className={`flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(false)}`}>
               <Shuffle className="h-3.5 w-3.5" aria-hidden /> Surprise me
             </button>
           )}

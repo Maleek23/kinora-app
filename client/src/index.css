@@ -1623,12 +1623,13 @@ html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { v
 }
 
 /* ---------- chapter bar ---------- */
+.kf-sec, .kf-hero { scroll-margin-top: 120px; }
 .kf-chapters { position: fixed; left: 0; right: 0; top: 56px; z-index: 40; height: 49px; background: rgba(12, 11, 10, .86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--kf-line);
   transform: translateY(-8px); opacity: 0; visibility: hidden; transition: opacity .25s var(--kf-ease), transform .25s var(--kf-ease), visibility 0s .25s; }
 .kf-chapters.is-shown { transform: none; opacity: 1; visibility: visible; transition: opacity .25s var(--kf-ease), transform .25s var(--kf-ease); }
 .kf-chapters ol { display: flex; gap: 4px; max-width: 1280px; height: 100%; margin: 0 auto; padding: 0 var(--kf-gutter-r) 0 var(--kf-gutter); list-style: none; overflow-x: auto; scrollbar-width: none; align-items: center; }
 .kf-chapters ol::-webkit-scrollbar { display: none; }
-.kf-chapters a { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: var(--kf-mute); white-space: nowrap; transition: color .15s, background-color .15s; }
+.kf-chapters a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: var(--kf-mute); white-space: nowrap; transition: color .15s, background-color .15s; }
 .kf-chapters a .kf-mono { font-size: 10px; color: var(--kf-dim); }
 .kf-chapters a:hover { color: var(--kf-ink); }
 .kf-chapters a[aria-current] { color: var(--kf-ink); background: rgba(239, 233, 223, .08); }
@@ -1776,7 +1777,7 @@ html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { v
 .kf-charts-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .kf-charts-bar .kf-field-inline select { width: auto; min-width: 220px; }
 .kf-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--kf-line); border-radius: 12px; }
-.kf-tabs button { min-height: 40px; padding: 0 14px; border-radius: 9px; font-size: 14px; color: var(--kf-mute); }
+.kf-tabs button { min-height: 44px; padding: 0 14px; border-radius: 9px; font-size: 14px; color: var(--kf-mute); }
 .kf-tabs button[aria-selected="true"] { background: var(--kf-ink); color: var(--kf-bg); }
 .kf-chart { padding: 18px; border: 1px solid var(--kf-line); border-radius: 14px; background: var(--kf-bg-2); }
 .kf-chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: crosshair; }

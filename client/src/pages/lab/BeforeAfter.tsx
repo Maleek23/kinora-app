@@ -110,7 +110,7 @@ function Pick<T extends string | number>({ value, options, onChange, testId }: {
     <div className="flex flex-wrap gap-1.5" data-testid={testId}>
       {options.map(o => (
         <button key={String(o.id)} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)} data-testid={testId ? `${testId}-${o.id}` : undefined}
-          className={`min-h-[36px] rounded-full border px-3 text-xs transition-colors duration-150 ${value === o.id ? "border-[var(--lab-accent)] text-[var(--lab-fg)]" : "border-[var(--lab-line)] text-[var(--lab-muted)] hover:border-[var(--lab-muted)]"}`}>
+          className={`min-h-[44px] rounded-full border px-3 text-xs transition-colors duration-150 ${value === o.id ? "border-[var(--lab-accent)] text-[var(--lab-fg)]" : "border-[var(--lab-line)] text-[var(--lab-muted)] hover:border-[var(--lab-muted)]"}`}>
           {o.label}
         </button>
       ))}

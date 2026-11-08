@@ -186,14 +186,14 @@ function SkinSection({ params, setParams, skin }: {
       <Slider label="Skin line" min={0} max={1} value={params.skinLine ?? 0} onChange={v => setParams({ skinLine: v })} percent />
       <Slider label="Hue range" min={0} max={1} defaultValue={0.5} value={params.skinRange ?? 0.5} onChange={v => setParams({ skinRange: v })} percent />
       <Slider label="Warmth" min={-1} max={1} value={params.skinWarmth ?? 0} onChange={v => setParams({ skinWarmth: v })} track="linear-gradient(90deg,#c46a7a,#9a9a9a,#d6a84a)" />
-      <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+      <label className="-mx-2 flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2 text-sm hover:bg-[var(--lab-raised)]">
         <span>Auto balance</span>
         <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={auto > 0} onChange={e => setParams({ skinAuto: e.target.checked ? 0.6 : 0 })} data-testid="skin-auto" />
       </label>
       {auto > 0 && <Slider label="Auto balance strength" min={0.05} max={1} defaultValue={0.6} value={auto} onChange={v => setParams({ skinAuto: v })} percent />}
       {status && <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="skin-auto-status">{status}</p>}
       {skin && (
-        <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <label className="-mx-2 flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2 text-sm hover:bg-[var(--lab-raised)]">
           <span>Show skin mask</span>
           <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={skin.mask} onChange={e => skin.setMask(e.target.checked)} data-testid="skin-mask" />
         </label>
@@ -340,8 +340,8 @@ function HslControls({ grade, setGrade }: { grade: Grade; setGrade: (p: Partial<
     <div className="grid gap-3 rounded-[12px] bg-[var(--lab-raised)]/40 p-3" data-testid="grade-hsl">
       <div className="flex items-center justify-between">
         <span className="text-[13px] font-medium">HSL (before film)</span>
-        <label className="flex min-h-9 items-center gap-2 text-xs text-[var(--lab-muted)]">
-          <input type="checkbox" className="h-4 w-4 accent-[var(--lab-accent)]" checked={!!grade.skinSafe} onChange={e => setGrade({ skinSafe: e.target.checked })} />
+        <label className="-mr-2 flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-xs text-[var(--lab-muted)] hover:bg-[var(--lab-raised)]">
+          <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!grade.skinSafe} onChange={e => setGrade({ skinSafe: e.target.checked })} />
           Protect skin
         </label>
       </div>

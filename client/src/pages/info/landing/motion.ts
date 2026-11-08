@@ -36,7 +36,8 @@ export function useTween(target: number[], ms = 450): number[] {
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [target, ms, reduce]);
-  return v;
+  // the point count changed: show the new points now, not the old-length array for a render
+  return v.length === target.length ? v : target;
 }
 
 /** Becomes true once the element is within `margin` of the viewport (then stays true). */

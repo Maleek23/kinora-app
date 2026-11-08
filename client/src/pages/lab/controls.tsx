@@ -18,7 +18,7 @@ export function Slider({ label, value, onChange, min, max, step = 0.01, unit = "
       <div className="flex items-center justify-between">
         <label htmlFor={id} className="text-[13px] font-medium text-[var(--lab-fg)]">{label}</label>
         <button type="button" onClick={() => onChange(defaultValue)} aria-label={`Reset ${label}`} title="Reset"
-          className="-mr-2 min-h-[32px] rounded-full px-2 font-mono text-xs tabular-nums text-[var(--lab-muted)] transition-colors duration-150 hover:bg-[var(--lab-raised)] hover:text-[var(--lab-fg)]">{shown}</button>
+          className="-my-1.5 -mr-2 min-h-[44px] min-w-[44px] rounded-full px-2 font-mono text-xs tabular-nums text-[var(--lab-muted)] transition-colors duration-150 hover:bg-[var(--lab-raised)] hover:text-[var(--lab-fg)]">{shown}</button>
       </div>
       <div className="relative">
         {dragging && (
