@@ -221,10 +221,10 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
               aria-label="Look strength" className="h-11 flex-1 accent-white" />
             <span className="w-9 text-right font-mono tabular-nums">{Math.round(strength * 100)}%</span>
           </label>
-          <p className="px-1 text-xs text-white/70">
+          <p className="px-1 text-xs text-white/70" data-testid="native-camera-note">
             {mode !== "video"
-              ? "RAW keeps everything the sensor saw for Develop; a graded copy goes to Photos."
-              : "Video records with the look baked in (colour only) and saves to Photos."}
+              ? `${showLook ? "Live preview shows colour; texture (grain, halation, leaks, skin detail) is added when you develop. " : ""}RAW keeps everything the sensor saw for Develop; the graded copy in Photos is colour only.`
+              : "Video records with the look's colour baked in (no grain or halation) and saves to Photos."}
           </p>
         </div>
         <div className="flex items-center justify-around px-6 pt-1">

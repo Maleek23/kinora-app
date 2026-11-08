@@ -176,6 +176,31 @@ The free route is enough to test everything.
 6. **Video**: record 10 s, stop. A clip with the look appears in Photos, upright,
    not mirrored on the back camera (mirrored on the front, like a selfie view).
 7. **Strength** slider in Shoot changes the live look and the graded copy.
+8. **Cine Print and Film**: in Shoot pick Styles › Cine Print › CP-02, then
+   CP-18 (bleach bypass), then Film › Cinema › N-500T and Styles › Film › Neon
+   Drugstore. Each should change the live colour; the note under the strip reads
+   "Live preview shows colour; texture … is added when you develop".
+
+### What the live view carries (and what waits for Develop)
+
+The live and still cubes are baked in JS from the same pipeline as Develop
+(`bakeLiveCube` → `bakeLogLut` → `transformScene`; `bakeStillCube` → `bakeLut`),
+so every look the strip offers is in the viewfinder with no Swift change:
+
+- In the cube (colour): the film stock or style, the Cine Print recipes
+  (negative, print stock, push/pull, bleach bypass, flashing, printer lights),
+  any Print Lab override in the params, the grade, look strength and the
+  colour-only skin tools (skin line and warmth, skin brightness / saturation / tint).
+- Only after developing (spatial, need the whole frame or a face mask): grain,
+  halation, bloom, light leaks (Neon Drugstore's edge burn), softness, skin
+  protect, deep skin detail and skin auto balance. The shot is handed to Develop
+  with the look's full params, so they are applied there. The graded JPEG saved
+  to Photos and recorded video are colour only.
+
+No Swift patch is needed for this. Showing texture live would mean a second
+Core Image pass in `KinoraCameraPlugin.swift` (e.g. a noise image blended per
+frame for grain, `CIBloom` on a highlight key for halation); it is left out
+until it can be built and timed on a phone.
 
 ### Points in the Swift code that could not be checked without Xcode
 
