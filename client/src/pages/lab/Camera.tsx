@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Layers, Eye, EyeOff, ChevronLeft, ChevronRight, Film, Music, Shuffle, Volume2, VolumeX } from "lucide-react";
-import { DEFAULT_PARAMS, LOOKS, bakeLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
+import { DEFAULT_PARAMS, LOOKS, bakeHeadLut, bakeLut, needsHeadLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
 import { SectionChips, surpriseStyle, type LookFilter } from "./SectionChips";
 import { textureState } from "@/lib/lab/texture";
 import { LabRenderer } from "@/lib/lab/renderer";
@@ -115,8 +115,11 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
 
   // Live look (with exposure compensation) in the viewfinder, or neutral for "see it after"
   useEffect(() => {
-    rendererRef.current?.setLut(bakeLut({ ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, showLook ? shotLook : "neutral"), exposure: ev }, null, 25), 25);
-  }, [shotLook, showLook, ev, size.w]);
+    const p = { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, showLook ? shotLook : "neutral"), exposure: ev };
+    // a look with a strong leak needs the headroom LUT, or the leak clips to a hard shoulder
+    const head = showLook && tex && needsHeadLut(tex) ? { data: bakeHeadLut(p, null, 25), size: 25 } : null;
+    rendererRef.current?.setLut(bakeLut(p, null, 25), 25, head);
+  }, [shotLook, showLook, ev, size.w]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Light meter: an averaging read of a small copy of the live frame, a few times a second
   useEffect(() => {
@@ -316,7 +319,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
       const r = await makeReel({
         // straight from the clips, so the picture is encoded once and the text isn't tinted by the look
         ...reelOpts(),
-        lut: bakeLut(reel.params, null, 33), lutSize: 33,
+        lut: bakeLut(reel.params, null, 33), lutSize: 33, headLut: tex && needsHeadLut(tex) ? bakeHeadLut(reel.params, null, 33) : null,
         state: { ...textureState({ ...(tex ?? {}), look: shotLook }, { video: true, off: !tex }), seed: 1 },
         onProgress: f => setBusy(`Grading reel… ${Math.round(f * 100)}%`),
       });

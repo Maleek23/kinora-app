@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BookOpen, Music } from "lucide-react";
-import { bakeLut, type LabParams } from "@/lib/lab/pipeline";
+import { bakeHeadLut, bakeLut, needsHeadLut, type LabParams } from "@/lib/lab/pipeline";
 import type { GalleryItem } from "@/lib/lab/gallery";
 import { textureState } from "@/lib/lab/texture";
 import { makeReel, type ReelTextStyle } from "@/lib/lab/reel";
@@ -53,7 +53,7 @@ export function DiaryView({ items, onBack, onSave }: {
       const r = await makeReel({
         clips: chosen.map(([, i]) => i.blob), aspect: "9:16", crossfade: 6, montage, music,
         texts: chosen.map(([d]) => ({ date: dates ? dayLabel(d) : undefined })), title: title.trim() || undefined, textStyle: style, textShadow: shadow,
-        lut: bakeLut(params, null, 33), lutSize: 33,
+        lut: bakeLut(params, null, 33), lutSize: 33, headLut: needsHeadLut(params) ? bakeHeadLut(params, null, 33) : null,
         state: { ...textureState(params, { video: true }), seed: 1 },
         onProgress: f => setBusy(`Making film… ${Math.round(f * 100)}%`),
       });

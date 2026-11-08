@@ -23,6 +23,8 @@ export interface ReelOptions {
   volumes?: number[];
   /** Look baked into the frames; omit for an ungraded reel (graded later in Develop). */
   lut?: Float32Array; lutSize?: number;
+  /** Headroom LUT (bakeHeadLut, same size as `lut`) so strong light leaks roll off on the film's shoulder. */
+  headLut?: Float32Array | null;
   state?: Omit<RenderState, "outScale" | "device" | "crop">;
   /** Output shape: 9:16 for Reels/TikTok, or the first clip's own shape. */
   aspect: "9:16" | "source";
@@ -288,8 +290,8 @@ export async function makeReel(o: ReelOptions): Promise<ReelResult> {
   const canvas = document.createElement("canvas");
   const r = new LabRenderer(canvas);
   const gl = r.gl;
-  if (o.lut && o.lutSize) r.setLut(o.lut, o.lutSize);
-  else r.setLut(identityLut(17), 17);
+  if (o.lut && o.lutSize) r.setLut(o.lut, o.lutSize, o.headLut ? { data: o.headLut, size: o.lutSize } : null);
+  else r.setLut(identityLut(17), 17, null);
   const state: Omit<RenderState, "outScale" | "device" | "crop"> = o.state ?? { ...textureState({}, { off: true }), seed: 0 };
   const staging = document.createElement("canvas"); const sctx = staging.getContext("2d")!;
   const rgba = new Uint8Array(w * h * 4), yuv = new Uint8Array(w * h * 3 / 2);
