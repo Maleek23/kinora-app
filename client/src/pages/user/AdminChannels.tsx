@@ -11,7 +11,7 @@ interface Report { month: string; model: "first" | "last"; limit: number; rows: 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
-const LABEL: Record<string, string> = { seo: "Search (SEO)", hn: "Hacker News", producthunt: "Product Hunt", x: "X", direct: "Direct", unknown: "Unknown (DNT/GPC, unlinked)", other: "Other sites", referral: "Member referrals", email: "Email" };
+const LABEL: Record<string, string> = { tiktok: "TikTok", youtube: "YouTube", seo: "Search (SEO)", hn: "Hacker News", producthunt: "Product Hunt", x: "X", direct: "Direct", unknown: "Unknown (DNT/GPC, unlinked)", other: "Other sites", referral: "Member referrals", email: "Email" };
 const label = (c: string) => LABEL[c] ?? (c.startsWith("creator:") ? `Creator · ${c.slice(8)}` : c[0].toUpperCase() + c.slice(1));
 
 /**

@@ -86,7 +86,7 @@ export function PostExportPlans() {
   const plus = TIER_CONFIG.plus, pro = TIER_CONFIG.pro;
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent side="bottom" className="mx-auto max-w-lg rounded-t-2xl" data-testid="plans-sheet" aria-describedby="plans-sheet-desc">
+      <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-lg overflow-y-auto rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)_+_24px)]" data-testid="plans-sheet" aria-describedby="plans-sheet-desc">
         <SheetHeader className="text-left">
           <SheetTitle>Exported. Keep developing?</SheetTitle>
           <SheetDescription id="plans-sheet-desc">
