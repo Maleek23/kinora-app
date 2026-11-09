@@ -1,3 +1,4 @@
+import { hideWebPurchases } from "@/lib/native/platform";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Check, Loader2 } from "lucide-react";
@@ -24,7 +25,13 @@ function sizeLine(id: ProductId): string {
  * lifetime card with its live "X of 250 left". Used on Plans and Looks.
  * Checkout errors (e.g. a Price ID not set up yet) show inline; nothing is charged.
  */
-export function PackCards({ founder = true, testIdPrefix = "shop" }: { founder?: boolean; testIdPrefix?: string }) {
+export function PackCards(props: { founder?: boolean; testIdPrefix?: string }) {
+  // No web purchases inside the iPhone app (App Store 3.1.1; see hideWebPurchases).
+  if (hideWebPurchases()) return null;
+  return <PackCardsInner {...props} />;
+}
+
+function PackCardsInner({ founder = true, testIdPrefix = "shop" }: { founder?: boolean; testIdPrefix?: string }) {
   const { user } = useAuth();
   const { data: shop } = useShop();
   const [, navigate] = useLocation();

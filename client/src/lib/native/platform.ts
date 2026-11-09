@@ -10,6 +10,32 @@ import { Capacitor } from "@capacitor/core";
 
 export const isNativeApp = () => Capacitor.isNativePlatform();
 
+/**
+ * Web purchases (plans, LUT packs, the Founder lifetime deal, Stripe billing)
+ * are hidden inside the iPhone app. App Store guideline 3.1.1 requires in-app
+ * purchase for digital goods sold in the app, and outside the US storefront an
+ * app may not link to or advertise other ways to buy (3.1.1(a), 3.1.3). Until
+ * the app sells through StoreKit, it shows no prices, buy buttons or links to
+ * Plans. Bought on the web? Sign in and it's there (3.1.3(b)).
+ *
+ * QA on the web: localStorage "kinora.simulateNative" = "1" turns this on.
+ */
+export function hideWebPurchases(): boolean {
+  if (isNativeApp()) return true;
+  if (import.meta.env.VITE_HIDE_WEB_PURCHASES === "true") return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem("kinora.simulateNative") === "1"; } catch { return false; }
+}
+
+/**
+ * Adds `kinora-no-web-purchases` to <html> when purchases are hidden; CSS in
+ * index.css then hides every link to /upgrade and anything marked
+ * data-web-purchase, wherever it appears.
+ */
+export function installPurchaseVisibility() {
+  if (typeof document === "undefined" || !hideWebPurchases()) return;
+  document.documentElement.classList.add("kinora-no-web-purchases");
+}
+
 /** Where /api requests go. Web builds use relative paths unless VITE_API_BASE is set. */
 export const API_BASE: string =
   (import.meta.env.VITE_API_BASE as string | undefined) ??

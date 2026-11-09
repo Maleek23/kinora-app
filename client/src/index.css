@@ -2306,3 +2306,11 @@ a.home-continue:hover { border-color: hsl(var(--foreground) / .35); transform: t
   .looks-title { font-size: 24px; }
   .kf-close h2 { font-size: 28px; }
 }
+
+/* iPhone app: no web purchase links, prices or buy buttons (App Store 3.1.1;
+   see hideWebPurchases() in client/src/lib/native/platform.ts). */
+.kinora-no-web-purchases a[href^="/upgrade"],
+.kinora-no-web-purchases a[href^="/purchase"],
+.kinora-no-web-purchases [data-web-purchase] {
+  display: none !important;
+}

@@ -116,7 +116,7 @@ export default function Optimize() {
                   <li>Re-exports the result so the LUT loads cleanly</li>
                 </ul>
               </div>
-              <Button className="w-full" data-testid="button-upgrade-optimizer" asChild>
+              <Button className="w-full" data-testid="button-upgrade-optimizer" data-web-purchase asChild>
                 <Link href="/upgrade">
                   <Sparkles className="w-4 h-4 mr-2" />
                   Upgrade to Pro

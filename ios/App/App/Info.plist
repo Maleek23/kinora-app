@@ -6,6 +6,8 @@
 	<string>Kinora uses the camera to shoot RAW photos you can develop with film looks.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Kinora saves your finished photos and videos to Photos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Kinora records sound with the video clips you shoot on the Shoot page. Photos don't use the microphone.</string>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
@@ -53,7 +55,7 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

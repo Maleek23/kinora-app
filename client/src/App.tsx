@@ -28,6 +28,20 @@ import AuthPage from "@/pages/auth/AuthPage";
 import ForgotPassword from "@/pages/auth/ForgotPassword";
 import ResetPassword from "@/pages/auth/ResetPassword";
 import Upgrade from "@/pages/user/Upgrade";
+import { hideWebPurchases } from "@/lib/native/platform";
+import { Link as WLink } from "wouter";
+
+/** /upgrade and /purchase/success in the iPhone app: no web purchases there (App Store 3.1.1). */
+function NotInApp() {
+  return (
+    <div className="max-w-xl space-y-3" data-testid="not-in-app">
+      <h2 className="k-title">Nothing to buy here</h2>
+      <p className="text-muted-foreground">The iPhone app doesn't sell plans or packs. Anything already on your Kinora account is here when you sign in.</p>
+      <p><WLink href="/downloads" className="k-btn-line">Your downloads</WLink></p>
+    </div>
+  );
+}
+const UpgradePage = hideWebPurchases() ? NotInApp : Upgrade;
 import LearnMore from "@/pages/info/LearnMore";
 import AccountSettings from "@/pages/user/AccountSettings";
 import Admin from "@/pages/user/Admin";
@@ -114,7 +128,7 @@ function Router() {
         />
         <AppRoute
           path="/purchase/success"
-          component={PurchaseSuccess}
+          component={hideWebPurchases() ? NotInApp : PurchaseSuccess}
           title="Thank you"
           description="Your purchase"
         />
@@ -174,7 +188,7 @@ function Router() {
         <Route path="/support">
           <Redirect to="/help#contact" />
         </Route>
-        <ShellRoute path="/upgrade" component={Upgrade} title={NAV.plans.label} description="Plans & limits" />
+        <ShellRoute path="/upgrade" component={UpgradePage} title={NAV.plans.label} description="Plans & limits" />
         <Route path="/auth" component={AuthPage} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route path="/reset-password" component={ResetPassword} />

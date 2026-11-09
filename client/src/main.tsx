@@ -1,11 +1,12 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
-import { installApiBase, installNativeSave } from "./lib/native/platform";
+import { installApiBase, installNativeSave, installPurchaseVisibility } from "./lib/native/platform";
 import { loadExperiments } from "./lib/experiments";
 
 installApiBase();
 installNativeSave();
+installPurchaseVisibility();
 
 // Pages with A/B experiments wait briefly for the experiment config (index.html
 // preloads it there), so a visitor never sees one variant swap for another.

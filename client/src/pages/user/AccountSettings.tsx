@@ -15,6 +15,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useMutation } from "@tanstack/react-query";
 import { Footer } from "@/components/layout/Footer";
 import { ManageBilling } from "@/components/shared/ManageBilling";
+import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { useSupportEmail } from "@/hooks/use-support-email";
 import {
   User,
@@ -180,7 +181,7 @@ export default function AccountSettings() {
                     <span className="text-sm font-semibold" data-testid="text-current-plan">{getTierDisplayName(normalizeTier(user.tier))}{(user as { lifetimePro?: boolean }).lifetimePro ? " · Founder lifetime" : ""}</span>
                   </div>
                   {!isPro && (
-                    <Button size="sm" variant="outline" onClick={() => navigate("/upgrade")} data-testid="button-upgrade">
+                    <Button size="sm" variant="outline" onClick={() => navigate("/upgrade")} data-testid="button-upgrade" data-web-purchase>
                       Upgrade
                     </Button>
                   )}
@@ -189,7 +190,7 @@ export default function AccountSettings() {
                   <p className="text-xs text-muted-foreground mt-1" data-testid="text-lifetime">Pro for the life of Kinora, paid once. Nothing renews.</p>
                 )}
                 {normalizeTier(user.tier) !== "free" && (!(user as { lifetimePro?: boolean }).lifetimePro || !!user.stripeSubscriptionId) && (
-                  <div className="mt-3">
+                  <div className="mt-3" data-web-purchase>
                     <ManageBilling />
                     <p className="text-xs text-muted-foreground mt-1">Change plan, update your card, get invoices or cancel, on Stripe.</p>
                   </div>
@@ -472,6 +473,17 @@ export default function AccountSettings() {
               >
                 Log out
               </Button>
+            </CardContent>
+          </Card>
+
+          {/* Delete account (App Store guideline 5.1.1(v); on the web too) */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">Delete account</CardTitle>
+              <CardDescription>Remove your Kinora account and the data on our server</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <DeleteAccount hasSubscription={!!user.stripeSubscriptionId} />
             </CardContent>
           </Card>
         </div>

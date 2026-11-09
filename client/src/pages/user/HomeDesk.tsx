@@ -128,7 +128,7 @@ export default function HomeDesk() {
         <h2 className="home2-title">What are we making today?</h2>
         <p className="home2-usage" data-testid="home-usage">
           {user.tier} plan · {generated}{isFree ? " of 3" : ""} looks this month · {user.previewsToday || 0} previews today · {savedCount} saved
-          {isFree && <> · <Link href="/upgrade" className="auth-inline-link">Compare plans</Link></>}
+          {isFree && <span data-web-purchase> · <Link href="/upgrade" className="auth-inline-link">Compare plans</Link></span>}
           {" · "}<Link href="/welcome" className="auth-inline-link" data-testid="home-welcome">How Kinora works</Link>
           {" · "}<button type="button" className="auth-inline-link home-tour-link" onClick={() => setTour(true)} data-testid="home-tour">Show me around</button>
         </p>

@@ -52,7 +52,7 @@ export function DownloadsList({ compact = false }: { compact?: boolean }) {
       <div className="rounded-[var(--radius-card)] border border-border bg-card p-5 text-sm" data-testid="downloads-empty">
         <p className="font-medium">No packs on this account yet.</p>
         <p className="mt-1 text-muted-foreground">
-          Packs you buy, and the ones Pro includes, appear here. See the packs on <Link href="/upgrade" className="underline">Plans</Link>.
+          Packs you buy, and the ones Pro includes, appear here.<span data-web-purchase> See the packs on <Link href="/upgrade" className="underline">Plans</Link>.</span>
           Bought one with another email? Log in with that account.
         </p>
       </div>

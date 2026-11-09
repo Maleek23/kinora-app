@@ -402,11 +402,11 @@ export default function Convert() {
                   </SelectContent>
                 </Select>
                 {!isCreatorOrHigher ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground" data-web-purchase>
                     Upgrade to Plus ($4.99/mo) for custom grid sizes (17³, 33³)
                   </p>
                 ) : !isPro && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground" data-web-purchase>
                     Upgrade to Pro ($9.99/mo) for 65³ LUTs
                   </p>
                 )}

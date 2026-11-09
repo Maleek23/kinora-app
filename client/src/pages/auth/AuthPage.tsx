@@ -122,7 +122,7 @@ export default function AuthPage() {
                     <span>Free</span>
                     <span>3 LUTs a month</span>
                   </div>
-                  <span className="auth-hint">
+                  <span className="auth-hint" data-web-purchase>
                     Accounts start on Free. Paid plans are activated from{" "}
                     <Link href="/upgrade">Plans</Link>.
                   </span>

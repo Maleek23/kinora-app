@@ -4,6 +4,10 @@ import { Footer } from "@/components/layout/Footer";
 import { useSupportEmail } from "@/hooks/use-support-email";
 import { TIER_CONFIG, annualSavingPercent } from "@shared/tiers";
 import { ManageBilling } from "@/components/shared/ManageBilling";
+import { hideWebPurchases } from "@/lib/native/platform";
+
+/** Help topics about buying on the web. Hidden in the iPhone app (App Store 3.1.1; see hideWebPurchases). */
+const WEB_PURCHASE_TOPICS = new Set(["plans", "refunds"]);
 
 /**
  * Help centre (/help): short, plain answers to the questions people ask most.
@@ -230,9 +234,9 @@ const TOPICS: Topic[] = [
       {
         id: "privacy-data", q: "What do you keep about me?", keywords: "data account email analytics cookies delete account",
         a: ({ email }) => (<>
-          <p>For an account: your email, a scrambled (hashed) password, your plan and any LUTs you save. Payments are handled by Stripe; Kinora never sees your card number.</p>
+          <p>For an account: your email, a scrambled (hashed) password, your plan and any LUTs you save.<span data-web-purchase> Payments are handled by Stripe; Kinora never sees your card number.</span></p>
           <p>We count visits with a random ID and no tracking cookies. The only cookie keeps you signed in.</p>
-          <p>To get a copy of your data or delete your account, email <Mail email={email} subject="My data" />. We delete accounts within 30 days. Full policy: <Link href="/privacy">privacy policy</Link>.</p>
+          <p>To delete your account yourself, go to <Link href="/settings">Settings</Link> → Delete account. To get a copy of your data, or if you can't sign in, email <Mail email={email} subject="My data" />. We delete accounts within 30 days. Full policy: <Link href="/privacy">privacy policy</Link>.</p>
         </>),
       },
     ],
@@ -273,7 +277,7 @@ export default function Help() {
     return () => { document.title = prev; window.removeEventListener("hashchange", onHash); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = useMemo(() => TOPICS.map(t => ({ ...t, entries: t.entries.filter(e => matches(e, query)) })).filter(t => t.entries.length), [query]);
+  const shown = useMemo(() => TOPICS.filter(t => !(hideWebPurchases() && WEB_PURCHASE_TOPICS.has(t.id))).map(t => ({ ...t, entries: t.entries.filter(e => matches(e, query)) })).filter(t => t.entries.length), [query]);
   const ctx: Ctx = { email };
 
   return (

@@ -355,6 +355,32 @@ Then press ▶ in Xcode again.
   cross-site cookies from the app need server CORS/cookie settings (see
   "Next steps"). The Lab doesn't need an account.
 
+## App Store review: purchases, privacy and account deletion
+
+**No web purchases in the app.** `hideWebPurchases()` (client/src/lib/native/platform.ts)
+hides Plans, pack cards, the Founder deal, prices, Stripe billing and every
+link to /upgrade inside the app. App Store guideline 3.1.1 requires in-app
+purchase for digital goods sold in an app. Outside the US storefront, an app
+may not link to or advertise other ways to buy (3.1.1(a), 3.1.3). Anything
+bought on the web shows up after sign-in. To check this on the web, set
+localStorage `kinora.simulateNative` to `1`.
+
+**Account deletion** (5.1.1(v)): Settings → Delete account (`POST /api/account/delete`).
+
+**Privacy manifest:** `ios/App/App/PrivacyInfo.xcprivacy`. App Store Connect →
+App Privacy should match it:
+
+| Data type | Collected | Linked to the person | Tracking | Purpose |
+|---|---|---|---|---|
+| Contact Info → Email Address | Yes (accounts) | Yes | No | App Functionality |
+| Purchases → Purchase History | Yes | Yes | No | App Functionality |
+| User Content → Other User Content (feedback, screenshots) | Yes | Yes | No | App Functionality |
+| Usage Data → Product Interaction (anonymous counts) | Yes | No | No | Analytics |
+| Photos or Videos | No: developed on the device; Look Lab references are processed for that request and not stored | | | |
+
+Everything else (location, contacts, identifiers, diagnostics, financial info):
+not collected. Card details stay with Stripe on the web, never in the app.
+
 ## Known limits / next steps
 
 - The live look is colour only: grain, halation and other texture are applied
