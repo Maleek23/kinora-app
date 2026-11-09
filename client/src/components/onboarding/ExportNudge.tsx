@@ -46,7 +46,7 @@ export function ExportNudge() {
   if (!show) return null;
   return (
     <div role="status" data-testid="export-nudge"
-      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border px-4 py-3 shadow-lg"
+      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)_+_96px)] z-[60] mx-auto flex max-w-md items-center gap-3 rounded-2xl border px-4 py-3 shadow-lg"
       style={{ background: "var(--dr-raised, hsl(var(--card)))", borderColor: "var(--dr-line, hsl(var(--border)))", color: "var(--dr-fg, inherit)" }}>
       <span className="min-w-0 flex-1 text-sm">
         <b className="block font-medium">Developed. Now export it.</b>
