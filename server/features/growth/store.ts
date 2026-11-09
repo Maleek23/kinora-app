@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { sql, eq, and, isNull, gt } from "drizzle-orm";
 import { db } from "../../core/db";
+import { EXPERIMENTS } from "@shared/experiments";
 import {
   ANALYTICS_EVENTS,
   analyticsEvents,
@@ -31,6 +32,11 @@ export type InviteFields = {
 };
 export type WaitlistRow = { email: string; device: string; handle: string | null; createdAt: Date } & InviteFields;
 export type RedeemResult = "ok" | "already_yours" | "used" | "expired" | "invalid";
+/** Per variant: browsers exposed, and how many of them sent the conversion event at or after exposure. */
+export type ExperimentCounts = Record<string, { exposures: number; conversions: number }>;
+
+/** Events that some experiment counts as its conversion (the file store keeps per-browser times only for these). */
+const CONVERSION_EVENTS = new Set<string>(Object.values(EXPERIMENTS).map((e) => e.conversion));
 
 export interface GrowthStore {
   addEvent(e: AnalyticsEventInput): Promise<void>;
@@ -45,6 +51,8 @@ export interface GrowthStore {
   /** Mark the code used by this user. Single use: a second user gets "used". */
   useInvite(code: string, userId: number): Promise<RedeemResult>;
   markInviteEmailed(code: string): Promise<void>;
+  /** A/B results for one experiment. Browsers exposed to more than one variant are left out. */
+  experimentCounts(experiment: string, conversion: string): Promise<ExperimentCounts>;
 }
 
 
@@ -76,6 +84,10 @@ type FileShape = {
   /** day -> anonymous IDs seen that day (for a visitors count) */
   ids: Record<string, string[]>;
   waitlist: ({ email: string; device: string; handle: string | null; createdAt: string } & Partial<Record<keyof InviteFields, string | number | null>>)[];
+  /** experiment -> variant -> anonymous ID -> first exposure (ms) */
+  exp?: Record<string, Record<string, Record<string, number>>>;
+  /** conversion event -> anonymous ID -> latest time sent (ms) */
+  conv?: Record<string, Record<string, number>>;
 };
 
 const dateOrNull = (v: unknown) => (v == null ? null : new Date(String(v)));
@@ -125,6 +137,14 @@ class FileGrowthStore implements GrowthStore {
     c[e.name] = (c[e.name] ?? 0) + 1;
     const ids = (this.data.ids[day] ??= []);
     if (!ids.includes(e.anonId)) ids.push(e.anonId);
+    const now = Date.now();
+    if (e.name === "experiment_exposure" && e.experiment && e.variant) {
+      const byVariant = ((this.data.exp ??= {})[e.experiment] ??= {});
+      const seen = (byVariant[e.variant] ??= {});
+      seen[e.anonId] ??= now;
+    } else if (CONVERSION_EVENTS.has(e.name)) {
+      ((this.data.conv ??= {})[e.name] ??= {})[e.anonId] = now;
+    }
     // Keep 400 days; the admin view shows at most 365.
     const days = Object.keys(this.data.counts).sort();
     for (const d of days.slice(0, Math.max(0, days.length - 400))) { delete this.data.counts[d]; delete this.data.ids[d]; }
@@ -177,6 +197,23 @@ class FileGrowthStore implements GrowthStore {
     const r = this.data.waitlist.find((w) => w.inviteCode === code);
     if (r) { r.inviteEmailedAt = new Date().toISOString(); this.flush(true); }
   }
+
+  async experimentCounts(experiment: string, conversion: string) {
+    const byVariant = this.data.exp?.[experiment] ?? {};
+    const conv = this.data.conv?.[conversion] ?? {};
+    const variantsOf = new Map<string, number>();
+    for (const seen of Object.values(byVariant)) for (const id of Object.keys(seen)) variantsOf.set(id, (variantsOf.get(id) ?? 0) + 1);
+    const out: ExperimentCounts = {};
+    for (const [variant, seen] of Object.entries(byVariant)) {
+      const row = (out[variant] = { exposures: 0, conversions: 0 });
+      for (const [id, t] of Object.entries(seen)) {
+        if (variantsOf.get(id) !== 1) continue;
+        row.exposures++;
+        if (conv[id] != null && conv[id] >= t) row.conversions++;
+      }
+    }
+    return out;
+  }
 }
 
 // ---------------------------------------------------------------- Postgres
@@ -190,6 +227,11 @@ class PgGrowthStore implements GrowthStore {
         id serial PRIMARY KEY, name text NOT NULL, anon_id text NOT NULL, path text,
         created_at timestamp NOT NULL DEFAULT now())`);
       await db.execute(sql`CREATE INDEX IF NOT EXISTS analytics_events_created_at_idx ON analytics_events (created_at)`);
+      // A/B experiments (added after the table first shipped).
+      await db.execute(sql`ALTER TABLE analytics_events ADD COLUMN IF NOT EXISTS experiment text`);
+      await db.execute(sql`ALTER TABLE analytics_events ADD COLUMN IF NOT EXISTS variant text`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS analytics_events_experiment_idx ON analytics_events (experiment) WHERE experiment IS NOT NULL`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS analytics_events_anon_name_idx ON analytics_events (anon_id, name)`);
       await db.execute(sql`CREATE TABLE IF NOT EXISTS waitlist (
         id serial PRIMARY KEY, email text NOT NULL UNIQUE, device text NOT NULL, handle text,
         created_at timestamp NOT NULL DEFAULT now())`);
@@ -202,7 +244,7 @@ class PgGrowthStore implements GrowthStore {
 
   async addEvent(e: AnalyticsEventInput) {
     await this.ensure();
-    await db.insert(analyticsEvents).values({ name: e.name, anonId: e.anonId, path: e.path ?? null });
+    await db.insert(analyticsEvents).values({ name: e.name, anonId: e.anonId, path: e.path ?? null, experiment: e.experiment ?? null, variant: e.variant ?? null });
   }
 
   async addWaitlist(w: WaitlistSignup) {
@@ -269,6 +311,27 @@ class PgGrowthStore implements GrowthStore {
   async markInviteEmailed(code: string) {
     await this.ensure();
     await db.update(waitlist).set({ inviteEmailedAt: new Date() }).where(eq(waitlist.inviteCode, code));
+  }
+
+  async experimentCounts(experiment: string, conversion: string) {
+    await this.ensure();
+    const result = await db.execute(sql`
+      WITH exp AS (
+        SELECT anon_id, min(variant) AS variant, min(created_at) AS t
+        FROM analytics_events
+        WHERE name = 'experiment_exposure' AND experiment = ${experiment}
+        GROUP BY anon_id
+        HAVING count(DISTINCT variant) = 1
+      )
+      SELECT exp.variant, count(*)::int AS exposures,
+        count(*) FILTER (WHERE EXISTS (
+          SELECT 1 FROM analytics_events c WHERE c.anon_id = exp.anon_id AND c.name = ${conversion} AND c.created_at >= exp.t
+        ))::int AS conversions
+      FROM exp GROUP BY exp.variant`);
+    const rows = ((result as { rows?: unknown[] }).rows ?? (result as unknown as unknown[])) as { variant: string; exposures: number; conversions: number }[];
+    const out: ExperimentCounts = {};
+    for (const r of rows) out[String(r.variant)] = { exposures: Number(r.exposures), conversions: Number(r.conversions) };
+    return out;
   }
 }
 

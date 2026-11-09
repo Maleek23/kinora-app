@@ -2,8 +2,14 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { installApiBase, installNativeSave } from "./lib/native/platform";
+import { loadExperiments } from "./lib/experiments";
 
 installApiBase();
 installNativeSave();
 
-createRoot(document.getElementById("root")!).render(<App />);
+// Pages with A/B experiments wait briefly for the experiment config (index.html
+// preloads it there), so a visitor never sees one variant swap for another.
+// Other pages render at once; the config still loads in the background.
+const EXPERIMENT_PAGES = ["/", "/welcome", "/upgrade"];
+const ready = EXPERIMENT_PAGES.includes(location.pathname) ? loadExperiments(400) : (void loadExperiments(0), Promise.resolve());
+void ready.then(() => createRoot(document.getElementById("root")!).render(<App />));

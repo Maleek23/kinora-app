@@ -46,7 +46,9 @@ services:
       - key: ADMIN_EMAILS
         sync: false
       - key: PUBLIC_URL
-        sync: false            # e.g. https://kinorafilm.com (or the onrender.com URL at first)
+        sync: false
+      - key: EXPERIMENTS
+        sync: false            # A/B tests to run, e.g. landing_headline (all off when empty); results in /admin            # e.g. https://kinorafilm.com (or the onrender.com URL at first)
       - key: SUPPORT_EMAIL
         sync: false            # placeholder support@kinorafilm.com until the mailbox exists
       - key: EMAIL_FROM

@@ -104,22 +104,33 @@ export const ANALYTICS_EVENTS = [
   "checkout_start",
   "purchase_complete",
   "feedback_sent",
+  // A/B experiments (shared/experiments.ts): sent once per browser per experiment, with experiment + variant.
+  "experiment_exposure",
 ] as const;
 export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[number];
+/** The product events shown as counts and funnel steps in /admin (exposures have their own section). */
+export const FUNNEL_EVENTS = ANALYTICS_EVENTS.filter((n) => n !== "experiment_exposure") as Exclude<AnalyticsEventName, "experiment_exposure">[];
 
 export const analyticsEvents = pgTable("analytics_events", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   anonId: text("anon_id").notNull(),
   path: text("path"),
+  // Set on experiment_exposure events only.
+  experiment: text("experiment"),
+  variant: text("variant"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+const EXP_ID_RE = /^[a-z0-9_]{1,40}$/;
 export const analyticsEventSchema = z.object({
   name: z.enum(ANALYTICS_EVENTS),
   anonId: z.string().trim().regex(/^[A-Za-z0-9-]{8,64}$/, "anonId must be 8-64 letters, digits or dashes"),
   path: z.string().max(80).regex(/^\/[A-Za-z0-9/_.\-]*$/).optional(),
-});
+  // Checked against shared/experiments.ts by the server route.
+  experiment: z.string().regex(EXP_ID_RE).optional(),
+  variant: z.string().regex(EXP_ID_RE).optional(),
+}).refine((e) => (e.name === "experiment_exposure") === !!(e.experiment && e.variant), { message: "experiment and variant go with experiment_exposure only" });
 export type AnalyticsEventInput = z.infer<typeof analyticsEventSchema>;
 
 // The iPhone beta waitlist: email, what they shoot on, an optional handle.

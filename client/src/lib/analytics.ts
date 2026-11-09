@@ -18,6 +18,7 @@ export const EVENTS = [
   "checkout_start",
   "purchase_complete",
   "feedback_sent",
+  "experiment_exposure",
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 
@@ -72,14 +73,15 @@ function markSeen(name: string) {
  * Count one event. `once` counts it at most once per browser (first look,
  * first export). Never throws and never blocks the UI.
  */
-export function track(name: EventName, opts: { once?: boolean } = {}): void {
+export function track(name: EventName, opts: { once?: boolean; experiment?: string; variant?: string } = {}): void {
   try {
     if (trackingRefused() || isPreviewBuild()) return;
     if (opts.once) {
       if (seen(name)) return;
       markSeen(name);
     }
-    const body = JSON.stringify({ name, anonId: anonId(), path: location.pathname.slice(0, 80) });
+    const exp = opts.experiment && opts.variant ? { experiment: opts.experiment, variant: opts.variant } : {};
+    const body = JSON.stringify({ name, anonId: anonId(), path: location.pathname.slice(0, 80), ...exp });
     void fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true, credentials: "omit" }).catch(() => {});
   } catch { /* counting must never break the app */ }
 }

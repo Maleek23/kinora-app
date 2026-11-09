@@ -12,6 +12,8 @@ import { ShootDial } from "./landing/ShootDial";
 import { useNear, useReducedMotion } from "./landing/motion";
 import { Waitlist } from "./landing/Waitlist";
 import { track } from "@/lib/analytics";
+import { useVariant } from "@/lib/experiments";
+import { EXPERIMENT_COPY } from "@shared/experiments";
 
 // The live parts carry the engine, so they load only as you get near them.
 const Darkroom = lazy(() => import("./landing/Darkroom"));
@@ -103,6 +105,9 @@ function RawCompare() {
 
 export default function Landing() {
   const reduce = useReducedMotion();
+  // A/B experiments (shared/experiments.ts); the default variants are today's copy.
+  const headline = useVariant("landing_headline");
+  const cta = useVariant("landing_cta");
   useGrainTexture();
   useEffect(() => {
     document.title = "Kinora · film looks for photo and video";
@@ -137,13 +142,13 @@ export default function Landing() {
           <p className="kf-edge kf-edge-top kf-mono" aria-hidden><span>KINORA K-1</span><span>▸ 35</span><span>▸ FR 8785</span><span className="kf-edge-r">12A</span></p>
           <div className="kf-hero-copy">
             <p className="kf-eyebrow-hero kf-mono">For iPhone, DJI and RAW shooters<span className="kf-eyebrow-more"> · LUTs for Resolve and CapCut</span></p>
-            <h1 id="kf-hero-title">Every frame, developed through&nbsp;film.</h1>
+            <h1 id="kf-hero-title" data-variant={headline}>{EXPERIMENT_COPY.landing_headline[headline]}</h1>
             <p className="kf-lede">
               Kinora models how a negative takes in light and how a print gives it back, then runs that on your
               photos, your footage and your iPhone's viewfinder. Your editor gets the same look as a LUT.
             </p>
             <div className="kf-cta">
-              <Link href="/develop" className="kf-btn" onClick={() => track("open_kinora_click")} data-testid="landing-open">Develop a photo, free</Link>
+              <Link href="/develop" className="kf-btn" onClick={() => track("open_kinora_click")} data-testid="landing-open" data-variant={cta}>{EXPERIMENT_COPY.landing_cta[cta]}</Link>
               <a href="#beta" className="kf-btn-line" onClick={e => jump(e, "beta")} data-testid="landing-beta">Get the iPhone beta</a>
               <a href="#darkroom" className="kf-btn-quiet" onClick={e => jump(e, "darkroom")} data-testid="landing-how">
                 Try it live <span aria-hidden>↓</span>
@@ -339,7 +344,7 @@ export default function Landing() {
             <h2 id="kf-close-title">Load a roll.</h2>
             <p className="kf-sub">Develop runs in your browser. Photos stay on your device, and you don't need an account to start.</p>
             <nav className="kf-close-links" aria-label="Start">
-              <Link href="/develop" className="kf-btn" onClick={() => track("open_kinora_click")} data-testid="landing-open-2">Develop a photo, free</Link>
+              <Link href="/develop" className="kf-btn" onClick={() => track("open_kinora_click")} data-testid="landing-open-2">{EXPERIMENT_COPY.landing_cta[cta]}</Link>
               <Link href="/look-lab" className="kf-btn-line" data-testid="landing-looklab">Match a look in Look Lab</Link>
               <Link href="/guides" className="kf-link">Guides <span aria-hidden>→</span></Link>
             </nav>

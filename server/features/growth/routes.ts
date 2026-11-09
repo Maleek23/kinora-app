@@ -1,6 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import rateLimit from "express-rate-limit";
-import { ANALYTICS_EVENTS, analyticsEventSchema, waitlistSignupSchema, type User } from "@shared/schema";
+import { ANALYTICS_EVENTS, FUNNEL_EVENTS, analyticsEventSchema, waitlistSignupSchema, type User } from "@shared/schema";
+import { EXPERIMENTS, EXPERIMENT_IDS, activeExperiments, compareProportions, isExperimentId, isVariantOf } from "@shared/experiments";
 import { isAdminEmail } from "../../core/admins";
 import { growthStore, type DayCounts } from "./store";
 import { logger } from "../../utils/logger";
@@ -49,12 +50,22 @@ const clampDays = (v: unknown) => Math.min(365, Math.max(1, Number.parseInt(Stri
  *   POST /api/waitlist             join the iPhone beta list (201 created, 200 duplicate)
  *   GET  /api/admin/growth         admin: daily event counts and waitlist size
  *   GET  /api/admin/growth.csv     admin: ?kind=events|waitlist CSV export
+ *   GET  /api/experiments          which A/B experiments are on (shared/experiments.ts, EXPERIMENTS env)
+ *   GET  /api/admin/experiments    admin: exposures, conversions, rate and a z-test per experiment
  */
+export const currentExperiments = () => activeExperiments({ EXPERIMENTS: process.env.EXPERIMENTS, EXPERIMENTS_OFF: process.env.EXPERIMENTS_OFF });
 export function registerGrowthRoutes(app: Express) {
   app.post("/api/events", eventLimiter, async (req, res) => {
     if (refusesTracking(req)) return res.status(204).end();
     const parsed = analyticsEventSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Unknown event." });
+    // Exposures only for experiments that are on, with a variant they actually have.
+    if (parsed.data.name === "experiment_exposure") {
+      const { experiment, variant } = parsed.data;
+      if (!isExperimentId(experiment) || !isVariantOf(experiment, variant) || !currentExperiments().includes(experiment)) {
+        return res.status(400).json({ error: "Unknown experiment." });
+      }
+    }
     try {
       await growthStore.addEvent(parsed.data);
     } catch (error) {
@@ -83,17 +94,40 @@ export function registerGrowthRoutes(app: Express) {
   app.get("/api/admin/growth", requireAdmin, async (req, res) => {
     const days = clampDays(req.query.days);
     const [daily, list] = await Promise.all([growthStore.dailyCounts(days), growthStore.waitlist()]);
-    const totals = Object.fromEntries(ANALYTICS_EVENTS.map((n) => [n, daily.reduce((a, d) => a + d[n], 0)]));
+    const totals = Object.fromEntries(FUNNEL_EVENTS.map((n) => [n, daily.reduce((a, d) => a + d[n], 0)]));
     const byDevice: Record<string, number> = {};
     for (const r of list) byDevice[r.device] = (byDevice[r.device] ?? 0) + 1;
     const since = Date.now() - days * 86400000;
     res.json({
       days,
-      events: ANALYTICS_EVENTS,
+      events: FUNNEL_EVENTS,
       daily,
       totals,
       waitlist: { count: list.length, inRange: list.filter((r) => r.createdAt.getTime() >= since).length, byDevice },
     });
+  });
+
+  app.get("/api/experiments", (_req, res) => {
+    // Short cache: turning one on or off takes effect within a minute.
+    res.set("Cache-Control", "public, max-age=60").json({ active: currentExperiments() });
+  });
+
+  app.get("/api/admin/experiments", requireAdmin, async (_req, res) => {
+    const active = currentExperiments();
+    const experiments = await Promise.all(EXPERIMENT_IDS.map(async (id) => {
+      const def = EXPERIMENTS[id];
+      const counts = await growthStore.experimentCounts(id, def.conversion);
+      const variants = def.variants.map((v) => {
+        const c = counts[v] ?? { exposures: 0, conversions: 0 };
+        return { variant: v, isDefault: v === def.variants[0], ...c, rate: c.exposures ? c.conversions / c.exposures : 0 };
+      });
+      const control = variants[0];
+      return {
+        id, title: def.title, hypothesis: def.hypothesis, conversion: def.conversion, active: active.includes(id),
+        variants: variants.map((v) => ({ ...v, comparison: v.isDefault ? null : compareProportions(control.conversions, control.exposures, v.conversions, v.exposures) })),
+      };
+    }));
+    res.set("Cache-Control", "no-store").json({ experiments });
   });
 
   app.get("/api/admin/growth.csv", requireAdmin, async (req, res) => {

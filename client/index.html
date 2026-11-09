@@ -68,6 +68,13 @@
     <script>
       (function () {
         var p = location.pathname;
+        // A/B experiment config (client/src/lib/experiments.ts): fetch it alongside the app script on the pages that use it.
+        var optOut = navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true;
+        if (!optOut && (p === "/" || p === "/welcome" || p === "/upgrade")) {
+          var e = document.createElement("link");
+          e.rel = "preload"; e.as = "fetch"; e.href = "/api/experiments"; e.crossOrigin = "anonymous";
+          document.head.appendChild(e);
+        }
         if (p !== "/" && p !== "/welcome") return;
         var add = function (set, media) {
           var l = document.createElement("link");

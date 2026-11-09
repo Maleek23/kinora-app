@@ -4,6 +4,7 @@ import { Check, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { track } from "@/lib/analytics";
+import { useVariant } from "@/lib/experiments";
 import { PackCards } from "@/components/shop/PackCards";
 import {
   TIER_CONFIG,
@@ -30,7 +31,9 @@ export default function Upgrade() {
   const { user, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const [interval, setBilling] = useState<BillingInterval>("year");
+  // A/B experiment: which billing period is preselected (default: yearly, as before).
+  const billingFirst = useVariant("plans_billing_default");
+  const [interval, setBilling] = useState<BillingInterval>(billingFirst === "monthly_first" ? "month" : "year");
   const [pending, setPending] = useState<TierType | null>(null);
   const [error, setError] = useState<string | null>(null);
 

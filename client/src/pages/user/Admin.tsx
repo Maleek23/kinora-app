@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { AdminBeta } from "./AdminBeta";
+import { AdminExperiments } from "./AdminExperiments";
 
 type EventName = "landing_view" | "open_kinora_click" | "first_look_applied" | "first_export" | "waitlist_signup" | "pack_download" | "plans_view" | "checkout_start" | "purchase_complete" | "feedback_sent";
 type Day = { day: string; visitors: number } & Record<EventName, number>;
@@ -104,6 +105,8 @@ export default function Admin() {
       </section>
 
       <AdminBeta />
+
+      <AdminExperiments />
 
       <section aria-labelledby="admin-funnel" className="space-y-3">
         <h3 id="admin-funnel" className="k-section-title">Last {data.days} days</h3>

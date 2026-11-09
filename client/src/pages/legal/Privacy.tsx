@@ -136,6 +136,12 @@ export default function Privacy() {
                 IP address or photos. If your browser sends Do Not Track or Global Privacy Control, nothing
                 is counted at all. Clearing your site data resets the ID.
               </p>
+              <p>
+                Sometimes we test two versions of a page, such as two headlines. The same random ID picks which
+                version you see, and we count which version was shown and whether it was followed by a click
+                or checkout. With Do Not Track or Global Privacy Control you always see the usual version and
+                nothing is counted.
+              </p>
               <h3 id="waitlist" className="pt-2 font-medium text-foreground">iPhone beta waitlist</h3>
               <p>
                 If you join the iPhone beta list, we keep your email, what you shoot on and the handle you
