@@ -3,6 +3,8 @@
  * shooting (persists across reloads), the light meter, and tactile feedback.
  */
 
+import { cue } from "../sound";
+
 // ---------------------------------------------------------------- roll
 
 export interface Roll {
@@ -178,25 +180,8 @@ export function meterFrame(data: Uint8ClampedArray, w: number, h: number, point?
 
 // ---------------------------------------------------------------- tactile feedback
 
-const CLICK_KEY = "kinora.shootClick";
-export const clickSound = {
-  enabled(): boolean { try { return localStorage.getItem(CLICK_KEY) === "1"; } catch { return false; } },
-  set(on: boolean) { try { localStorage.setItem(CLICK_KEY, on ? "1" : "0"); } catch { /* ignore */ } },
-};
-
-let audio: AudioContext | null = null;
-/** A detent: a short vibration where the device supports it, and an optional soft click. */
-export function tick(strong = false) {
-  try { navigator.vibrate?.(strong ? 14 : 6); } catch { /* not supported */ }
-  if (!clickSound.enabled()) return;
-  try {
-    audio ??= new AudioContext();
-    const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
-    o.type = "square"; o.frequency.value = strong ? 1800 : 2600;
-    g.gain.setValueAtTime(strong ? 0.05 : 0.025, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
-    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.03);
-  } catch { /* audio blocked */ }
-}
+/** A dial detent: a short haptic and a soft click, as the Shoot sound setting says (see lib/sound.ts). */
+export function tick(strong = false) { cue(strong ? "detentStrong" : "detent"); }
 
 // ---------------------------------------------------------------- reel + diary
 

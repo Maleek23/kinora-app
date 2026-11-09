@@ -7,6 +7,8 @@ import { ExposureDial, LookDial } from "./ShootDials";
 import { finishLabRoll, labPrefs, labRollFrom, rolls, surpriseLook, tick, type LabTime, type Roll } from "@/lib/lab/shoot";
 import { labRolls } from "@/lib/lab/gallery";
 import { LabTimePicker } from "./LabTime";
+import { SoundButton } from "./SoundSettings";
+import { cue } from "@/lib/sound";
 import { LOOKS } from "@/lib/lab/pipeline";
 import type { CaptureOpts } from "./Camera";
 import { KinoraCamera, readNativeFile, type CameraCapabilities, type CaptureFormat, type Lens } from "@/lib/native/camera";
@@ -118,7 +120,7 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
   const finishRoll = async () => {
     if (!roll) return;
     rolls.save(null); const id = roll.id, had = roll.count > 0; setRoll(null);
-    if (had) { await labRolls.put(finishLabRoll(labRollFrom(roll), Date.now())); onRollDone?.(id); }
+    if (had) { await labRolls.put(finishLabRoll(labRollFrom(roll), Date.now())); cue("rewind"); onRollDone?.(id); }
     else labRolls.remove(id);
   };
 
@@ -136,9 +138,10 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
         const n = roll.count + 1;
         onCapture(blob, shot, { stay: true, rollId: roll.id, rollName: roll.name, name: `${roll.name} · ${String(n).padStart(2, "0")}` });
         const next = { ...roll, count: n };
-        if (n >= roll.size) { await labRolls.put(finishLabRoll(labRollFrom(next), Date.now())); rolls.save(null); setRoll(null); onRollDone?.(roll.id); }
-        else { rolls.save(next); setRoll(next); labRolls.put(labRollFrom(next)); }
-      } else onCapture(blob, shot);
+        // iOS plays its own shutter sound for a capture, so Kinora adds only the advance and rewind
+        if (n >= roll.size) { await labRolls.put(finishLabRoll(labRollFrom(next), Date.now())); rolls.save(null); setRoll(null); cue("rewind"); onRollDone?.(roll.id); }
+        else { rolls.save(next); setRoll(next); labRolls.put(labRollFrom(next)); cue("advance"); }
+      } else { onCapture(blob, shot); cue("advance"); }
       if (r.gradedSaved) flash("Graded copy saved to Photos · RAW kept in Develop");
     } catch (e) { setError((e as Error).message || "The photo couldn't be taken."); }
     finally { setBusy(null); }
@@ -168,12 +171,13 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
       {error && <p className="glass absolute inset-x-6 top-1/3 rounded-[12px] p-4 text-center text-sm" role="alert">{error}</p>}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
-        <div className="flex items-center gap-2">
+        <div className="relative z-30 flex items-center gap-2">
           <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
           <button type="button" onClick={() => setLiveLook(x => !x)} aria-pressed={liveLook}
             className="glass pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm">
             {liveLook ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}{liveLook ? "Look live" : "See it after"}
           </button>
+          <div className="glass pointer-events-auto rounded-full"><SoundButton /></div>
           {mode !== "video" && (
             <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1" role="radiogroup" aria-label="Capture format">
               {formats.map(f => (

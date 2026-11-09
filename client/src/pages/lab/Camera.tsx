@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Layers, Eye, EyeOff, ChevronLeft, ChevronRight, Film, Music, Shuffle, Volume2, VolumeX } from "lucide-react";
+import { cue } from "@/lib/sound";
+import { SoundButton } from "./SoundSettings";
 import { DEFAULT_PARAMS, LOOKS, bakeHeadLut, bakeLut, needsHeadLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
 import { SectionChips, surpriseStyle, type LookFilter } from "./SectionChips";
 import { textureState } from "@/lib/lab/texture";
@@ -7,7 +9,7 @@ import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame, recorderFormat } from "@/lib/lab/video";
 import { makeReel } from "@/lib/lab/reel";
 import { download } from "@/lib/lab/looklib";
-import { DIARY_ID, clickSound, dayKey, dayLabel, finishLabRoll, labPrefs, labRollFrom, meterFrame, reelPrefs, rolls, surpriseLook, tick, type LabTime, type MeterReading, type Roll } from "@/lib/lab/shoot";
+import { DIARY_ID, dayKey, dayLabel, finishLabRoll, labPrefs, labRollFrom, meterFrame, reelPrefs, rolls, surpriseLook, tick, type LabTime, type MeterReading, type Roll } from "@/lib/lab/shoot";
 import { labRolls } from "@/lib/lab/gallery";
 import { LabTimePicker } from "./LabTime";
 import { TextOptions } from "./ReelOptions";
@@ -16,7 +18,7 @@ import { ExposureDial, LightMeter, LookDial, ModeSwitch, type ShootMode } from "
 import { isNativeCamera } from "@/lib/native/camera";
 import { NativeCameraView } from "./NativeCamera";
 import { useCameraLookStrip } from "./cameraLooks";
-import { haptic, shutter } from "@/lib/motion";
+import { shutter } from "@/lib/motion";
 import { FrameCounter } from "@/components/motion/Film";
 
 /** Frames shot this browser session in Photo mode (each shot opens in Develop, so it outlives the camera). */
@@ -93,7 +95,6 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const [roll, setRoll] = useState<Roll | null>(() => rolls.current());
   const [meter, setMeter] = useState<MeterReading | null>(null);
   const meterPoint = useRef<[number, number] | null>(null);
-  const [click, setClick] = useState(() => clickSound.enabled());
 
   // In Roll mode the roll decides the look, and "see it after" keeps the viewfinder neutral
   const shotLook = mode === "roll" && roll ? roll.look : look;
@@ -199,7 +200,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
 
   const shoot = async () => {
     const v = videoRef.current; if (!v || busy) return;
-    tick(true);
+    cue("shutter");
     // Blades close and open, then the flash; the transport advances once the frame is safe
     shutter(shutterRef.current);
     setFlash(true); setTimeout(() => setFlash(false), 120);
@@ -212,13 +213,13 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
         if (n >= roll.size) {
           // the last frame: the roll goes to the lab (or straight to the contact sheet)
           await labRolls.put(finishLabRoll(labRollFrom(next), Date.now()));
-          rolls.save(null); setRoll(null); onRollDone?.(roll.id);
-        } else { rolls.save(next); setRoll(next); labRolls.put(labRollFrom(next)); }
+          rolls.save(null); setRoll(null); cue("rewind"); onRollDone?.(roll.id);
+        } else { rolls.save(next); setRoll(next); labRolls.put(labRollFrom(next)); cue("advance"); }
       } else {
         setFrameNo(sessionFrames.add());
         onCapture(blob, shotParams());
+        cue("advance");
       }
-      haptic("advance");
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(null); }
   };
@@ -238,7 +239,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const finishRoll = async () => {
     if (!roll) return;
     rolls.save(null); const id = roll.id; setRoll(null);
-    if (roll.count > 0) { await labRolls.put(finishLabRoll(labRollFrom(roll), Date.now())); onRollDone?.(id); }
+    if (roll.count > 0) { await labRolls.put(finishLabRoll(labRollFrom(roll), Date.now())); cue("rewind"); onRollDone?.(id); }
     else labRolls.remove(id);
   };
 
@@ -394,7 +395,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
       {/* top bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
         {/* wraps on narrow phones (photo mode needs ~440 px in one row), so nothing is squashed or pushed off-screen */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="relative z-30 flex flex-wrap items-center gap-2">
           <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
           <div className="pointer-events-auto"><ModeSwitch value={mode} onChange={changeMode} disabled={recording} /></div>
           <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1">
@@ -410,8 +411,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
                 <Layers className="h-4 w-4" /> Merge
               </button>
             )}
-            <button type="button" onClick={() => { const n = !click; setClick(n); clickSound.set(n); if (n) tick(true); }} aria-pressed={click} aria-label={click ? "Dial sounds on" : "Dial sounds off"}
-              className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10">{click ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
+            <SoundButton />
           </div>
         </div>
         <div className="pointer-events-auto self-start"><LightMeter reading={meter} /></div>

@@ -232,3 +232,13 @@ Roll mode in Shoot can send a finished roll to the lab before you see it, the ri
 - When it's ready the frames appear, the roll row says it's back, and a notification shows if the person allowed notifications for the site (asked only from the "Tell me when it's ready" button) and Kinora is open. A web page can't wake itself when closed, so otherwise the roll is simply developed the next time Kinora opens. The iPhone app will use local notifications (not built yet).
 - **It's free, and there is no paid skip, ever.** "Develop now" sits in the roll's *Lab settings* for anyone who changes their mind; on a roll still being shot it switches that roll back to showing frames as they're shot.
 - Stored on the device next to the gallery (IndexedDB store `rolls`, database version 4: id, lab time, frames, finished and ready times), so the wait works offline. Logic and tests: `client/src/lib/lab/shoot.ts`, `shoot.test.ts`.
+
+## Shoot sounds
+
+Shoot has its own sounds: a mechanical **shutter** click (two curtains and a low body thump), the **film-advance** ratchet after each frame, a **rewind** whirr when a roll is finished, and soft dial detents. They're synthesised with WebAudio from noise and tones each time they play (`client/src/lib/sound.ts`), so nothing is recorded or licensed.
+
+- One setting, from the speaker button in Shoot's top bar: **Off** (no sound, no vibration), **Haptics only** (振動のみ), **Quiet** (静音, the default) and **Normal** (標準). It's saved on the device (`kinora.sound`). Quiet is the default because Japanese reviews of camera apps keep complaining about loud shutters that can't be turned down; muting is two taps.
+- Device mute: on Safari 17+ the audio session is set to *ambient*, so the iPhone's silent switch mutes it; everywhere else the browser's volume and mute apply, and nothing plays while the page is hidden.
+- Sound is separate from reduced motion: reduced motion stops movement, the sound setting decides sound and vibration.
+- Haptics use `navigator.vibrate` (Android, Chrome); iOS Safari has no web vibration, so on iPhone the web app's haptics-only mode is silent.
+- In the iPhone app's RAW camera, iOS plays its own shutter sound for every capture, and in Japan the system requires it, so Kinora adds only the advance and rewind there and can't make that shutter quieter.
