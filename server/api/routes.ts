@@ -28,6 +28,7 @@ import { registerCommerceRoutes, registerStripeWebhook } from "../features/comme
 import { warmPackCache } from "../features/commerce/packs";
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
+import { registerEmailSequenceRoutes, startEmailWorker } from "../features/email/sequences";
 
 // Configure multer with file validation
 const upload = multer({ 
@@ -106,6 +107,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerBetaRoutes(app);
   // Channel attribution, onboarding progress and the admin Channels table
   registerChannelRoutes(app);
+  // Sequence emails (waitlist, beta, pack buyers, nudges): unsubscribe, the cron route, the worker
+  registerEmailSequenceRoutes(app);
+  startEmailWorker();
 
   // Get usage statistics for current user
   app.get("/api/usage", requireAuth, async (req, res) => {
@@ -375,6 +379,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await betaStore.forgetUser(user.id);
       const { channelStore } = await import("../features/channels/store");
       await channelStore.detachUser(user.id).catch((e) => logger.error("Account deletion: channel data not cleared", e));
+      const { emailStore } = await import("../features/email/sendStore");
+      await emailStore.cancelPending({ userId: user.id }, "account deleted").catch(() => {});
+      if (user.email) await emailStore.cancelPending({ email: user.email.toLowerCase() }, "account deleted").catch(() => {});
       await storage.deleteUser(user.id);
       forgetLifetime(user.id);
       forgetBeta(user.id);

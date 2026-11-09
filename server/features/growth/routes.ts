@@ -5,6 +5,7 @@ import { EXPERIMENTS, EXPERIMENT_IDS, activeExperiments, compareProportions, isE
 import { isAdminEmail } from "../../core/admins";
 import { growthStore, type DayCounts } from "./store";
 import { channelStore } from "../channels/store";
+import { scheduleSequence } from "../email/sequences";
 import { logger } from "../../utils/logger";
 
 /** Do Not Track or Global Privacy Control: the event is dropped, whatever the client did. */
@@ -88,6 +89,8 @@ export function registerGrowthRoutes(app: Express) {
     }
     try {
       const status = await growthStore.addWaitlist(parsed.data);
+      // Waitlist welcome sequence (W1 now, W2 day 3, W3 day 8); idempotent per address.
+      if (status === "created") await scheduleSequence("waitlist", { email: parsed.data.email }).catch((e) => logger.error("[growth] waitlist emails not scheduled", e));
       return res.status(status === "created" ? 201 : 200).json({ status });
     } catch (error) {
       logger.error("[growth] waitlist sign-up failed", error);

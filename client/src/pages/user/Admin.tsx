@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { AdminBeta } from "./AdminBeta";
 import { AdminExperiments } from "./AdminExperiments";
 import { AdminChannels } from "./AdminChannels";
+import { AdminEmails } from "./AdminEmails";
 
 type EventName = "landing_view" | "open_kinora_click" | "first_look_applied" | "first_export" | "waitlist_signup" | "pack_download" | "plans_view" | "checkout_start" | "purchase_complete" | "feedback_sent"
   | "sign_up" | "export_prompt_view" | "export_prompt_click" | "plans_sheet_view" | "plans_sheet_click";
@@ -116,6 +117,8 @@ export default function Admin() {
       <AdminBeta />
 
       <AdminExperiments />
+
+      <AdminEmails />
 
       <section aria-labelledby="admin-funnel" className="space-y-3">
         <h3 id="admin-funnel" className="k-section-title">Last {data.days} days</h3>

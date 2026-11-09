@@ -289,6 +289,38 @@ export const userProgress = pgTable("user_progress", {
   plansSheetAt: timestamp("plans_sheet_at"),
 });
 
+/** Scheduled and sent sequence emails. dedupe_key is unique, so nothing is sent twice. */
+export const emailSends = pgTable("email_sends", {
+  id: serial("id").primaryKey(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  userId: integer("user_id"),
+  email: text("email").notNull(),
+  sequence: text("sequence").notNull(),
+  template: text("template").notNull(),
+  dueAt: timestamp("due_at").notNull(),
+  status: text("status").notNull().default("pending"), // pending | sending | sent | skipped | failed
+  attempts: integer("attempts").notNull().default(0),
+  lockedAt: timestamp("locked_at"),
+  sentAt: timestamp("sent_at"),
+  providerId: text("provider_id"),
+  error: text("error"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/** Addresses that unsubscribed from sequence emails (transactional receipts still go). */
+export const emailSuppressions = pgTable("email_suppressions", {
+  email: text("email").primaryKey(),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/** A lease so only one server process runs the email worker at a time. */
+export const workerLocks = pgTable("worker_locks", {
+  name: text("name").primaryKey(),
+  holder: text("holder").notNull(),
+  until: timestamp("until").notNull(),
+});
+
 // LUT Analysis Response Schema
 export const lutAnalysisSchema = z.object({
   dominantColors: z.array(z.object({

@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { scheduleSequence } from "../email/sequences";
 import type { Express, Request, Response, NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
@@ -139,6 +140,8 @@ export function registerBetaRoutes(app: Express) {
     if (result === "ok" || result === "already_yours") {
       await betaStore.join(user.id, code);
       forgetBeta(user.id);
+      // Beta onboarding emails B2-B4 (the invite was B1); idempotent per account.
+      if (user.email) await scheduleSequence("beta", { email: user.email, userId: user.id }).catch(() => {});
       return res.json({ state: "joined" });
     }
     const msg = {
