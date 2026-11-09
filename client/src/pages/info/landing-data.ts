@@ -14,7 +14,7 @@ export const TOS_URL = "https://mango.blender.org/";
 export const RAWPIXLS_URL = "https://raw.pixls.us/";
 
 /** Library size (styles in pipeline.ts / styles.ts, film looks in FILM_LOOKS). */
-export const COUNTS = { styles: 92, families: 9, filmStocks: 37, negatives: 28, prints: 5, cameraInputs: 14 } as const;
+export const COUNTS = { styles: 95, families: 9, filmStocks: 37, negatives: 28, prints: 5, cameraInputs: 14 } as const;
 
 /** Frames the live darkroom develops (Tears of Steel 4K master; the code is the frame number). */
 export interface LiveFrame { id: string; label: string; code: string; alt: string; focus: number; neg: string; print: string }
@@ -68,8 +68,8 @@ export const LIBRARY: { id: string; name: string; family: string }[] = [
 ];
 
 export const FAMILIES: [string, number][] = [
-  ["Film", 11], ["Cinema", 16], ["Cine Print", 19], ["Digital eras", 9], ["Photo genres", 8],
-  ["Creator", 5], ["Regional", 6], ["Light & time", 8], ["Art & print", 10],
+  ["Film", 11], ["Cinema", 17], ["Cine Print", 19], ["Digital eras", 9], ["Photo genres", 8],
+  ["Creator", 6], ["Regional", 6], ["Light & time", 9], ["Art & print", 10],
 ];
 
 /** Camera log inputs (logspaces.ts), grouped by maker as people look for them. */

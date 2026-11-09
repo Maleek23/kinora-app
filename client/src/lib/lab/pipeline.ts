@@ -11,7 +11,7 @@ import { DEFAULT_SCENE_K, applyMatrix, filmBalanceMatrix, stockBalanceK } from "
 import { fitToGamut } from "./logspaces";
 import { gradePre, gradePost, type Grade } from "./grade";
 import { skinLine, skinSettings } from "./skincore";
-import { STYLE_RECIPES, type StyleFamily } from "./styles";
+import { STYLE_RECIPES, type Season, type StyleFamily } from "./styles";
 import { bakeFilmLut, sampleFilmLut, simulateFilm, peekFilmLut, resolveChain, FILM_STOCKS, PRINT_LAB_NEGATIVES, COLOR_PRINTS, BW_PRINT, isBwFilm, type FilmStockId, type FilmOptions } from "./filmsim/sim";
 
 export type Vec3 = [number, number, number];
@@ -227,6 +227,9 @@ export interface Stock {
   grade?: Grade;
   /** Styles: which family of the library the style belongs to. */
   family?: StyleFamily;
+  /** Styles: the Japanese name shown alongside, and the season a seasonal look belongs to. */
+  nameJa?: string;
+  season?: Season;
   /** Shoulder hardness (0 = film's soft tanh shoulder, 1 = close to a digital clip). */
   knee?: number;
   contrast: number;      // overall slope of the characteristic curve
@@ -438,7 +441,7 @@ const BODIES: Stock[] = [
 const STYLES: Stock[] = STYLE_RECIPES.map(r => {
   const base = [...FILM_LOOKS, ...DIGITAL, NEUTRAL, ...CLASSIC.map(s => ({ ...s, group: "Classic" as const }))].find(l => l.id === r.base);
   if (!base) throw new Error(`Style ${r.id}: unknown base ${r.base}`);
-  const st: Stock = { ...base, id: r.id, name: r.name, note: r.note, section: "Styles", family: r.family, baseId: r.base, grade: r.grade, skinDeep: undefined,
+  const st: Stock = { ...base, id: r.id, name: r.name, note: r.note, section: "Styles", family: r.family, baseId: r.base, grade: r.grade, skinDeep: undefined, nameJa: r.nameJa, season: r.season,
     preset: { ...r.preset, grade: r.grade } };
   // Print Lab recipe: the style's own negative, print and process. The base look's
   // display finish is tuned to its own negative and print, so it goes when either changes.

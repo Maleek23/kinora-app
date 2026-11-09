@@ -1,16 +1,22 @@
 import { Shuffle } from "lucide-react";
 import { LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, type LookSection } from "@/lib/lab/pipeline";
-import type { StyleFamily } from "@/lib/lab/styles";
+import { inSeason, type StyleFamily } from "@/lib/lab/styles";
 
 /** The real film stocks, grouped under one "Film" chip with these as sub-chips. */
 export const FILM_SECTIONS: LookSection[] = ["Cinema", "Photo", "Slide & Instant", "Black & White"];
 const FILM_LOOKS = LOOKS_BY_SECTION.filter(g => FILM_SECTIONS.includes(g.section));
 const isFilm = (f: string) => f === "Film" || (FILM_SECTIONS as string[]).includes(f);
 
-/** A section of the look strip, one family of the style library, all film stocks, or every look at once. */
-export type LookFilter = LookSection | "All" | "Film" | `fam:${StyleFamily}`;
+/** A section of the look strip, one family of the style library, all film stocks, the seasonal looks, or every look at once. */
+export type LookFilter = LookSection | "All" | "Film" | "Seasonal" | `fam:${StyleFamily}`;
+/** Seasonal looks, the ones in season this month first. Out of season they stay here and in their family. */
+export const seasonalLooks = (d = new Date()) => {
+  const all = LOOKS.filter(l => l.season);
+  return [...all.filter(l => inSeason(l.season, d)), ...all.filter(l => !inSeason(l.season, d))];
+};
 export const looksFor = (f: LookFilter) => {
   if (f === "All") return LOOKS;
+  if (f === "Seasonal") return seasonalLooks();
   if (f === "Film") return FILM_LOOKS.flatMap(g => g.looks);
   if (f.startsWith("fam:")) return STYLES_BY_FAMILY.find(g => g.family === f.slice(4))?.looks ?? LOOKS;
   return LOOKS_BY_SECTION.find(g => g.section === f)?.looks ?? LOOKS;
@@ -26,8 +32,13 @@ const tid = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-");
 export function SectionChips({ value, onChange, dark = false, onSurprise }: { value: LookFilter; onChange: (s: LookFilter) => void; dark?: boolean; onSurprise?: () => void }) {
   const rest = LOOKS_BY_SECTION.filter(g => !FILM_SECTIONS.includes(g.section)).map(g => ({ section: g.section as LookFilter, count: g.looks.length }));
   const film = { section: "Film" as LookFilter, count: FILM_LOOKS.reduce((n, g) => n + g.looks.length, 0) };
-  // All, Signature, Film, Styles, Bodies, …
-  const all: { section: LookFilter; count: number }[] = [{ section: "All", count: LOOKS.length }, ...rest.slice(0, 1), film, ...rest.slice(1)];
+  // All, Signature, Film, Styles, Bodies, …; Seasonal comes second while something is in season, last otherwise
+  const seasonal = seasonalLooks();
+  const live = seasonal.filter(l => inSeason(l.season)).length;
+  const seasonChip = seasonal.length ? [{ section: "Seasonal" as LookFilter, count: seasonal.length }] : [];
+  const all: { section: LookFilter; count: number }[] = live
+    ? [{ section: "All", count: LOOKS.length }, ...seasonChip, ...rest.slice(0, 1), film, ...rest.slice(1)]
+    : [{ section: "All", count: LOOKS.length }, ...rest.slice(0, 1), film, ...rest.slice(1), ...seasonChip];
   const inStyles = value === "Styles" || value.startsWith("fam:");
   const inFilm = isFilm(value);
   const pill = (on: boolean) => dark
@@ -42,11 +53,17 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
             <button key={section} type="button" role="tab" aria-selected={on} onClick={() => onChange(section)}
               data-testid={`look-section-${tid(section)}`}
               className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 text-sm transition-colors duration-150 ${pill(on)}`}>
-              {section} <span className="opacity-60">{count}</span>
+              {section === "Seasonal" ? <>Seasonal<span lang="ja" className="ml-1 opacity-70">季節</span></> : section} <span className="opacity-60">{count}</span>
             </button>
           );
         })}
       </div>
+      {value === "Seasonal" && (
+        <p className={`px-1 text-xs ${dark ? "text-white/70" : "text-[var(--lab-muted)]"}`} data-testid="look-seasonal-note">
+          {live ? `In season now: ${seasonal.filter(l => inSeason(l.season)).map(l => `${l.nameJa ? `${l.nameJa} ` : ""}${l.name} (${l.season!.label})`).join(", ")}.` : "Nothing is in season this month. Seasonal looks stay in your library all year."}
+          {" "}{seasonal.filter(l => !inSeason(l.season)).map(l => `${l.name}: ${l.season!.label}`).join(" · ")}
+        </p>
+      )}
       {inFilm && (
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Film types" data-testid="look-film-types">
           {FILM_LOOKS.map(({ section, looks }) => {

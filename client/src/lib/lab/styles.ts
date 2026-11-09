@@ -8,7 +8,9 @@
  * same LUT as the film, so LUT and log exports carry the style's colour.
  *
  * Names are Kinora's own and describe colour, light and era. Regional styles
- * describe colour habits only.
+ * describe colour habits only. A few looks carry a Japanese name too (nameJa),
+ * and seasonal ones a season: they're featured in season and stay in the
+ * library all year.
  *
  * The deliberately extreme styles (Cross Process, Day for Night, Music Video
  * Neon, Neon Night, Infrared Glow) bring a modest skin Protect (see skin.ts):
@@ -21,8 +23,16 @@ import type { FilmOptions } from "./filmsim/sim";
 export const STYLE_FAMILIES = ["Film", "Cinema", "Cine Print", "Digital eras", "Photo genres", "Creator", "Regional", "Light & time", "Art & print"] as const;
 export type StyleFamily = typeof STYLE_FAMILIES[number];
 
+/** A seasonal look: when it's in season (local months, 1–12). It stays in the library all year. */
+export interface Season { label: "Spring" | "Summer" | "Autumn" | "Winter"; ja: string; months: number[] }
+export const SPRING: Season = { label: "Spring", ja: "春", months: [3, 4, 5] };
+
 export interface StyleRecipe {
   id: string; name: string; family: StyleFamily; note: string;
+  /** The look's Japanese name, shown alongside (the name itself stays ASCII for LUT files). */
+  nameJa?: string;
+  /** Seasonal looks are featured in season (the Seasonal chip). */
+  season?: Season;
   /** The look the style develops on. */
   base: string;
   grade: Grade;
@@ -44,6 +54,10 @@ const S = (id: string, name: string, family: StyleFamily, base: string, note: st
 /** A cine-print recipe: a Print Lab negative + print + process, then a light grade and texture. */
 const P = (id: string, name: string, base: string, note: string, film: FilmOptions, grade: Grade, preset?: Partial<LabParams>): StyleRecipe =>
   ({ id: `style-${id}`, name, family: "Cinema", base, note, film, grade, preset });
+
+/** A Print Lab recipe in any family: negative + print + process, a grade and texture. */
+const PF = (id: string, name: string, family: StyleFamily, base: string, note: string, film: FilmOptions, grade: Grade, preset?: Partial<LabParams>, extra: Partial<StyleRecipe> = {}): StyleRecipe =>
+  ({ id: `style-${id}`, name, family, base, note, film, grade, preset, ...extra });
 
 /**
  * Kinora Cine Print: a camera negative through a projection print and a lab
@@ -194,6 +208,12 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { gain: w(52, 0.18), lift: w(195, 0.12), contrast: 0.2,
       hsl: { blue: hs(-22, 1.25, 1.1), cyan: hs(0, 1.25, 1.1), green: hs(0, 0.85), yellow: hs(0, 0.9), magenta: hs(-10, 0.8), red: hs(8, 1.1) }, skinSafe: true },
     { grain: 0.35, grainSize: 1.15, halation: 0.5, halationRadius: 0.55, skinLine: 0.8, skinWarmth: -0.6 }),
+  PF("tokyo-night-print", "Tokyo Night Print", "Cinema", "film-500t", "Neon city at night, tungsten-balanced: a fast tungsten negative on the standard print, printed cool, a touch magenta and a point light, so warm practicals read white while signs split into cyan and magenta. Deep blacks that keep their detail.",
+    { negative: "kodak5219", print: "kodak2383", printDensity: -1, printTrims: [2, 1.5, -1] },
+    { lift: w(192, 0.18), gamma: w(25, 0.05), gain: w(320, 0.2), contrast: 0.08, cdlSat: 1.1, splitHighlightHue: 320, splitHighlight: 0.5, splitShadowHue: 195, splitShadow: 0.3,
+      hsl: { magenta: hs(0, 1.45), blue: hs(-12, 1.25, 1.05), cyan: hs(0, 1.3), green: hs(30, 0.8), yellow: hs(-8, 0.7), red: hs(-14, 1.05) }, skinSafe: true,
+      curves: { master: c([0, 0], [0.06, 0.045], [0.25, 0.235], [1, 1]) } },
+    { grain: 0.3, grainSize: 1.1, halation: 0.45, halationRadius: 0.5, halationHue: 0.1, bloom: 0.25, skinProtect: 0.3, skinLine: 0.6, skinDeep: 0.7 }),
 
   // ---------------------------------------------------------------- Cine Print
   ...CINE_PRINT,
@@ -268,6 +288,10 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { fade: 0.25, contrast: -0.25, cdlSat: 0.8, lift: w(285, 0.35), gamma: w(300, 0.08), gain: w(40, 0.05) },
     { mist: 0.75, mistSpread: 0.7, glow: 0.4, grain: 0.1 }),
 
+  PF("cine-vlog", "Cine Vlog", "Creator", "film-250d", "シネマ風: one tap of cinema for iPhone and DJI footage. A daylight negative on the standard print, printed light with a touch less green light: gentle contrast, soft highlights that hold phone skies, calm teal shadows, clean whites and even, flattering skin.",
+    { negative: "kodak5207", print: "kodak2383", printDensity: -3, printTrims: [0, -1, 0] },
+    { lift: w(188, 0.34), gamma: w(20, 0.07), gain: w(36, 0.1), contrast: -0.14, blacks: -0.1, cdlSat: 1.02, splitShadowHue: 190, splitShadow: 0.35, hsl: { red: hs(0, 0.88), green: hs(28, 0.6), blue: hs(-8, 0.9), cyan: hs(0, 1.15), yellow: hs(-6, 0.8) }, skinSafe: true },
+    { grain: 0.1, halation: 0.15, rolloff: 0.35, skinLine: 1, skinRange: 0.85, skinWarmth: -0.6, skinDeep: 0.4 }, { nameJa: "シネマ風" }),
   S("bold-pop", "Bold Pop", "Creator", "neutral", "Loud, bright and clean: saturated colour, punchy contrast, cool blue-magenta shadows.",
     { cdlSat: 1.35, contrast: 0.35, whites: 0.15, lift: w(270, 0.15), hsl: { red: hs(-6, 1.2), blue: hs(10, 1.2), yellow: hs(0, 1.15) } },
     { grain: 0 }),
@@ -318,6 +342,11 @@ export const STYLE_RECIPES: StyleRecipe[] = [
   S("dawn", "Dawn Pink", "Light & time", "film-p160", "First light: soft pink-violet highlights, cool blue shadows, low and gentle contrast.",
     { contrast: -0.2, splitHighlightHue: 330, splitHighlight: 0.8, splitShadowHue: 225, splitShadow: 0.7, cdlSat: 0.85, gamma: w(0, 0, 0.1) },
     { glow: 0.2, grain: 0.1 }),
+  PF("sakura-print", "Sakura Print", "Light & time", "film-50d", "桜: spring blossom colour. A fine-grain negative on a lightly flashed soft print, printed light and a little magenta: soft pastel pinks, airy highlights, fresh pale greens and rosy, natural skin. A seasonal look for spring.",
+    { negative: "kodak5203", print: "fuji3513di", printDensity: -4, printTrims: [0, 2, 0], flashPrint: 0.25 },
+    { whites: 0.35, contrast: -0.2, fade: 0.08, cdlSat: 0.88, splitHighlightHue: 345, splitHighlight: 0.4, splitShadowHue: 300, splitShadow: 0.12,
+      hsl: { magenta: hs(0, 1.25, 1.08), red: hs(-8, 0.95, 1.05), green: hs(12, 0.8, 1.12), blue: hs(-8, 0.8, 1.1), yellow: hs(-6, 0.85) }, skinSafe: true },
+    { grain: 0.12, halation: 0.15, glow: 0.15, rolloff: 0.25, skinLine: 0.9, skinRange: 0.8, skinWarmth: 0 }, { nameJa: "桜", season: SPRING }),
 
   // ---------------------------------------------------------------- Art & print
   S("cyanotype", "Cyanotype", "Art & print", "mono", "Iron-blue sun print: Prussian blue shadows to pale cyan-white paper.",
@@ -381,3 +410,6 @@ for (const r of STYLE_RECIPES) {
   if (d) r.preset = { ...r.preset, ...d };
 }
 for (const k of Object.keys(SKIN_DEFAULTS)) if (!STYLE_RECIPES.some(r => r.id === `style-${k}`)) throw new Error(`Skin defaults: unknown style ${k}`);
+
+/** Is a seasonal look in season this month (local)? */
+export const inSeason = (s: Season | undefined, d = new Date()) => !!s && s.months.includes(d.getMonth() + 1);

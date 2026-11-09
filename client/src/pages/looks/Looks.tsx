@@ -6,7 +6,8 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { NAV } from "@/components/layout/nav-items";
 import { canUseAnalyzer, canUseOptimizer, type TierType } from "@shared/tiers";
-import { FILM_SECTIONS } from "@/pages/lab/SectionChips";
+import { FILM_SECTIONS, seasonalLooks } from "@/pages/lab/SectionChips";
+import { inSeason } from "@/lib/lab/styles";
 import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, type CustomLut, type LabParams, type LookSection } from "@/lib/lab/pipeline";
 import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
 import { readKinora, writeKinora } from "@/lib/lab/lookfile";
@@ -40,7 +41,7 @@ interface Entry {
   custom?: CustomLut | null;
 }
 
-type Filter = "all" | "favs" | "mine" | "hidden" | `cat:${string}` | `sec:${string}` | `fam:${string}`;
+type Filter = "all" | "favs" | "mine" | "hidden" | "seasonal" | `cat:${string}` | `sec:${string}` | `fam:${string}`;
 
 export default function Looks() {
   const { user } = useAuth();
@@ -86,7 +87,8 @@ export default function Looks() {
     })),
     ...LOOKS.map(l => ({
       key: lookKey.builtin(l.id), kind: "builtin" as const, id: l.id, name: l.name,
-      sub: l.family ?? sectionOf(l), section: sectionOf(l), family: l.family, params: { ...DEFAULT_PARAMS, look: l.id },
+      // Japanese names and the season ride along in the subtitle (and in search)
+      sub: [l.nameJa, l.family ?? sectionOf(l), l.season?.label].filter(Boolean).join(" · "), section: sectionOf(l), family: l.family, params: { ...DEFAULT_PARAMS, look: l.id },
     })),
   ], [saved]);
 
@@ -99,6 +101,7 @@ export default function Looks() {
     let list = entries.filter(e => (filter === "hidden" ? hidden.has(e.key) : !hidden.has(e.key)));
     if (filter === "favs") list = list.filter(e => favs.has(e.key));
     else if (filter === "mine") list = list.filter(e => e.kind === "saved");
+    else if (filter === "seasonal") { const order = seasonalLooks().map(l => l.id); list = list.filter(e => e.kind === "builtin" && order.includes(e.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); }
     else if (filter.startsWith("cat:")) list = list.filter(e => e.kind === "saved" && e.saved!.category === filter.slice(4));
     else if (filter === "sec:Film") list = list.filter(e => e.kind === "builtin" && !!e.section && FILM_SECTIONS.includes(e.section));
     else if (filter.startsWith("sec:")) list = list.filter(e => e.kind === "builtin" && e.section === filter.slice(4));
@@ -167,10 +170,13 @@ export default function Looks() {
     { f: "all", label: "All", n: counts.all },
     ...(counts.favs ? [{ f: "favs" as Filter, label: "Favourites", n: counts.favs }] : []),
     { f: "mine", label: "My looks", n: counts.mine },
+    // Seasonal: in season it sits up front; out of season it's still here, after the sections
+    ...(seasonalLooks().some(l => inSeason(l.season)) ? [{ f: "seasonal" as Filter, label: "Seasonal 季節", n: seasonalLooks().length }] : []),
     ...categories.filter(c => saved.some(l => l.category === c) || lp.categories.includes(c))
       .map(c => ({ f: `cat:${c}` as Filter, label: c, n: saved.filter(l => l.category === c && !hidden.has(lookKey.saved(l.id))).length })),
     ...(() => { const film = LOOKS_BY_SECTION.filter(g => FILM_SECTIONS.includes(g.section)); return film.length ? [{ f: "sec:Film" as Filter, label: "Film", n: film.reduce((n, g) => n + g.looks.filter(l => !hidden.has(lookKey.builtin(l.id))).length, 0) }] : []; })(),
     ...LOOKS_BY_SECTION.map(g => ({ f: `sec:${g.section}` as Filter, label: g.section === "Black & White" ? "B&W" : g.section, n: g.looks.filter(l => !hidden.has(lookKey.builtin(l.id))).length })),
+    ...(!seasonalLooks().some(l => inSeason(l.season)) && seasonalLooks().length ? [{ f: "seasonal" as Filter, label: "Seasonal 季節", n: seasonalLooks().length }] : []),
     ...(counts.hidden ? [{ f: "hidden" as Filter, label: "Hidden", n: counts.hidden }] : []),
   ];
 

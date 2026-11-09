@@ -242,3 +242,21 @@ Shoot has its own sounds: a mechanical **shutter** click (two curtains and a low
 - Sound is separate from reduced motion: reduced motion stops movement, the sound setting decides sound and vibration.
 - Haptics use `navigator.vibrate` (Android, Chrome); iOS Safari has no web vibration, so on iPhone the web app's haptics-only mode is silent.
 - In the iPhone app's RAW camera, iOS plays its own shutter sound for every capture, and in Japan the system requires it, so Kinora adds only the advance and rewind there and can't make that shutter quieter.
+
+## Three Print Lab looks for Japan, and the Seasonal chip
+
+Three styles built with the engine (Print Lab negative, print and process, then a light grade, texture and skin settings), with Kinora's own names:
+
+| Look | Family | Print Lab | Character |
+|---|---|---|---|
+| **Sakura Print** (桜), seasonal: Spring | Light & time | fine-grain daylight negative, soft print lightly pre-flashed (25%), printed 4 points light and 2 points magenta | soft pastel pinks, airy highlights, fresh pale greens, rosy skin |
+| **Tokyo Night Print** | Cinema | fast tungsten negative, standard print, printed a point light, 2 points cool and 1.5 magenta | tungsten-balanced neon night: warm practicals read white, signs split cyan and magenta, deep blacks that keep detail |
+| **Cine Vlog** (シネマ風) | Creator | daylight negative, standard print, printed 3 points light with 1 point less green light | one-tap cinema for iPhone and DJI clips: gentle contrast, soft highlights, calm teal shadows, even skin |
+
+**Distinctness** (average ΔE00 over the style test photos, the library tool in the scratch `styles/measure.ts`): Tokyo Night Print is 13.2 from Neon Drugstore and 13.2 from Tungsten Night Print (12.9 from Neon Night), and at least 6.2 from every look in the library (nearest: Tungsten Glow). Sakura Print is at least 6.9 from every look (nearest: Bright Korean) and Cine Vlog at least 6.2 (nearest: Faded Summer Print). The three are 11–17 apart from each other.
+
+**Skin** (fair / medium / deep groups of the licensed face set, mean skin hue shift and lightness against neutral): Sakura Print −19° / −9° / −16° (rosier, as a pink look should be), lightness ×1.08 / 1.06 / 1.08; Tokyo Night Print −13° / −8° / −3°, ×0.96 / 0.97 / 0.95; Cine Vlog +24° / +18° / +33° (warmer, the house look's range), ×1.09 / 1.09 / 1.05. Deep skin keeps parity with fair skin on all three.
+
+**Seasonal.** A style can carry a season (`season` in `styles.ts`: label and months). The **Seasonal** chip (季節) in Develop, Shoot and the Looks page lists seasonal looks, the ones in season this month first; while one is in season the chip sits right after All, otherwise at the end. Out of season a look stays in its family and the library all year. Sakura Print is in season March to May.
+
+All three are ordinary looks everywhere else: Develop and Shoot pickers, recipe cards and codes, and every LUT export. The CI LUT hash gate covers the existing looks only and is unchanged (16/16 byte-identical). The Cine Print LUT pack (`CINE_PRINT_PACK`) is a fixed list and doesn't include them, so no pack was rebuilt. The landing page's counts (95 styles; Cinema 17, Creator 6, Light & time 9) were updated to match (`npm run landing:check`).

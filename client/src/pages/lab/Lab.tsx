@@ -1272,7 +1272,10 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
         )}
       </div>
       <p className="text-xs text-[var(--lab-muted)]">
-        {params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.note}
+        {params.look === "custom" ? custom?.title : (() => {
+          const l = LOOKS.find(x => x.id === params.look);
+          return <>{l?.season && <span className="mr-1 rounded-full bg-[var(--lab-raised)] px-2 py-0.5 text-[11px]" data-testid="look-season">{l.season.label} · {l.season.ja}</span>}{l?.note}</>;
+        })()}
       </p>
       <Slider label="Look strength" min={0} max={1} value={params.lookStrength} defaultValue={1} onChange={v => setParams({ lookStrength: v })} percent />
       <Slider label="Boldness" min={0} max={2} value={params.boldness ?? 1} defaultValue={1.4} onChange={v => setParams({ boldness: v })} percent />
