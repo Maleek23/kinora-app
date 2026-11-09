@@ -6,6 +6,7 @@ import { renderThumb, toPixels } from "@/lib/lab/looklib";
 import { isVideo } from "@/lib/lab/video";
 import { rollStage, rolls, type LabRoll } from "@/lib/lab/shoot";
 import { LabWaiting } from "./LabTime";
+import { Bi } from "@/lib/i18n/features";
 import { useCameraLookStrip } from "./cameraLooks";
 import { LookDial } from "./ShootDials";
 
@@ -61,7 +62,7 @@ export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Dat
         </main>
       ) : (<>
       {lab?.finishedAt && lab.labTime !== "now" && (
-        <p className="px-[max(16px,env(safe-area-inset-left))] pt-3 text-xs text-amber-300/90" data-testid="lab-back">Back from the lab<span lang="ja" className="ml-2 text-white/50">現像済み</span></p>
+        <p className="px-[max(16px,env(safe-area-inset-left))] pt-3 text-xs text-amber-300/90" data-testid="lab-back"><Bi k="backFromLab" className="ml-2 text-white/50" /></p>
       )}
       <section className="px-[max(16px,env(safe-area-inset-left))] pt-4" aria-label="Develop the roll with">
         <p className="mb-2 text-xs text-white/60">Develop the whole roll with</p>

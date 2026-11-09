@@ -20,7 +20,8 @@ import {
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { RecipeSheet } from "@/pages/looks/RecipeSheet";
-import { decodeRecipe, recipePatch } from "@/lib/lab/recipecode";
+import { RecipeCodeError, decodeRecipe, recipePatch } from "@/lib/lab/recipecode";
+import { Bi, STRINGS } from "@/lib/i18n/features";
 import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, labRolls, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
@@ -251,7 +252,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     if (!recipeCode || photoId || !loaded || rcHandled.current) return;
     rcHandled.current = true;
     try { decodeRecipe(recipeCode); }
-    catch (e) { setImportMsg((e as Error).message); navigate("/lab", { replace: true }); return; }
+    catch (e) { setImportMsg(codeError(e).replace("\n", " ")); navigate("/lab", { replace: true }); return; }
     (async () => {
       let target: GalleryItem | undefined = visibleRef.current[0];
       if (!target) {
@@ -831,7 +832,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
       setCustom(null); setParams(recipePatch(hist.params, d.params));
       setCodeNote(`${LOOKS.find(l => l.id === d.look)?.name ?? "The look"} from a recipe code${d.skipped ? ". A few settings need a newer Kinora" : ""}.`);
       betaStep("develop_photo");
-    } catch (e) { setCodeNote((e as Error).message); }
+    } catch (e) { setCodeNote(codeError(e)); }
     onApplied?.();
     const t = setTimeout(() => setCodeNote(null), 6000);
     return () => clearTimeout(t);
@@ -892,7 +893,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
         </div>
 
         {codeNote && (
-          <p role="status" data-testid="lab-code-note" className="glass absolute inset-x-3 top-[68px] z-10 mx-auto max-w-md rounded-2xl px-4 py-2 text-center text-xs leading-relaxed text-[#e4e4e7]">{codeNote}</p>
+          <p role="status" data-testid="lab-code-note" className="glass whitespace-pre-line absolute inset-x-3 top-[68px] z-10 mx-auto max-w-md rounded-2xl px-4 py-2 text-center text-xs leading-relaxed text-[#e4e4e7]">{codeNote}</p>
         )}
         {hdrClip && (
           <p role="status" data-testid="lab-hdr-note" className="glass absolute inset-x-3 top-[68px] mx-auto max-w-xl rounded-2xl px-4 py-2 text-xs leading-relaxed text-[#e4e4e7]">
@@ -1562,7 +1563,7 @@ function PasteRecipe({ onApply }: { onApply: (params: LabParams, name: string) =
       const d = decodeRecipe(t);
       onApply(d.params, LOOKS.find(l => l.id === d.look)?.name ?? "The look");
       setOpen(false); setText(""); setError(null);
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setError(codeError(e)); }
   };
   const fromClipboard = async () => {
     try { const t = await navigator.clipboard.readText(); setText(t); if (t.trim()) apply(t); }
@@ -1570,25 +1571,32 @@ function PasteRecipe({ onApply }: { onApply: (params: LabParams, name: string) =
   };
   if (!open) return (
     <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-paste-recipe">
-      <ClipboardPaste className="h-4 w-4" /> Paste recipe code
+      <ClipboardPaste className="h-4 w-4" /> <Bi k="pasteRecipe" className="ml-1 text-xs text-[var(--lab-muted)]" />
     </button>
   );
   return (
     <form className="rc-paste" onSubmit={e => { e.preventDefault(); apply(); }} data-testid="lab-paste-form">
-      <label htmlFor="lab-paste-code" className="text-[13px] font-medium">Paste recipe code</label>
+      <label htmlFor="lab-paste-code" className="text-[13px] font-medium"><Bi k="pasteRecipe" className="ml-2 text-xs font-normal text-[var(--lab-muted)]" /></label>
       <input id="lab-paste-code" value={text} onChange={e => { setText(e.target.value); setError(null); }} placeholder="K1…" autoComplete="off" autoCapitalize="off" spellCheck={false}
         aria-invalid={!!error} aria-describedby={error ? "lab-paste-error" : undefined} data-testid="lab-paste-input" />
-      {error && <p id="lab-paste-error" className="rc-paste-error" role="alert" data-testid="lab-paste-error">{error}</p>}
+      {error && <p id="lab-paste-error" className="rc-paste-error whitespace-pre-line" role="alert" data-testid="lab-paste-error">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={!text.trim()} className="min-h-[44px] rounded-full bg-[var(--lab-accent)] px-4 text-sm font-medium text-[var(--lab-accent-fg)] disabled:opacity-40" data-testid="lab-paste-apply">Apply</button>
+        <button type="submit" disabled={!text.trim()} className="min-h-[44px] rounded-full bg-[var(--lab-accent)] px-4 text-sm font-medium text-[var(--lab-accent-fg)] disabled:opacity-40" data-testid="lab-paste-apply"><Bi k="apply" className="ml-1.5 text-xs opacity-70" /></button>
         {typeof navigator !== "undefined" && !!navigator.clipboard?.readText && (
-          <button type="button" onClick={fromClipboard} className="min-h-[44px] rounded-full border border-[var(--lab-line)] px-4 text-sm">From clipboard</button>
+          <button type="button" onClick={fromClipboard} className="min-h-[44px] rounded-full border border-[var(--lab-line)] px-4 text-sm"><Bi k="fromClipboard" className="ml-1.5 text-xs opacity-70" /></button>
         )}
-        <button type="button" onClick={() => { setOpen(false); setError(null); }} className="min-h-[44px] rounded-full px-3 text-sm text-[var(--lab-muted)]">Cancel</button>
+        <button type="button" onClick={() => { setOpen(false); setError(null); }} className="min-h-[44px] rounded-full px-3 text-sm text-[var(--lab-muted)]"><Bi k="cancel" className="ml-1.5 text-xs opacity-70" /></button>
       </div>
-      <p className="text-xs text-[var(--lab-muted)]">A recipe code is a short code from a Kinora recipe card or link. It sets the look, Print Lab, grade, texture and skin; your crop stays.</p>
+      <p className="text-xs text-[var(--lab-muted)]">{STRINGS.pasteHint.en}<span lang="ja" className="block">{STRINGS.pasteHint.ja}</span></p>
     </form>
   );
+}
+
+/** A recipe code error in English and Japanese. */
+function codeError(e: unknown): string {
+  if (!(e instanceof RecipeCodeError)) return (e as Error)?.message || STRINGS.codeFormat.en;
+  const k = ({ format: "codeFormat", checksum: "codeChecksum", version: "codeVersion", look: "codeLook" } as const)[e.reason];
+  return `${STRINGS[k].en}\n${STRINGS[k].ja}`;
 }
 
 /** My looks moved to the Looks page (/looks); old links land there. */

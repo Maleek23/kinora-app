@@ -4,6 +4,7 @@ import type { CustomLut, LabParams } from "@/lib/lab/pipeline";
 import { compareEngine, type CompareLook, type ComparePhoto } from "@/lib/lab/compare";
 import { CARD_SIZES, recipeCardPng, recipeFileName, recipeFor, type CardSize } from "@/lib/lab/recipe";
 import { canEncode, encodeRecipe, recipeBaseline, recipeLink } from "@/lib/lab/recipecode";
+import { Bi, STRINGS, tr } from "@/lib/i18n/features";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { lastLogSpace } from "@/lib/lab/logexport";
 import { download, slug } from "@/lib/lab/looklib";
@@ -102,17 +103,17 @@ export function RecipeSheet({ name, params, custom, kind, photo, onClose, catego
         </div>
         {code ? (
           <div className="rc-code" data-testid="recipe-code-row">
-            <span className="rc-code-label">Recipe code<span lang="ja">レシピコード</span></span>
-            <input readOnly value={code} aria-label="Recipe code" data-testid="recipe-code" onFocus={e => e.currentTarget.select()} />
+            <span className="rc-code-label"><Bi k="recipeCode" className="" /></span>
+            <input readOnly value={code} aria-label={tr("recipeCode")} data-testid="recipe-code" onFocus={e => e.currentTarget.select()} />
             <div className="rc-code-actions">
               <button type="button" className="looks-btn" onClick={() => copy("code")} data-testid="recipe-copy-code">
-                {copied === "code" ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />} {copied === "code" ? "Copied" : "Copy code"}
+                {copied === "code" ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />} {copied === "code" ? STRINGS.copied.en : STRINGS.copyCode.en}<span lang="ja" className="text-xs opacity-60">{copied === "code" ? STRINGS.copied.ja : STRINGS.copyCode.ja}</span>
               </button>
               <button type="button" className="looks-btn" onClick={() => copy("link")} data-testid="recipe-copy-link">
-                {copied === "link" ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />} {copied === "link" ? "Copied" : "Copy link"}
+                {copied === "link" ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />} {copied === "link" ? STRINGS.copied.en : STRINGS.copyLink.en}<span lang="ja" className="text-xs opacity-60">{copied === "link" ? STRINGS.copied.ja : STRINGS.copyLink.ja}</span>
               </button>
             </div>
-            <small>Anyone with Kinora can paste it in Develop, or scan the card's QR code, to get this look.</small>
+            <small>{STRINGS.recipeCodeHint.en}<span lang="ja" className="block">{STRINGS.recipeCodeHint.ja}</span></small>
           </div>
         ) : (
           <p className="looks-panel-note" data-testid="recipe-no-code">This look is built on an imported or matched LUT, so it has no recipe code. Save the .kinora file to share it.</p>
