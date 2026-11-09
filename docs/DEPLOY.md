@@ -2,10 +2,69 @@
 
 Kinora is one Node server (Express) that serves the built web app and its API, plus an optional Postgres database. Two ways to host it:
 
-- **Render, from `render.yaml`** (recommended): one click creates the web service and the database.
+- **The $7/month setup, from `render.free.yaml`** (recommended while money is tight): a Render web service, with Neon's free Postgres, Cloudflare R2 for the packs and Resend's free email tier. Section 0.
+- **Render, from `render.yaml`**: one click creates the web service and a paid Render database (about $13/month).
 - **Docker**: the `Dockerfile` runs anywhere that runs containers (Fly.io, Railway, a VPS).
 
 Nothing here assumes a particular GitHub account or stored secrets. Every secret is entered in the host's dashboard, never committed.
+
+---
+
+## 0. The $7/month setup (Neon + R2 + Resend + Render)
+
+Everything except the web service runs on a free tier, and nothing here needs a paid disk.
+
+| Piece | Service | Cost per month | Free-tier limits that matter (check the pricing pages; they change) |
+| --- | --- | --- | --- |
+| Web app and API | Render web service, **Starter** | **$7** | Always on. `plan: free` costs $0 but sleeps after ~15 idle minutes and takes about a minute to wake. |
+| Database | **Neon** free Postgres | $0 | About 0.5 GB of storage, and the database pauses when idle (first query after a pause is slower). Kinora's tables are small. |
+| Pack downloads | **Cloudflare R2** | $0 | 10 GB stored, no download (egress) fees. The packs are about 1 GB. |
+| Email | **Resend** free | $0 | About 3,000 emails a month and 100 a day, one sending domain. |
+| Sequence-email timer | **cron-job.org** (or Render cron) | $0 (Render cron: about $1 minimum) | One call every 15 minutes. |
+| Domain | any registrar | about $1 (≈ $10–15 a year) | |
+
+Total: **about $7 a month plus the domain** (or about $1 on Render's free plan, if you accept the sleep). The bandwidth that would cost money on Render, the pack zips (326 MB for one Cine Print download), goes through R2 instead, for free.
+
+### 0.1 Neon (database), 10 minutes
+
+1. Sign up at neon.tech → **Create project** `kinora`, Postgres 16, region close to your Render region (e.g. AWS us-west-2 for Render's Oregon).
+2. **Dashboard → Connect** → choose the **pooled** connection string. It looks like `postgresql://kinora_owner:…@ep-…-pooler.us-west-2.aws.neon.tech/neondb?sslmode=require`. Keep `?sslmode=require`; if the string also has `&channel_binding=require`, remove that part.
+3. That whole string is `DATABASE_URL`. The server uses Neon's HTTP driver for queries and TLS for sessions; tables are created by `npx drizzle-kit push` (the pre-deploy step) and by the app itself on first use.
+
+### 0.2 Cloudflare R2 (packs), 15 minutes plus the upload
+
+1. Cloudflare dashboard → **R2** (it asks for a card to turn R2 on; the free tier isn't charged) → **Create bucket** `kinora-packs`. Leave public access **off**.
+2. **R2 → Manage R2 API tokens → Create API token**: *Object Read & Write*, only this bucket. Copy the **Access Key ID**, **Secret Access Key** and your **Account ID**.
+3. On your laptop, in the repo: `R2_ACCOUNT_ID=… R2_ACCESS_KEY_ID=… R2_SECRET_ACCESS_KEY=… R2_BUCKET=kinora-packs npm run packs:upload`. It builds the eight split zips (about 15 minutes) and uploads them.
+4. The same four values go into Render (below). Buyers then download through a 10-minute signed link, after the server checks they own the pack. Details: [STRIPE_SETUP.md](STRIPE_SETUP.md#packs-on-cloudflare-r2-recommended-no-bandwidth-bill-no-disk).
+
+### 0.3 Resend (email), 15 minutes plus DNS time
+
+1. Sign up at resend.com → **Domains → Add domain** `kinorafilm.com` → add the DNS records it shows at your registrar → wait for **Verified**.
+2. **API Keys → Create** (sending access) → that's `RESEND_API_KEY`. Set `EMAIL_FROM` to e.g. `Kinora <hello@kinorafilm.com>`.
+3. Set `POSTAL_ADDRESS` (a PO box or a virtual mailbox is fine). Marketing emails must show one (CAN-SPAM); without it the sequence emails wait instead of sending.
+
+### 0.4 Render (the web service)
+
+1. Render → **New → Blueprint** → your repository → **Blueprint file path: `render.free.yaml`**.
+2. Fill in the values it asks for: `DATABASE_URL` (Neon), the four `R2_*`, `RESEND_API_KEY`, `EMAIL_FROM`, `POSTAL_ADDRESS`, `ADMIN_EMAILS`, `PUBLIC_URL`, and the Stripe values when you're ready (they can stay empty at first). `SESSION_SECRET` and `CRON_SECRET` are generated for you.
+3. Apply. Render builds, runs `npx drizzle-kit push` against Neon, starts the app and checks `/api/health` (it should say `"storage":"postgres"`).
+4. Register your `ADMIN_EMAILS` address on the site straight away, then do the smoke test (section 5).
+
+### 0.5 The free cron for sequence emails
+
+The server sends due sequence emails every 5 minutes while it's awake (`EMAIL_WORKER_MINUTES`; `EMAIL_WORKER=off` turns that off). A free external cron makes sure they go out even if the process restarts or sleeps, and wakes a sleeping free instance:
+
+- **cron-job.org** (free): create a job for `https://kinorafilm.com/api/cron/email`, every 15 minutes, method GET, and under **Advanced → Headers** add `Authorization: Bearer <CRON_SECRET>` (copy the value from Render → Environment). Using the header avoids URL-encoding the secret; `?key=<url-encoded secret>` also works.
+- **Render cron job** (paid per run, about $1 a month minimum): New → Cron Job, schedule `*/15 * * * *`, command `curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://kinorafilm.com/api/cron/email`, with `CRON_SECRET` set on the cron job too.
+
+Both are safe to run together: a lease in the database lets only one run send at a time, and each email has a unique key, so nothing is sent twice. The response says how many were sent, skipped or postponed.
+
+### 0.6 What to check in /admin after launch
+
+- **Channels**: visits, sign-ups, activations, first exports, paid conversions and revenue per channel for the month. Type what you spent per channel into the Spend column; cost per sign-up turns red above $2.75 (change the limit there or with `SIGNUP_COST_LIMIT`). The link builder makes UTM links for each post.
+- **Sequence emails**: whether email is really sending (Resend) or only logged, counts per email, and one person's send log.
+- **Referrals** (after `REFERRALS_ON=true`): referrals, friends who paid, and the measured K. Keep the program if K stays at 0.04 or more after 8 weeks.
 
 ---
 
@@ -43,6 +102,13 @@ The region in `render.yaml` is `oregon`. Change it before step 4 if most users a
 | `PACKS_DIR` | For packs | Where built pack zips live. Needs a persistent disk (~1 GB; ~2.5 GB free while building). See docs/STRIPE_SETUP.md, "Pack files". |
 | `STRIPE_ANNUAL_TRIAL_DAYS` | Optional | `7` for a 7-day trial on yearly plans, else empty. |
 | `STRIPE_AUTOMATIC_TAX` | Optional | `true` once Stripe Tax is set up. |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Recommended | Pack zips on Cloudflare R2 (section 0.2). Set all four and the disk and `PACKS_DIR` aren't needed. `R2_URL_TTL` (seconds, 300–900, default 600) and `R2_PREFIX` (default `packs/`) are optional. |
+| `POSTAL_ADDRESS` | With Resend | Shown in every sequence email footer. Real sends wait until it's set. |
+| `CRON_SECRET` | Recommended | 16+ characters; the key for `/api/cron/email` (section 0.5). Unset: the route is off. |
+| `EMAIL_WORKER`, `EMAIL_WORKER_MINUTES` | Optional | `off` stops the in-process email worker (use the cron only); minutes between runs, default 5. |
+| `FOUNDER_NAME`, `TESTFLIGHT_LINK`, `DISCORD_LINK`, `FEEDBACK_FORM_LINK`, `SOCIAL_LINK`, `NODE_KIT_LINK` | Optional | Filled into the sequence emails. Missing links fall back to the site or a reply-by-email link. |
+| `REFERRALS_ON` | Optional | `true` starts "give a month, get a month" (off by default). |
+| `SIGNUP_COST_LIMIT` | Optional | Dollars per sign-up above which /admin Channels shows red. Default 2.75. |
 | `NODE_VERSION` | Set | `22`, from `render.yaml`. |
 
 Don't add `NODE_ENV` on Render: `npm ci` would skip the build tools. `npm start` sets production mode itself.
@@ -73,13 +139,17 @@ You can also list the domains in `render.yaml` (the commented `domains:` block) 
 Products, prices, currencies and tax: [STRIPE_SETUP.md](STRIPE_SETUP.md). For hosting:
 
 - **Webhook URL:** `https://kinorafilm.com/api/stripe-webhook` (or the `onrender.com` URL until the domain works).
-- **Events:** `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
+- **Events:** `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. (`invoice.paid` feeds revenue in /admin Channels and the referral rewards.)
 - Copy the endpoint's signing secret into `STRIPE_WEBHOOK_SECRET`.
 - Do it all in test mode first with test keys and test Price IDs, then repeat in live mode and swap the variables.
 
 ## 4. Email (Resend)
 
 Add and verify `kinorafilm.com` in Resend (it gives you DNS records), create an API key, then set `RESEND_API_KEY` and `EMAIL_FROM`. Test with **Forgot password** on the live site.
+
+### Email sequences
+
+Sequence emails are scheduled automatically: the waitlist welcome (now, day 3, day 8), beta onboarding after someone redeems an invite (days 2, 6, 13; the invite itself is email 1), a pack buyer's follow-up (day 5; the receipt is email 1), and two nudges (signed up but no look after 2 days; applied a look but no export after 3 days). Each is checked again when due (for example the export nudge is skipped once they've exported), unsubscribed addresses are skipped, and one address gets at most one sequence email a day. Every email has a one-click unsubscribe link and `POSTAL_ADDRESS`. Without `RESEND_API_KEY` they're only written to the log. Copy lives in `server/features/email/sequenceTemplates.ts`. Sending runs inside the web process every few minutes and from the cron route (section 0.5).
 
 ---
 

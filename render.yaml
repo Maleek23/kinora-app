@@ -2,6 +2,7 @@
 # Render > New > Blueprint > pick the repo. Render reads this file, creates both
 # resources and asks for every `sync: false` value (none are stored here).
 # Full steps, custom domain and smoke test: docs/DEPLOY.md
+# Cheaper: render.free.yaml (Neon free Postgres + Cloudflare R2, about $7/month).
 #
 # Immutable once created: the database's name, region and Postgres version, and
 # the service's runtime. Pick the region before the first sync.
@@ -46,9 +47,9 @@ services:
       - key: ADMIN_EMAILS
         sync: false
       - key: PUBLIC_URL
-        sync: false
+        sync: false            # e.g. https://kinorafilm.com (or the onrender.com URL at first)
       - key: EXPERIMENTS
-        sync: false            # A/B tests to run, e.g. landing_headline (all off when empty); results in /admin            # e.g. https://kinorafilm.com (or the onrender.com URL at first)
+        sync: false            # A/B tests to run, e.g. landing_headline (all off when empty); results in /admin
       - key: SUPPORT_EMAIL
         sync: false            # placeholder support@kinorafilm.com until the mailbox exists
       - key: EMAIL_FROM
@@ -79,3 +80,19 @@ services:
         sync: false
       - key: STRIPE_AUTOMATIC_TAX
         sync: false
+      # Optional: pack zips on Cloudflare R2 instead of a disk (docs/STRIPE_SETUP.md, "Packs on Cloudflare R2")
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      # Sequence emails (docs/DEPLOY.md, "Email sequences")
+      - key: POSTAL_ADDRESS
+        sync: false
+      - key: CRON_SECRET
+        generateValue: true
+      - key: REFERRALS_ON
+        value: "false"

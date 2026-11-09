@@ -1,0 +1,97 @@
+# Kinora, the ~$7/month setup: one Render web service, with free services for
+# everything else. No Render database and no paid disk.
+#   - Postgres: Neon free tier (DATABASE_URL with ?sslmode=require)
+#   - Pack zips: Cloudflare R2 free tier (downloads use short-lived signed links)
+#   - Email: Resend free tier
+#   - Sequence emails: a free external cron calling /api/cron/email
+# Step by step: docs/DEPLOY.md, section "The $7/month setup".
+#
+# Use it: Render > New > Blueprint > pick the repo, and set the Blueprint file
+# path to render.free.yaml. Render asks for every `sync: false` value.
+# The paid setup (Render Postgres, optional disk) stays in render.yaml.
+
+services:
+  - type: web
+    name: kinora
+    runtime: node
+    region: oregon             # pick the Render region nearest your Neon region (e.g. Neon us-west-2 -> oregon)
+    # starter ($7/month): always on, so the email worker and webhooks never wait.
+    # plan: free also works for a trial: it sleeps after ~15 idle minutes and
+    # takes about a minute to wake; the external cron then wakes it too. Free
+    # instances can't run a pre-deploy command, so for `free` move the schema
+    # step into the build: buildCommand: npm ci && npm run build && npx drizzle-kit push
+    plan: starter
+    buildCommand: npm ci && npm run build
+    # Creates/updates the tables on Neon before each deploy (additive changes only).
+    preDeployCommand: npx drizzle-kit push
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    # domains:
+    #   - kinorafilm.com
+    #   - www.kinorafilm.com
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false            # Neon: Dashboard > Connect > the pooled connection string, ending in ?sslmode=require
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: PUBLIC_URL
+        sync: false            # https://kinorafilm.com, or the onrender.com URL at first
+      - key: SUPPORT_EMAIL
+        sync: false
+      # Pack downloads from Cloudflare R2 (upload them with `npm run packs:upload`)
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false            # e.g. kinora-packs
+      - key: R2_PUBLIC
+        value: "false"         # the bucket stays private; links are signed and expire in ~10 minutes
+      - key: PACKS_AUTO_BUILD
+        value: "false"         # never build packs on the web server; they live in R2
+      # Email (Resend free tier) and the sequences
+      - key: EMAIL_FROM
+        sync: false            # e.g. Kinora <hello@kinorafilm.com>, on a domain verified in Resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: POSTAL_ADDRESS
+        sync: false            # required in marketing email footers (CAN-SPAM); a PO box or virtual address is fine
+      - key: FOUNDER_NAME
+        sync: false
+      - key: CRON_SECRET
+        generateValue: true    # the key your free cron sends to /api/cron/email (copy it from the Environment tab)
+      # Stripe (see docs/STRIPE_SETUP.md)
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_PLUS_MONTHLY
+        sync: false
+      - key: STRIPE_PRICE_PLUS_YEARLY
+        sync: false
+      - key: STRIPE_PRICE_PRO_MONTHLY
+        sync: false
+      - key: STRIPE_PRICE_PRO_YEARLY
+        sync: false
+      - key: STRIPE_PRICE_PACK_STARTER
+        sync: false
+      - key: STRIPE_PRICE_PACK_CINEPRINT
+        sync: false
+      - key: STRIPE_PRICE_LIFETIME
+        sync: false
+      - key: LIFETIME_OPEN
+        value: "true"
+      # Growth
+      - key: REFERRALS_ON
+        value: "false"         # "give a month, get a month"; true to start it
+      - key: SIGNUP_COST_LIMIT
+        value: "2.75"          # /admin Channels flags channels costing more per sign-up (also editable in /admin)
+      - key: EXPERIMENTS
+        sync: false

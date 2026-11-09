@@ -31,7 +31,7 @@ Steps in the dashboard:
 ## 2. Webhook
 
 1. **Developers → Webhooks → Add endpoint**: `https://<your-domain>/api/stripe-webhook`.
-2. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
+2. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. (`invoice.paid` records plan revenue for /admin Channels and triggers referral rewards; an endpoint created earlier needs it added.)
 3. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`. In production the server rejects webhook calls when this is unset.
 
 ## 3. Tax, portal and trials
@@ -86,6 +86,10 @@ Pack zips are the big bandwidth cost (one Cine Print download is 326 MB; Render 
 4. On the host set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (and leave `R2_PUBLIC=false`). Remove the persistent disk and `PACKS_DIR`.
 
 Downloads then work like this: `GET /api/downloads/:product/:file` checks the account owns the pack (or is Pro) on Kinora's server, exactly as before, then answers with a redirect to a signed R2 link that works for 10 minutes (`R2_URL_TTL`, 300–900 seconds). The link names one file, can't list the bucket, and is never shown to anyone who doesn't own the pack. The server no longer builds packs while R2 is configured. Re-run `npm run packs:upload` whenever the looks change.
+
+## Referral rewards ("give a month, get a month")
+
+With `REFERRALS_ON=true`, when a friend who signed up with a member's link pays their first plan invoice, the webhook (`invoice.paid`) credits both accounts one month: a **customer balance credit** (Customers → the customer → Balance) equal to one month of that customer's own plan (a twelfth of a yearly price), which Stripe applies to their next invoice. A member with no paid plan gets 30 days of Plus on their account instead. Each credit is created with an idempotency key (`kinora-referral-<id>-friend` / `-referrer`), so a retried webhook can't credit twice. Rewards stop at 12 months a year per member. A failed credit (for example a Stripe outage) shows as `reward_failed` in /admin with a **retry** link. If you refund the friend's first payment, remove the credits by hand in the dashboard (Balance → adjust).
 
 ## Existing subscribers
 
