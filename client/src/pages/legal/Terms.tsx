@@ -39,6 +39,16 @@ export default function Terms() {
             <li><strong>Cancelling:</strong> cancel any time in Account settings (web) or in your Apple ID settings (app). You keep access until the end of the period you paid for.</li>
           </ul>
         </LegalSection>
+        <LegalSection id="referrals" title="4a. Referrals (draft)">
+          <p>When the referral program is running, you can share your personal link. If someone new signs up with it and then pays for their first month or year of a plan, you each get one free month:</p>
+          <ul>
+            <li>The month is a credit on your Kinora bill worth one month of your current plan, or, if you don't pay for a plan, a month of Plus. Your friend's credit applies to their next bill.</li>
+            <li>Nothing is given for sign-ups alone, for LUT packs or for the Founder lifetime deal. You can earn at most 12 months in any 12-month period.</li>
+            <li>Referring yourself (another account, email address or device of yours), buying through fake or shared accounts, or spamming your link isn't allowed; we may withhold or remove rewards gained that way.</li>
+            <li>Credits have no cash value, can't be transferred, and end if the account is deleted. If that first payment is refunded, we may remove both rewards.</li>
+            <li>We may change or end the program with 30 days' notice; rewards already earned are kept.</li>
+          </ul>
+        </LegalSection>
         <LegalSection title="5. Trials">
           <p>Some yearly plans may start with a free trial. We show the length and the charge date before you start, and email you before the trial ends. Cancel before then and you will not be charged.</p>
         </LegalSection>

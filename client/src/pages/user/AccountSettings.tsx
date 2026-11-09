@@ -16,6 +16,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Footer } from "@/components/layout/Footer";
 import { ManageBilling } from "@/components/shared/ManageBilling";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
+import { ReferralCard } from "@/components/account/ReferralCard";
 import { useSupportEmail } from "@/hooks/use-support-email";
 import {
   User,
@@ -447,6 +448,9 @@ export default function AccountSettings() {
               </form>
             </CardContent>
           </Card>
+
+          {/* "Give a month, get a month" (only when REFERRALS_ON; never in the iPhone app) */}
+          <ReferralCard />
 
           {/* Help and support */}
           <Card>

@@ -4,6 +4,7 @@ import { AdminBeta } from "./AdminBeta";
 import { AdminExperiments } from "./AdminExperiments";
 import { AdminChannels } from "./AdminChannels";
 import { AdminEmails } from "./AdminEmails";
+import { AdminReferrals } from "./AdminReferrals";
 
 type EventName = "landing_view" | "open_kinora_click" | "first_look_applied" | "first_export" | "waitlist_signup" | "pack_download" | "plans_view" | "checkout_start" | "purchase_complete" | "feedback_sent"
   | "sign_up" | "export_prompt_view" | "export_prompt_click" | "plans_sheet_view" | "plans_sheet_click";
@@ -97,6 +98,8 @@ export default function Admin() {
       </header>
 
       <AdminChannels />
+
+      <AdminReferrals />
 
       <section aria-labelledby="admin-waitlist" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

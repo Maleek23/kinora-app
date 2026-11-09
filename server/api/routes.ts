@@ -29,6 +29,7 @@ import { warmPackCache } from "../features/commerce/packs";
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
 import { registerEmailSequenceRoutes, startEmailWorker } from "../features/email/sequences";
+import { registerReferralRoutes } from "../features/referrals/program";
 
 // Configure multer with file validation
 const upload = multer({ 
@@ -379,6 +380,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await betaStore.forgetUser(user.id);
       const { channelStore } = await import("../features/channels/store");
       await channelStore.detachUser(user.id).catch((e) => logger.error("Account deletion: channel data not cleared", e));
+      const { referralStore } = await import("../features/referrals/store");
+      await referralStore.detachUser(user.id).catch(() => {});
       const { emailStore } = await import("../features/email/sendStore");
       await emailStore.cancelPending({ userId: user.id }, "account deleted").catch(() => {});
       if (user.email) await emailStore.cancelPending({ email: user.email.toLowerCase() }, "account deleted").catch(() => {});
@@ -396,6 +399,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Subscriptions and one-time purchases (packs, Founder lifetime): webhook, checkout, downloads
   registerStripeWebhook(app, stripe);
+  // "Give a month, get a month" (REFERRALS_ON=true): codes, rewards on a friend's first paid invoice, admin view
+  registerReferralRoutes(app, stripe);
   registerCommerceRoutes(app, stripe);
   void warmPackCache();
 

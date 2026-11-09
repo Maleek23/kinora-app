@@ -321,6 +321,26 @@ export const workerLocks = pgTable("worker_locks", {
   until: timestamp("until").notNull(),
 });
 
+/** "Give a month, get a month": each member's code, and who joined with it. */
+export const referralCodes = pgTable("referral_codes", {
+  userId: integer("user_id").primaryKey(),
+  code: text("code").notNull().unique(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const referrals = pgTable("referrals", {
+  id: serial("id").primaryKey(),
+  referrerId: integer("referrer_id").notNull(),
+  referredId: integer("referred_id").notNull().unique(),
+  code: text("code").notNull(),
+  status: text("status").notNull().default("signed_up"), // signed_up | rewarding | rewarded | capped | reward_failed
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  paidAt: timestamp("paid_at"),
+  rewardedAt: timestamp("rewarded_at"),
+  invoiceId: text("invoice_id"),
+  note: text("note"),
+});
+
 // LUT Analysis Response Schema
 export const lutAnalysisSchema = z.object({
   dominantColors: z.array(z.object({

@@ -9,7 +9,7 @@ import { channelStore, type VisitorRow } from "./store";
  * a sign-up or a webhook.
  */
 export type SignupEvent = { user: Pick<User, "id" | "email">; visitor: VisitorRow | null; anonId: string | null };
-export type PaymentEvent = { userId: number; kind: "invoice" | "one_time"; sourceId: string; amountCents: number; currency: string | null; firstInvoice?: boolean; customerId?: string | null; product?: string | null };
+export type PaymentEvent = { userId: number; kind: "invoice" | "one_time"; sourceId: string; amountCents: number; currency: string | null; firstInvoice?: boolean; customerId?: string | null; subscriptionId?: string | null; product?: string | null };
 export type StepEvent = { userId: number; step: "look" | "export" };
 
 const signup: ((e: SignupEvent) => Promise<void>)[] = [];

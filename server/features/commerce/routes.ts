@@ -221,6 +221,13 @@ export function registerCommerceRoutes(app: Express, stripe: Stripe | null) {
   }
 }
 
+/** The subscription an invoice bills (newer API versions nest it under parent.subscription_details). */
+export function subscriptionOfInvoice(invoice: Stripe.Invoice): string | null {
+  const i = invoice as unknown as { parent?: { subscription_details?: { subscription?: string | { id: string } | null } | null } | null; subscription?: string | { id: string } | null };
+  const s = i.parent?.subscription_details?.subscription ?? i.subscription ?? null;
+  return typeof s === "string" ? s : s?.id ?? null;
+}
+
 /** Map a Stripe subscription's price back to a plan tier; falls back to its metadata, then Pro. */
 export function tierForSubscription(subscription: Stripe.Subscription): TierType {
   const priceIds = subscription.items?.data?.map((i) => i.price?.id) ?? [];
@@ -312,6 +319,7 @@ export function registerStripeWebhook(app: Express, stripe: Stripe | null) {
           await paymentHappened({
             userId: user.id, kind: "invoice", sourceId: invoice.id ?? `inv_${event.id}`, amountCents: invoice.amount_paid, currency: invoice.currency ?? null,
             firstInvoice: invoice.billing_reason === "subscription_create", customerId,
+            subscriptionId: subscriptionOfInvoice(invoice),
           });
           break;
         }
