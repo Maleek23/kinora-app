@@ -50,6 +50,9 @@ jobs:
       - name: Server tests (purchases, entitlements, downloads, beta)
         run: npm run test:server
 
+      - name: Client unit tests (recipe codes, lab time)
+        run: npm run test:client
+
       - name: Production build
         run: npm run build
 

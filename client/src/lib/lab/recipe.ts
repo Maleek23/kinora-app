@@ -7,6 +7,8 @@
 import { DEFAULT_PARAMS, LOOKS, PRINT_NEGATIVES, PRINT_STOCKS, pickLook, printLabState, sectionOf, type LabParams } from "./pipeline";
 import { gradeIsIdentity, type Grade } from "./grade";
 import { textureState } from "./texture";
+import { drawQr, qrEncode } from "../qr";
+import { recipeLink } from "./recipecode";
 
 export type Row = [label: string, value: string];
 export interface Recipe {
@@ -168,8 +170,11 @@ function tracked(ctx: CanvasRenderingContext2D, text: string, x: number, y: numb
 
 const loadImage = (url: string) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
 
-/** Draw the card; `before`/`after` are image URLs of the same photo without and with the look. */
-export async function drawRecipeCard(r: Recipe, before: string, after: string, size: CardSize): Promise<HTMLCanvasElement> {
+/**
+ * Draw the card; `before`/`after` are image URLs of the same photo without and with the look.
+ * With a recipe `code`, the footer carries the code and a QR code of its /r/ link.
+ */
+export async function drawRecipeCard(r: Recipe, before: string, after: string, size: CardSize, code?: string | null): Promise<HTMLCanvasElement> {
   await fontsReady();
   const { w: W, h: H } = CARD_SIZES[size];
   const story = size === "story";
@@ -199,7 +204,9 @@ export async function drawRecipeCard(r: Recipe, before: string, after: string, s
   const gradeMax = story ? 7 : 5, skinMax = story ? 5 : 3;
   const secH = (rows: Row[], limit: number) => headH + Math.min(rows.length, limit) * rowH + secGap;
   const below = Math.max(secH(r.film, 3) + secH(r.texture, 4), secH(r.grade, gradeMax) + secH(r.skin, skinMax)) - secGap;
-  const maxY = H - M - (story ? 70 : 56);
+  const qrSide = code ? (story ? 216 : 176) : 0;
+  const footH = code ? qrSide + 28 : 44;
+  const maxY = H - M - footH - (story ? 26 : 12);
   const imgGap = story ? 64 : 48;
   const ih = Math.max(story ? 640 : 360, maxY - below - imgGap - y - (story ? 24 : 12));
   const [bi, ai] = await Promise.all([loadImage(before), loadImage(after)]);
@@ -244,14 +251,29 @@ export async function drawRecipeCard(r: Recipe, before: string, after: string, s
   void colA; void colB;
 
   // footer
-  ctx.fillStyle = C.line; ctx.fillRect(M, H - M - 44, IW, 2);
+  if (!code) {
+    ctx.fillStyle = C.line; ctx.fillRect(M, H - M - 44, IW, 2);
+    ctx.fillStyle = C.ink; ctx.font = `500 21px ${SANS}`; ctx.fillText("Made in Kinora", M, H - M);
+    ctx.fillStyle = C.muted; ctx.font = `400 18px ${MONO}`; tracked(ctx, "FILM · PRINT · TEXTURE", W - M, H - M, 3, "right");
+    return c;
+  }
+  // with a recipe code: the code to type or paste, and a QR code that opens the look in Kinora
+  const top = H - M - qrSide;
+  ctx.fillStyle = C.line; ctx.fillRect(M, top - 26, IW, 2);
+  drawQr(ctx, qrEncode(recipeLink(code)), W - M - qrSide, top, qrSide, C.ink, "#FFFFFF");
+  const tw = IW - qrSide - 32;
+  ctx.fillStyle = C.accent; ctx.font = `500 17px ${MONO}`; tracked(ctx, "RECIPE CODE · レシピコード", M, top + 22, 3);
+  ctx.fillStyle = C.ink; ctx.font = `500 ${story ? 30 : 27}px ${MONO}`;
+  ctx.fillText(fit(ctx, code, tw), M, top + (story ? 72 : 66));
+  ctx.fillStyle = C.muted; ctx.font = `400 ${story ? 22 : 19}px ${SANS}`;
+  const hint = wrap(ctx, "Scan with your phone, or paste the code in Kinora: Develop → Looks → Paste recipe code.", tw, 3);
+  hint.forEach((t, i) => ctx.fillText(t, M, top + (story ? 116 : 104) + i * (story ? 30 : 26)));
   ctx.fillStyle = C.ink; ctx.font = `500 21px ${SANS}`; ctx.fillText("Made in Kinora", M, H - M);
-  ctx.fillStyle = C.muted; ctx.font = `400 18px ${MONO}`; tracked(ctx, "FILM · PRINT · TEXTURE", W - M, H - M, 3, "right");
   return c;
 }
 
-export async function recipeCardPng(r: Recipe, before: string, after: string, size: CardSize): Promise<Blob> {
-  const c = await drawRecipeCard(r, before, after, size);
+export async function recipeCardPng(r: Recipe, before: string, after: string, size: CardSize, code?: string | null): Promise<Blob> {
+  const c = await drawRecipeCard(r, before, after, size, code);
   return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error("The card couldn't be drawn."))), "image/png"));
 }
 export const recipeFileName = (slugName: string, size: CardSize) => `${slugName}_recipe_${CARD_SIZES[size].w}x${CARD_SIZES[size].h}.png`;

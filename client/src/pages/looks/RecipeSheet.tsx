@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, X } from "lucide-react";
+import { Check, Copy, Download, Link2, X } from "lucide-react";
 import type { CustomLut, LabParams } from "@/lib/lab/pipeline";
 import { compareEngine, type CompareLook, type ComparePhoto } from "@/lib/lab/compare";
 import { CARD_SIZES, recipeCardPng, recipeFileName, recipeFor, type CardSize } from "@/lib/lab/recipe";
+import { canEncode, encodeRecipe, recipeBaseline, recipeLink } from "@/lib/lab/recipecode";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { lastLogSpace } from "@/lib/lab/logexport";
 import { download, slug } from "@/lib/lab/looklib";
@@ -26,6 +27,22 @@ export function RecipeSheet({ name, params, custom, kind, photo, onClose, catego
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const recipe = useMemo(() => recipeFor(name, params, kind), [name, params, kind]);
+  // The short code for this look and its settings (Kinora looks only; an imported LUT can't travel as text)
+  const code = useMemo(() => {
+    if (!canEncode(params)) return null;
+    try { return encodeRecipe(kind === "builtin" ? recipeBaseline(params.look) : params); } catch { return null; }
+  }, [params, kind]);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const copy = async (what: "code" | "link") => {
+    if (!code) return;
+    const text = what === "code" ? code : recipeLink(code);
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      // clipboard blocked (http, old browser): select it so it can be copied by hand
+      const el = document.querySelector<HTMLInputElement>("[data-testid=recipe-code]"); el?.select();
+    }
+    setCopied(what); setTimeout(() => setCopied(c => (c === what ? null : c)), 1800);
+  };
   const look: CompareLook = useMemo(() => ({ key: `recipe:${kind}:${name}`, name, params, custom }), [kind, name, params, custom]);
 
   useEffect(() => {
@@ -35,14 +52,14 @@ export function RecipeSheet({ name, params, custom, kind, photo, onClose, catego
       try {
         const eng = compareEngine();
         const [before, after] = await Promise.all([eng.render(null, photo, CARD_EDGE, false), eng.render(look, photo, CARD_EDGE, false)]);
-        const blob = await recipeCardPng(recipe, before, after, size);
+        const blob = await recipeCardPng(recipe, before, after, size, code);
         if (!alive) return;
         made = URL.createObjectURL(blob);
         setPreview({ url: made, blob, size });
       } catch (e) { if (alive) setStatus((e as Error).message || "The card couldn't be drawn."); }
     })();
     return () => { alive = false; if (made) setTimeout(() => URL.revokeObjectURL(made!), 1000); };
-  }, [recipe, look, photo, size]);
+  }, [recipe, look, photo, size, code]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -83,6 +100,23 @@ export function RecipeSheet({ name, params, custom, kind, photo, onClose, catego
             </button>
           ))}
         </div>
+        {code ? (
+          <div className="rc-code" data-testid="recipe-code-row">
+            <span className="rc-code-label">Recipe code<span lang="ja">レシピコード</span></span>
+            <input readOnly value={code} aria-label="Recipe code" data-testid="recipe-code" onFocus={e => e.currentTarget.select()} />
+            <div className="rc-code-actions">
+              <button type="button" className="looks-btn" onClick={() => copy("code")} data-testid="recipe-copy-code">
+                {copied === "code" ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />} {copied === "code" ? "Copied" : "Copy code"}
+              </button>
+              <button type="button" className="looks-btn" onClick={() => copy("link")} data-testid="recipe-copy-link">
+                {copied === "link" ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />} {copied === "link" ? "Copied" : "Copy link"}
+              </button>
+            </div>
+            <small>Anyone with Kinora can paste it in Develop, or scan the card's QR code, to get this look.</small>
+          </div>
+        ) : (
+          <p className="looks-panel-note" data-testid="recipe-no-code">This look is built on an imported or matched LUT, so it has no recipe code. Save the .kinora file to share it.</p>
+        )}
         <label className="rc-check">
           <input type="checkbox" checked={withFile} onChange={e => setWithFile(e.target.checked)} data-testid="recipe-with-kinora" />
           <span>Also save the .kinora file<small>So whoever gets the card can open the look in Kinora.</small></span>

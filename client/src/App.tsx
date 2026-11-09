@@ -87,6 +87,10 @@ function Router() {
         <Route path="/shoot">
           <Redirect to="/lab?camera=1" replace />
         </Route>
+        {/* A shared recipe code: /r/<code> opens Develop with the look on your latest photo */}
+        <Route path="/r/:code">
+          {(params: { code: string }) => <Redirect to={`/lab?rc=${encodeURIComponent(params.code)}`} replace />}
+        </Route>
         <Route path="/look-lab">
           {() => <Redirect to={"/studio" + window.location.search} replace />}
         </Route>

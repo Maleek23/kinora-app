@@ -205,3 +205,21 @@ Light leaks, edge burns, halation, grain, layer interaction and diffusion filter
 **Spectral upsampling.** The film simulator already turns RGB into a smooth spectrum for the film's own exposure. Leak and halation exposure are added in RGB before that step, with layer weights; a spectral treatment of stray light (Hanatos / Mallett–Yuksel style upsampling of the leak's own spectrum) is not done.
 
 **Validation.** Effects off: byte-identical renders for every look (129 looks), and every look's LUT exports (`.cube` 33, film LUTs, Resolve log LUTs) hash-identical, so style distinctiveness is unchanged (library minimum ΔE00 6.1). With each look's own default texture (grain and halation on most looks), against the previous engine on three frames each (ΔE00 of 8×-box-averaged renders, so grain noise averages out): 381 renders without a leak, mean 0.30, median 0.22, 90th percentile 0.82, max 1.8. The shifts come from grain now following the print curve (cleaner deep shadows, a little more in the mid-tones) and from halation now landing per channel on darker neighbours. Looks with a default leak move more (Neon Drugstore 5.1–5.7, Disposable 0.9–3.3): their leak is now exposure on the film, coloured by the stock, rather than a painted gradient.
+
+## Recipe codes
+
+Every Kinora look, and every edit built on one, has a short **recipe code** (レシピコード) that carries the look and its settings as text: the look, its Print Lab negative, print and process, the grade, texture and skin. People share it on X, LINE or note as text, or as the QR code printed on the recipe card. Pasting a code in Develop (**Looks → Paste recipe code**) or opening `/r/<code>` puts the look on a photo: your latest photo, or the sample when you have none. Your crop, the phone-unbake setting and RAW/metadata values stay with the photo and never travel. Codes are built in `client/src/lib/lab/recipecode.ts`; tests are in `recipecode.test.ts` (`npm run test:client`).
+
+**Format, version 1.** `K` + a version digit + base64url (no padding) of the payload followed by a CRC-16/CCITT-FALSE of `"K1"` + payload, big-endian.
+
+| Part | Bytes |
+|---|---|
+| Look id | 1 byte prefix index (`""`, `style-`, `film-`, `style-cp-`, `body-`, `dig-`) + 1 byte length + ASCII rest of the id |
+| Fields, repeated | 1 tag byte. Bit 7 clear: a zigzag LEB128 varint of the value × the field's scale (100 for sliders, 1 for push, crossover hue and the roll seed, 10 for printer points; booleans are 0/1). Bit 7 set: a length byte and that many bytes (an enum or stock id as ASCII; the grade as compact JSON with numbers to 3 decimals and sorted keys). An empty byte string means *unset*: the look's own value is removed, e.g. its grade or its Print Lab override. |
+| Checksum | 2 bytes |
+
+Only fields that differ from the look as Kinora designs it (`DEFAULT_PARAMS` + `pickLook(look)`) are written, so a plain look is 10–29 characters and a look with a few changes stays under about 60. Field tags are the index into the version-1 field table and are **append-only**: never reorder or remove one. A decoder skips tags it doesn't know (a code from a newer Kinora opens without the newer settings and says so), and a test keeps a frozen version-1 code decoding forever. A later layout gets a new version digit and its own decoder branch; older digits keep theirs.
+
+**Errors.** Every failure has a plain message: not a code (format), a mistyped or cut-off code (checksum), a code from a newer Kinora (version), or a look this version doesn't have yet (look). An imported or matched LUT can't travel as text: its recipe card says to share the `.kinora` file instead.
+
+**QR code.** The recipe card PNG prints the code and a QR code of `https://<site>/r/<code>` (the website address inside the iPhone app). The encoder is Kinora's own (`client/src/lib/qr.ts`, about 200 lines, no dependency): byte mode, error correction level M, versions 1–10, automatic mask choice. It was checked against an independent decoder for every version.

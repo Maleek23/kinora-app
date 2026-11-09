@@ -5,7 +5,7 @@ import { SectionChips, looksFor, surpriseStyle, type LookFilter } from "./Sectio
 import {
   ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
   SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
-  BookOpen,
+  BookOpen, ClipboardPaste,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, maxEdgeFor, HDR_VIDEO_NOTE, type VideoChoice } from "@/lib/lab/video";
 import { FORMAT_INFO, exportPhoto, fileSuffix, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
@@ -20,6 +20,7 @@ import {
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
 import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { RecipeSheet } from "@/pages/looks/RecipeSheet";
+import { decodeRecipe, recipePatch } from "@/lib/lab/recipecode";
 import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
 import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
@@ -139,6 +140,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const rollId = q.get("roll");
   const diaryOpen = q.get("diary") === "1";
   const recipeOpen = q.get("recipe") === "1"; // from Home: open the photo straight onto its recipe card
+  const recipeCode = q.get("rc"); // a recipe code (from /r/<code>) to put on the photo
   // Photos just imported can reach the URL a render before they reach `items`.
   const justAdded = useRef(new Set<string>());
   useEffect(() => {
@@ -202,7 +204,25 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     setItems(prev => [...added, ...prev.filter(i => !replaced.includes(i.id))]);
     added.forEach(a => justAdded.current.add(a.id));
     if (added.length === 1 && !opts.stay) { setActive(added[0]); openPhoto(added[0], replaceNav); }
+    return added;
   }, [openPhoto]);
+
+  // /r/<code> lands here as /lab?rc=<code>: check the code, then open your latest photo (or the sample) with it
+  const rcHandled = useRef(false);
+  useEffect(() => {
+    if (!recipeCode || photoId || !loaded || rcHandled.current) return;
+    rcHandled.current = true;
+    try { decodeRecipe(recipeCode); }
+    catch (e) { setImportMsg((e as Error).message); navigate("/lab", { replace: true }); return; }
+    (async () => {
+      let target: GalleryItem | undefined = itemsRef.current[0];
+      if (!target) {
+        const blob = await (await fetch(SAMPLE)).blob();
+        target = (await addFiles([blob], ["Welder sample"], DEFAULT_PARAMS, false, { stay: true }))?.[0];
+      }
+      if (target) navigate(`/lab?photo=${encodeURIComponent(target.id)}&rc=${encodeURIComponent(recipeCode)}`, { replace: true });
+    })();
+  }, [recipeCode, photoId, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A roll's frames develop together: changing its look changes every frame
   const setRollLook = useCallback((id: string, look: string) => {
@@ -244,7 +264,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
         />
       )}
       {active
-        ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId} openRecipe={recipeOpen}
+        ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId} applyCode={recipeCode} openRecipe={recipeOpen}
             onApplied={() => navigate(`/lab?photo=${encodeURIComponent(active.id)}`, { replace: true })} />
         : diaryOpen
           ? <DiaryView items={items.filter(i => i.diaryId === DIARY_ID)} onBack={back} onSave={(blob, params, name) => addFiles([blob], [name], params, false, { stay: true })} />
@@ -400,10 +420,12 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
 
 // ---------------------------------------------------------------- editor
 
-function Editor({ item, onSave, onClose, applyLookId, onApplied, openRecipe }: {
+function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, openRecipe }: {
   item: GalleryItem; onSave: (i: GalleryItem) => void; onClose: () => void; openRecipe?: boolean;
   /** A saved look (My looks) to apply as the photo opens. */
   applyLookId?: string | null; onApplied?: () => void;
+  /** A recipe code (from a /r/ link) to apply as the photo opens. */
+  applyCode?: string | null;
 }) {
   const [hist, setHist] = useState<{ params: LabParams; past: LabParams[]; future: LabParams[] }>({ params: item.params, past: [], future: [] });
   const params = hist.params;
@@ -753,6 +775,21 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied, openRecipe }: {
     return () => { alive = false; };
   }, [applyLookId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Opened from a recipe link: put the code's look on this photo once, then drop it from the URL
+  const [codeNote, setCodeNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!applyCode) return;
+    try {
+      const d = decodeRecipe(applyCode);
+      setCustom(null); setParams(recipePatch(hist.params, d.params));
+      setCodeNote(`${LOOKS.find(l => l.id === d.look)?.name ?? "The look"} from a recipe code${d.skipped ? ". A few settings need a newer Kinora" : ""}.`);
+      betaStep("develop_photo");
+    } catch (e) { setCodeNote((e as Error).message); }
+    onApplied?.();
+    const t = setTimeout(() => setCodeNote(null), 6000);
+    return () => clearTimeout(t);
+  }, [applyCode]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const tabs = [["looks", "Looks", Sparkles], ["grade", "Grade", SlidersHorizontal], ["texture", "Texture", Film], ["crop", "Crop", Crop]] as const;
   const tabLabel = tabs.find(t => t[0] === tab)?.[1];
   const sheetDrag = useRef<number | null>(null);
@@ -807,6 +844,9 @@ function Editor({ item, onSave, onClose, applyLookId, onApplied, openRecipe }: {
           </div>
         </div>
 
+        {codeNote && (
+          <p role="status" data-testid="lab-code-note" className="glass absolute inset-x-3 top-[68px] z-10 mx-auto max-w-md rounded-2xl px-4 py-2 text-center text-xs leading-relaxed text-[#e4e4e7]">{codeNote}</p>
+        )}
         {hdrClip && (
           <p role="status" data-testid="lab-hdr-note" className="glass absolute inset-x-3 top-[68px] mx-auto max-w-xl rounded-2xl px-4 py-2 text-xs leading-relaxed text-[#e4e4e7]">
             <strong className="font-medium">{hdrClip}.</strong> {HDR_VIDEO_NOTE.replace(/^This is an HDR clip \(iPhone records HDR by default\)\. /, "")}
@@ -1205,6 +1245,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
         : <button type="button" onClick={() => setSaving(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-save-look">
             <Bookmark className="h-4 w-4" /> Save this look to My looks
           </button>}
+      <PasteRecipe onApply={(d, name) => { setCustom(null); setParams(recipePatch(params, d)); setMsg(`${name} applied from a recipe code.`); }} />
       <div className="mt-1 flex items-baseline justify-between gap-2">
         <p className="text-[13px] font-medium">Look Lab</p>
         <Link href="/studio" className="text-xs text-[var(--lab-muted)] underline hover:text-[var(--lab-fg)]" data-testid="lab-open-looklab">Open Look Lab</Link>
@@ -1461,6 +1502,45 @@ function SaveLookForm({ existing, defaultName, onSave, onCancel }: {
 }
 
 /** Every saved look, grouped by category, plus Kinora's own stocks as a pack. */
+/** Develop → Looks → "Paste recipe code": a code (or a /r/ link) someone shared puts their look on this photo. */
+function PasteRecipe({ onApply }: { onApply: (params: LabParams, name: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const apply = (t = text) => {
+    try {
+      const d = decodeRecipe(t);
+      onApply(d.params, LOOKS.find(l => l.id === d.look)?.name ?? "The look");
+      setOpen(false); setText(""); setError(null);
+    } catch (e) { setError((e as Error).message); }
+  };
+  const fromClipboard = async () => {
+    try { const t = await navigator.clipboard.readText(); setText(t); if (t.trim()) apply(t); }
+    catch { setError("Kinora can't read the clipboard here. Paste the code into the box instead."); }
+  };
+  if (!open) return (
+    <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-2 text-sm text-[var(--lab-fg)] hover:text-[var(--lab-accent)]" data-testid="lab-paste-recipe">
+      <ClipboardPaste className="h-4 w-4" /> Paste recipe code
+    </button>
+  );
+  return (
+    <form className="rc-paste" onSubmit={e => { e.preventDefault(); apply(); }} data-testid="lab-paste-form">
+      <label htmlFor="lab-paste-code" className="text-[13px] font-medium">Paste recipe code</label>
+      <input id="lab-paste-code" value={text} onChange={e => { setText(e.target.value); setError(null); }} placeholder="K1…" autoComplete="off" autoCapitalize="off" spellCheck={false}
+        aria-invalid={!!error} aria-describedby={error ? "lab-paste-error" : undefined} data-testid="lab-paste-input" />
+      {error && <p id="lab-paste-error" className="rc-paste-error" role="alert" data-testid="lab-paste-error">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={!text.trim()} className="min-h-[44px] rounded-full bg-[var(--lab-accent)] px-4 text-sm font-medium text-[var(--lab-accent-fg)] disabled:opacity-40" data-testid="lab-paste-apply">Apply</button>
+        {typeof navigator !== "undefined" && !!navigator.clipboard?.readText && (
+          <button type="button" onClick={fromClipboard} className="min-h-[44px] rounded-full border border-[var(--lab-line)] px-4 text-sm">From clipboard</button>
+        )}
+        <button type="button" onClick={() => { setOpen(false); setError(null); }} className="min-h-[44px] rounded-full px-3 text-sm text-[var(--lab-muted)]">Cancel</button>
+      </div>
+      <p className="text-xs text-[var(--lab-muted)]">A recipe code is a short code from a Kinora recipe card or link. It sets the look, Print Lab, grade, texture and skin; your crop stays.</p>
+    </form>
+  );
+}
+
 /** My looks moved to the Looks page (/looks); old links land there. */
 function ToLooks({ newId }: { newId?: string | null }) {
   const [, navigate] = useLocation();
