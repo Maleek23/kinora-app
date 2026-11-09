@@ -198,7 +198,7 @@ class PgChannelStore implements ChannelStore {
         first_referrer text, first_landing text, first_at timestamp NOT NULL DEFAULT now(),
         last_channel text NOT NULL, last_source text, last_medium text, last_campaign text, last_ref text, last_at timestamp NOT NULL DEFAULT now(),
         user_id integer, signed_up_at timestamp, first_look_at timestamp, first_export_at timestamp)`);
-      await db.execute(sql`CREATE INDEX IF NOT EXISTS visitors_user_idx ON visitors (user_id) WHERE user_id IS NOT NULL`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS visitors_user_idx ON visitors (user_id)`);
       await db.execute(sql`CREATE INDEX IF NOT EXISTS visitors_first_at_idx ON visitors (first_at)`);
       await db.execute(sql`CREATE TABLE IF NOT EXISTS attribution_unknown (day text PRIMARY KEY, visits integer NOT NULL DEFAULT 0, signups integer NOT NULL DEFAULT 0)`);
       await db.execute(sql`CREATE TABLE IF NOT EXISTS channel_spend (key text PRIMARY KEY, month text NOT NULL, channel text NOT NULL, amount_cents integer NOT NULL DEFAULT 0, updated_at timestamp NOT NULL DEFAULT now())`);

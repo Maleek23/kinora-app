@@ -132,7 +132,7 @@ class PgEmailStore implements EmailStore {
         id serial PRIMARY KEY, dedupe_key text NOT NULL CONSTRAINT email_sends_dedupe_key_unique UNIQUE, user_id integer, email text NOT NULL,
         sequence text NOT NULL, template text NOT NULL, due_at timestamp NOT NULL, status text NOT NULL DEFAULT 'pending', attempts integer NOT NULL DEFAULT 0,
         locked_at timestamp, sent_at timestamp, provider_id text, error text, created_at timestamp NOT NULL DEFAULT now())`);
-      await db.execute(sql`CREATE INDEX IF NOT EXISTS email_sends_due_idx ON email_sends (due_at) WHERE status IN ('pending', 'sending')`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS email_sends_due_idx ON email_sends (due_at)`);
       await db.execute(sql`CREATE INDEX IF NOT EXISTS email_sends_email_idx ON email_sends (email)`);
       await db.execute(sql`CREATE TABLE IF NOT EXISTS email_suppressions (email text PRIMARY KEY, reason text NOT NULL, created_at timestamp NOT NULL DEFAULT now())`);
       await db.execute(sql`CREATE TABLE IF NOT EXISTS worker_locks (name text PRIMARY KEY, holder text NOT NULL, until timestamp NOT NULL)`);

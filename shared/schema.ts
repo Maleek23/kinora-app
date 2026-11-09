@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, serial, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 
 // User Schema
@@ -247,7 +247,7 @@ export const visitors = pgTable("visitors", {
   signedUpAt: timestamp("signed_up_at"),
   firstLookAt: timestamp("first_look_at"),
   firstExportAt: timestamp("first_export_at"),
-});
+}, (t) => [index("visitors_user_idx").on(t.userId), index("visitors_first_at_idx").on(t.firstAt)]);
 
 /** Visitors who send Do Not Track / Global Privacy Control: a count per UTC day, no id. */
 export const attributionUnknown = pgTable("attribution_unknown", {
@@ -279,7 +279,7 @@ export const payments = pgTable("payments", {
   amountCents: integer("amount_cents").notNull(),
   currency: text("currency"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [index("payments_user_idx").on(t.userId)]);
 
 /** Per-account onboarding: first look on their own photo, first export, when the Plans sheet was last shown. */
 export const userProgress = pgTable("user_progress", {
@@ -305,7 +305,7 @@ export const emailSends = pgTable("email_sends", {
   providerId: text("provider_id"),
   error: text("error"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [index("email_sends_due_idx").on(t.dueAt), index("email_sends_email_idx").on(t.email)]);
 
 /** Addresses that unsubscribed from sequence emails (transactional receipts still go). */
 export const emailSuppressions = pgTable("email_suppressions", {
@@ -339,7 +339,7 @@ export const referrals = pgTable("referrals", {
   rewardedAt: timestamp("rewarded_at"),
   invoiceId: text("invoice_id"),
   note: text("note"),
-});
+}, (t) => [index("referrals_referrer_idx").on(t.referrerId)]);
 
 // LUT Analysis Response Schema
 export const lutAnalysisSchema = z.object({
