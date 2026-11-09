@@ -59,8 +59,11 @@ import Landing from "@/pages/info/Landing";
 import Technical from "@/pages/info/Technical";
 import Help from "@/pages/info/Help";
 import { installNavHistory } from "@/lib/nav-history";
+import { captureAttribution } from "@/lib/attribution";
 
 installNavHistory();
+// Where this visit came from (UTM, ref=, referring site), for /admin Channels; see lib/attribution.
+captureAttribution();
 import NotFound from "@/pages/not-found";
 
 function Router() {

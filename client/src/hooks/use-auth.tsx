@@ -1,4 +1,6 @@
 // Reference: blueprint:javascript_auth_all_persistance
+import { attributionForSignup } from "@/lib/attribution";
+import { track } from "@/lib/analytics";
 import { createContext, ReactNode, useContext } from "react";
 import {
   useQuery,
@@ -52,11 +54,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const registerMutation = useMutation({
     mutationFn: async (credentials: InsertUser) => {
-      const res = await apiRequest("POST", "/api/register", credentials);
+      // The first-party analytics id links this browser's channel (UTM/ref) to the new account; see lib/attribution.
+      const res = await apiRequest("POST", "/api/register", { ...credentials, ...attributionForSignup() });
       return await res.json();
     },
     onSuccess: (user: SelectUser) => {
       queryClient.setQueryData(["/api/user"], user);
+      track("sign_up");
     },
     onError: (error: Error) => {
       toast({

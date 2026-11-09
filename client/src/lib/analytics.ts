@@ -18,6 +18,11 @@ export const EVENTS = [
   "checkout_start",
   "purchase_complete",
   "feedback_sent",
+  "sign_up",
+  "export_prompt_view",
+  "export_prompt_click",
+  "plans_sheet_view",
+  "plans_sheet_click",
   "experiment_exposure",
 ] as const;
 export type EventName = (typeof EVENTS)[number];

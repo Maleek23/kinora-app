@@ -4,6 +4,7 @@ import { ANALYTICS_EVENTS, FUNNEL_EVENTS, analyticsEventSchema, waitlistSignupSc
 import { EXPERIMENTS, EXPERIMENT_IDS, activeExperiments, compareProportions, isExperimentId, isVariantOf } from "@shared/experiments";
 import { isAdminEmail } from "../../core/admins";
 import { growthStore, type DayCounts } from "./store";
+import { channelStore } from "../channels/store";
 import { logger } from "../../utils/logger";
 
 /** Do Not Track or Global Privacy Control: the event is dropped, whatever the client did. */
@@ -68,6 +69,9 @@ export function registerGrowthRoutes(app: Express) {
     }
     try {
       await growthStore.addEvent(parsed.data);
+      // Activation milestones also feed the Channels table (per anonymous browser id).
+      if (parsed.data.name === "first_look_applied") await channelStore.markVisitor(parsed.data.anonId, "look");
+      else if (parsed.data.name === "first_export") await channelStore.markVisitor(parsed.data.anonId, "export");
     } catch (error) {
       logger.error("[growth] event not stored", error);
     }

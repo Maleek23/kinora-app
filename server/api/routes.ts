@@ -27,6 +27,7 @@ import { registerSeoRoutes } from "../features/growth/seo";
 import { registerCommerceRoutes, registerStripeWebhook } from "../features/commerce/routes";
 import { warmPackCache } from "../features/commerce/packs";
 import { registerBetaRoutes } from "../features/beta/routes";
+import { registerChannelRoutes } from "../features/channels/routes";
 
 // Configure multer with file validation
 const upload = multer({ 
@@ -103,6 +104,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerSeoRoutes(app);
   // Beta: admin invites, invite redeem, first-run checklist, in-app feedback
   registerBetaRoutes(app);
+  // Channel attribution, onboarding progress and the admin Channels table
+  registerChannelRoutes(app);
 
   // Get usage statistics for current user
   app.get("/api/usage", requireAuth, async (req, res) => {
@@ -370,6 +373,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { betaStore, forgetBeta } = await import("../features/beta/store");
       await purchaseStore.detachUser(user.id);
       await betaStore.forgetUser(user.id);
+      const { channelStore } = await import("../features/channels/store");
+      await channelStore.detachUser(user.id).catch((e) => logger.error("Account deletion: channel data not cleared", e));
       await storage.deleteUser(user.id);
       forgetLifetime(user.id);
       forgetBeta(user.id);

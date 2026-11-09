@@ -8,6 +8,7 @@ import { promisify } from "util";
 import { storage } from "./storage";
 import { isAdminEmail, adminEmails, ADMIN_TIER } from "./admins";
 import { withEntitlements } from "./entitlements";
+import { signupHappened } from "../features/channels/hooks";
 import { User as SelectUser } from "@shared/schema";
 import { validatePassword } from "../middleware/validation";
 import { authRateLimiter } from "../middleware/rateLimiter";
@@ -173,6 +174,8 @@ export function setupAuth(app: Express) {
       password: await hashPassword(password),
     });
     const effectiveUser = await withEntitlements(user);
+    // First-touch/last-touch channel of this browser (anonId from the first-party analytics), referrals, welcome emails.
+    await signupHappened(user, req.body?.anonId).catch(() => {});
 
     req.login(effectiveUser, (err) => {
       if (err) return next(err);

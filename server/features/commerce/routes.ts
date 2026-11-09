@@ -10,6 +10,7 @@ import { purchaseStore } from "./store";
 import { fulfilCheckoutSession } from "./fulfil";
 import { buildPacks, canBuild, fileStatus, isBuilding, packFile, pathOf } from "./packs";
 import { presignPackDownload, r2Configured } from "./r2";
+import { paymentHappened } from "../channels/hooks";
 import { logger } from "../../utils/logger";
 import { publicUrl } from "../../utils/site";
 
@@ -212,6 +213,7 @@ export function registerCommerceRoutes(app: Express, stripe: Stripe | null) {
       if (!isProductId(product)) return res.status(400).json({ error: "unknown product" });
       const sessionId = `test_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const status = await purchaseStore.record({ userId: req.user.id, product, stripeSessionId: sessionId, amountTotal: ONE_TIME[product].price * 100, currency: "usd", email: req.user.email });
+      await paymentHappened({ userId: req.user.id, kind: "one_time", sourceId: sessionId, amountCents: ONE_TIME[product].price * 100, currency: "usd", product });
       const { forgetLifetime } = await import("./store");
       forgetLifetime(req.user.id);
       res.json({ status, sessionId });
@@ -295,6 +297,22 @@ export function registerStripeWebhook(app: Express, stripe: Stripe | null) {
           // A plan switch in the portal (Plus <-> Pro) changes the tier; anything else not live drops to Free.
           // A Founder lifetime holder still reads as Pro: entitlements come from the purchase, not this column.
           await storage.updateUserTier(user.id, live ? tierForSubscription(subscription) : "free", null);
+          break;
+        }
+
+        case "invoice.paid": {
+          // Money received for a plan: the /admin Channels ledger, and "give a month, get a month" rewards
+          // (a referred friend's first paid invoice). Free (zero) invoices, e.g. trials, are ignored.
+          const invoice = event.data.object as Stripe.Invoice;
+          if (!invoice.amount_paid || invoice.amount_paid <= 0) break;
+          const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
+          if (!customerId) break;
+          const user = await storage.getUserByStripeCustomerId(customerId);
+          if (!user) { console.warn(`[commerce] invoice ${invoice.id} paid by an unknown customer ${customerId}`); break; }
+          await paymentHappened({
+            userId: user.id, kind: "invoice", sourceId: invoice.id ?? `inv_${event.id}`, amountCents: invoice.amount_paid, currency: invoice.currency ?? null,
+            firstInvoice: invoice.billing_reason === "subscription_create", customerId,
+          });
           break;
         }
 

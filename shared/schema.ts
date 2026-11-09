@@ -104,6 +104,12 @@ export const ANALYTICS_EVENTS = [
   "checkout_start",
   "purchase_complete",
   "feedback_sent",
+  // Activation (onboarding checklist, export prompt) and the post-export Plans sheet.
+  "sign_up",
+  "export_prompt_view",
+  "export_prompt_click",
+  "plans_sheet_view",
+  "plans_sheet_click",
   // A/B experiments (shared/experiments.ts): sent once per browser per experiment, with experiment + variant.
   "experiment_exposure",
 ] as const;
@@ -214,6 +220,73 @@ export const feedbackSchema = z.object({
   screenshot: z.string().max(FEEDBACK_SCREENSHOT_MAX, "That screenshot is too large. Try a smaller one.")
     .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, "The screenshot must be a PNG, JPEG or WebP image.")
     .optional(),
+});
+
+// ---------------------------------------------------------------- Channels, emails and referrals
+// Each table is also created by its store (IF NOT EXISTS, same names and
+// constraint names) so a server that hasn't run `npm run db:push` still works.
+
+/** One row per anonymous browser id: its first and latest channel, and when it signed up, applied a look, exported. */
+export const visitors = pgTable("visitors", {
+  anonId: text("anon_id").primaryKey(),
+  firstChannel: text("first_channel").notNull(),
+  firstSource: text("first_source"),
+  firstMedium: text("first_medium"),
+  firstCampaign: text("first_campaign"),
+  firstRef: text("first_ref"),
+  firstReferrer: text("first_referrer"),
+  firstLanding: text("first_landing"),
+  firstAt: timestamp("first_at").defaultNow().notNull(),
+  lastChannel: text("last_channel").notNull(),
+  lastSource: text("last_source"),
+  lastMedium: text("last_medium"),
+  lastCampaign: text("last_campaign"),
+  lastRef: text("last_ref"),
+  lastAt: timestamp("last_at").defaultNow().notNull(),
+  userId: integer("user_id"),
+  signedUpAt: timestamp("signed_up_at"),
+  firstLookAt: timestamp("first_look_at"),
+  firstExportAt: timestamp("first_export_at"),
+});
+
+/** Visitors who send Do Not Track / Global Privacy Control: a count per UTC day, no id. */
+export const attributionUnknown = pgTable("attribution_unknown", {
+  day: text("day").primaryKey(),
+  visits: integer("visits").notNull().default(0),
+  signups: integer("signups").notNull().default(0),
+});
+
+/** Admin-entered marketing spend, per channel per month ("2026-11|tiktok"). */
+export const channelSpend = pgTable("channel_spend", {
+  key: text("key").primaryKey(),
+  month: text("month").notNull(),
+  channel: text("channel").notNull(),
+  amountCents: integer("amount_cents").notNull().default(0),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const adminSettings = pgTable("admin_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
+/** Money received: paid subscription invoices and one-time purchases, once each (source id = invoice or checkout session). */
+export const payments = pgTable("payments", {
+  id: serial("id").primaryKey(),
+  sourceId: text("source_id").notNull().unique(),
+  userId: integer("user_id").notNull(),
+  kind: text("kind").notNull(), // invoice | one_time
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/** Per-account onboarding: first look on their own photo, first export, when the Plans sheet was last shown. */
+export const userProgress = pgTable("user_progress", {
+  userId: integer("user_id").primaryKey(),
+  firstLookAt: timestamp("first_look_at"),
+  firstExportAt: timestamp("first_export_at"),
+  plansSheetAt: timestamp("plans_sheet_at"),
 });
 
 // LUT Analysis Response Schema

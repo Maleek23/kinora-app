@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import { ONE_TIME, LIFETIME_CAP, isProductId, type ProductId } from "@shared/tiers";
 import { purchaseStore, forgetLifetime } from "./store";
 import { sendPurchaseReceipt } from "../email/transactional";
+import { paymentHappened } from "../channels/hooks";
 
 /**
  * Record a completed one-time Checkout (mode "payment") as a purchase.
@@ -35,6 +36,8 @@ export async function fulfilCheckoutSession(session: Stripe.Checkout.Session, op
     currency: session.currency ?? null,
     email,
   });
+  // The money ledger behind /admin Channels (revenue, paid conversions); idempotent on the session id.
+  await paymentHappened({ userId, kind: "one_time", sourceId: session.id, amountCents: session.amount_total ?? 0, currency: session.currency ?? null, product });
   if (product === "pro_lifetime") {
     forgetLifetime(userId);
     if (status === "created") {

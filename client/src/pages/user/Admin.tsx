@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { AdminBeta } from "./AdminBeta";
 import { AdminExperiments } from "./AdminExperiments";
+import { AdminChannels } from "./AdminChannels";
 
-type EventName = "landing_view" | "open_kinora_click" | "first_look_applied" | "first_export" | "waitlist_signup" | "pack_download" | "plans_view" | "checkout_start" | "purchase_complete" | "feedback_sent";
+type EventName = "landing_view" | "open_kinora_click" | "first_look_applied" | "first_export" | "waitlist_signup" | "pack_download" | "plans_view" | "checkout_start" | "purchase_complete" | "feedback_sent"
+  | "sign_up" | "export_prompt_view" | "export_prompt_click" | "plans_sheet_view" | "plans_sheet_click";
 type Day = { day: string; visitors: number } & Record<EventName, number>;
 type Growth = {
   days: number;
@@ -24,6 +26,11 @@ const LABELS: Record<EventName, string> = {
   checkout_start: "Checkout starts",
   purchase_complete: "Purchases",
   feedback_sent: "Feedback sent",
+  sign_up: "Sign-ups",
+  export_prompt_view: "Export prompt shown",
+  export_prompt_click: "Export prompt tapped",
+  plans_sheet_view: "Plans sheet shown",
+  plans_sheet_click: "Plans sheet tapped",
 };
 const DEVICE: Record<string, string> = { iphone: "iPhone", dji: "DJI", other: "Other" };
 const RANGES = [7, 30, 90];
@@ -87,6 +94,8 @@ export default function Admin() {
           ))}
         </div>
       </header>
+
+      <AdminChannels />
 
       <section aria-labelledby="admin-waitlist" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
