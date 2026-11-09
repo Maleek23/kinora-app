@@ -96,7 +96,7 @@ before(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   await purchaseStore.record({ userId: users.owner.id, product: "pack_starter", stripeSessionId: "test_r2_owner", amountTotal: 2400, currency: "usd" });
 });
-after(() => { server?.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
+after(async () => { server?.close(); await new Promise(r => setTimeout(r, 500)); fs.rmSync(TMP, { recursive: true, force: true }); }); // after batched JSON writes land
 
 const get = (p: string, user?: string) => fetch(base + p, { redirect: "manual", headers: user ? { "x-test-user": user } : {} });
 

@@ -138,7 +138,7 @@ before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(() => { server?.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
+after(async () => { server?.close(); await new Promise(r => setTimeout(r, 500)); fs.rmSync(TMP, { recursive: true, force: true }); }); // after batched JSON writes land
 
 const call = (p: string, o: { user?: string; body?: unknown; headers?: Record<string, string> } = {}) =>
   fetch(base + p, { method: o.body !== undefined ? "POST" : "GET", headers: { "content-type": "application/json", ...(o.user ? { "x-test-user": o.user } : {}), ...(o.headers ?? {}) }, body: o.body !== undefined ? JSON.stringify(o.body) : undefined });

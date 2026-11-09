@@ -55,7 +55,7 @@ before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(() => { seq.setEmailTransport(null); server?.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
+after(async () => { seq.setEmailTransport(null); server?.close(); await new Promise(r => setTimeout(r, 500)); fs.rmSync(TMP, { recursive: true, force: true }); }); // after batched JSON writes land
 
 const DAY = 86400000;
 const T0 = new Date();
