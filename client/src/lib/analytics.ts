@@ -79,6 +79,11 @@ function markSeen(name: string) {
  * first export). Never throws and never blocks the UI.
  */
 export function track(name: EventName, opts: { once?: boolean; experiment?: string; variant?: string } = {}): void {
+  // Activation steps also drive the in-app onboarding (checklist, export prompt, the post-export Plans sheet),
+  // which is account data, not tracking: tell it even when counting is refused (see lib/onboarding).
+  if (name === "first_look_applied" || name === "first_export") {
+    try { window.dispatchEvent(new CustomEvent("kinora:step", { detail: name })); } catch { /* no window */ }
+  }
   try {
     if (trackingRefused() || isPreviewBuild()) return;
     if (opts.once) {

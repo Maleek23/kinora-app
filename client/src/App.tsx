@@ -60,6 +60,8 @@ import Technical from "@/pages/info/Technical";
 import Help from "@/pages/info/Help";
 import { installNavHistory } from "@/lib/nav-history";
 import { captureAttribution } from "@/lib/attribution";
+import { PostExportPlans } from "@/components/onboarding/PostExportPlans";
+import { ExportNudge } from "@/components/onboarding/ExportNudge";
 
 installNavHistory();
 // Where this visit came from (UTM, ref=, referring site), for /admin Channels; see lib/attribution.
@@ -202,6 +204,9 @@ function Router() {
         <Route component={NotFound} />
       </Switch>
       {showTabs && <BottomTabs />}
+      {/* Activation: "now export it" after the first look, then a gentle Plans sheet after an export */}
+      <ExportNudge />
+      <PostExportPlans />
     </>
   );
 }

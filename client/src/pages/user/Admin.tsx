@@ -127,7 +127,7 @@ export default function Admin() {
         </div>
         <p className="home2-note">
           Landing → Develop click: {pct(t.open_kinora_click, t.landing_view)} · Develop click → first look: {pct(t.first_look_applied, t.open_kinora_click)} ·
-          First look → first export: {pct(t.first_export, t.first_look_applied)}
+          First look → first export: {pct(t.first_export, t.first_look_applied)} · First export → Plans sheet tap: {pct(t.plans_sheet_click, t.plans_sheet_view)} of sheets shown
         </p>
       </section>
 

@@ -33,7 +33,9 @@ export default function Upgrade() {
   const [, navigate] = useLocation();
   // A/B experiment: which billing period is preselected (default: yearly, as before).
   const billingFirst = useVariant("plans_billing_default");
-  const [interval, setBilling] = useState<BillingInterval>(billingFirst === "monthly_first" ? "month" : "year");
+  // ?billing=year|month (from the post-export Plans sheet) wins over the experiment's default.
+  const asked = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("billing") : null;
+  const [interval, setBilling] = useState<BillingInterval>(asked === "year" || asked === "month" ? asked : billingFirst === "monthly_first" ? "month" : "year");
   const [pending, setPending] = useState<TierType | null>(null);
   const [error, setError] = useState<string | null>(null);
 
