@@ -7,7 +7,9 @@ import { LabRenderer } from "@/lib/lab/renderer";
 import { onEachFrame, recorderFormat } from "@/lib/lab/video";
 import { makeReel } from "@/lib/lab/reel";
 import { download } from "@/lib/lab/looklib";
-import { DIARY_ID, clickSound, dayKey, dayLabel, meterFrame, reelPrefs, rolls, surpriseLook, tick, type MeterReading, type Roll } from "@/lib/lab/shoot";
+import { DIARY_ID, clickSound, dayKey, dayLabel, finishLabRoll, labPrefs, labRollFrom, meterFrame, reelPrefs, rolls, surpriseLook, tick, type LabTime, type MeterReading, type Roll } from "@/lib/lab/shoot";
+import { labRolls } from "@/lib/lab/gallery";
+import { LabTimePicker } from "./LabTime";
 import { TextOptions } from "./ReelOptions";
 import type { ReelTextStyle } from "@/lib/lab/reel";
 import { ExposureDial, LightMeter, LookDial, ModeSwitch, type ShootMode } from "./ShootDials";
@@ -207,8 +209,11 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
         const n = roll.count + 1;
         const next = { ...roll, count: n };
         onCapture(blob, shotParams(), { stay: true, rollId: roll.id, rollName: roll.name, name: `${roll.name} · ${String(n).padStart(2, "0")}` });
-        if (n >= roll.size) { rolls.save(null); setRoll(null); onRollDone?.(roll.id); }
-        else { rolls.save(next); setRoll(next); }
+        if (n >= roll.size) {
+          // the last frame: the roll goes to the lab (or straight to the contact sheet)
+          await labRolls.put(finishLabRoll(labRollFrom(next), Date.now()));
+          rolls.save(null); setRoll(null); onRollDone?.(roll.id);
+        } else { rolls.save(next); setRoll(next); labRolls.put(labRollFrom(next)); }
       } else {
         setFrameNo(sessionFrames.add());
         onCapture(blob, shotParams());
@@ -221,16 +226,20 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   // ---------------------------------------------------------------- roll
   const [rollSize, setRollSize] = useState<24 | 36>(36);
   const [rollSeeAfter, setRollSeeAfter] = useState(false);
+  const [rollLab, setRollLabState] = useState<LabTime>(labPrefs.get);
+  const setRollLab = (t: LabTime) => { setRollLabState(t); labPrefs.set(t); };
   const startRoll = (surprise: boolean) => {
     const id = surprise ? surpriseLook(strip.map(l => l.id)) : look;
     const name = LOOKS.find(l => l.id === id)?.name ?? "Roll";
-    const r = rolls.start(id, name, rollSize, rollSeeAfter, surprise);
+    const r = rolls.start(id, name, rollSize, rollSeeAfter, surprise, rollLab);
+    labRolls.put(labRollFrom(r));
     setRoll(r); tick(true);
   };
-  const finishRoll = () => {
+  const finishRoll = async () => {
     if (!roll) return;
     rolls.save(null); const id = roll.id; setRoll(null);
-    if (roll.count > 0) onRollDone?.(id);
+    if (roll.count > 0) { await labRolls.put(finishLabRoll(labRollFrom(roll), Date.now())); onRollDone?.(id); }
+    else labRolls.remove(id);
   };
 
   // ---------------------------------------------------------------- reel
@@ -409,7 +418,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
         {mode === "roll" && roll && (
           <div className="glass pointer-events-auto flex items-center gap-2 self-start rounded-full py-1 pl-3 pr-1 text-sm" data-testid="roll-counter">
             <Film className="h-4 w-4" /><span className="font-mono tabular-nums">{String(roll.count).padStart(2, "0")}/{roll.size}</span>
-            <span className="max-w-[160px] truncate text-white/75">{roll.seeAfter ? "Look hidden until developed" : roll.name}</span>
+            <span className="max-w-[160px] truncate text-white/75">{roll.labTime && roll.labTime !== "now" ? `Lab: ${roll.labTime === "1h" ? "1 hour" : "overnight"}` : roll.seeAfter ? "Look hidden until developed" : roll.name}</span>
             <button type="button" onClick={finishRoll} className="min-h-[44px] rounded-full px-3 text-xs hover:bg-white/10" data-testid="roll-finish">{roll.count ? "Develop roll" : "Cancel roll"}</button>
           </div>
         )}
@@ -435,6 +444,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
                 <input type="checkbox" checked={rollSeeAfter} onChange={e => setRollSeeAfter(e.target.checked)} className="h-5 w-5 accent-white" /> See it after
               </label>
             </div>
+            <LabTimePicker value={rollLab} onChange={setRollLab} />
             <SectionChips value={section} onChange={setSection} dark />
             <LookDial looks={dialLooks} value={look} onChange={setLook} />
             <div className="flex gap-2">

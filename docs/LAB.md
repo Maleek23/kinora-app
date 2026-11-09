@@ -223,3 +223,12 @@ Only fields that differ from the look as Kinora designs it (`DEFAULT_PARAMS` + `
 **Errors.** Every failure has a plain message: not a code (format), a mistyped or cut-off code (checksum), a code from a newer Kinora (version), or a look this version doesn't have yet (look). An imported or matched LUT can't travel as text: its recipe card says to share the `.kinora` file instead.
 
 **QR code.** The recipe card PNG prints the code and a QR code of `https://<site>/r/<code>` (the website address inside the iPhone app). The encoder is Kinora's own (`client/src/lib/qr.ts`, about 200 lines, no dependency): byte mode, error correction level M, versions 1–10, automatic mask choice. It was checked against an independent decoder for every version.
+
+## Lab time (ラボ時間)
+
+Roll mode in Shoot can send a finished roll to the lab before you see it, the ritual of dropping off film: **Now** (the default; frames appear as they're shot, as before), **1 hour**, or **Overnight** (ready at 7:00 the next morning, local time; a roll finished after midnight is ready at 7:00 that morning, and 7:00 holds across daylight-saving changes).
+
+- While a roll with a wait is in the camera and at the lab, its frames stay out of sight everywhere: Develop's gallery, Home, the Looks page's preview photos and recipe links. The roll shows in Develop's Rolls row as *Shooting* or *In the lab · 42 min*, and opens as an undeveloped contact sheet (blank negatives with edge numbers) with a countdown and "Your roll is in the lab".
+- When it's ready the frames appear, the roll row says it's back, and a notification shows if the person allowed notifications for the site (asked only from the "Tell me when it's ready" button) and Kinora is open. A web page can't wake itself when closed, so otherwise the roll is simply developed the next time Kinora opens. The iPhone app will use local notifications (not built yet).
+- **It's free, and there is no paid skip, ever.** "Develop now" sits in the roll's *Lab settings* for anyone who changes their mind; on a roll still being shot it switches that roll back to showing frames as they're shot.
+- Stored on the device next to the gallery (IndexedDB store `rolls`, database version 4: id, lab time, frames, finished and ready times), so the wait works offline. Logic and tests: `client/src/lib/lab/shoot.ts`, `shoot.test.ts`.

@@ -23,11 +23,11 @@ import { RecipeSheet } from "@/pages/looks/RecipeSheet";
 import { decodeRecipe, recipePatch } from "@/lib/lab/recipecode";
 import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
-import { DEFAULT_CATEGORIES, gallery, groupByDate, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
+import { DEFAULT_CATEGORIES, gallery, groupByDate, labRolls, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { CameraView, type CaptureOpts } from "./Camera";
 import { RollView } from "./RollView";
 import { DiaryView } from "./DiaryView";
-import { DIARY_ID } from "@/lib/lab/shoot";
+import { DIARY_ID, developNow, labCountdown, rollHidden, rollStage, rolls as currentRoll, type LabRoll } from "@/lib/lab/shoot";
 import { Chip, Group, More, Slider } from "./controls";
 import { GradePanel } from "./GradePanel";
 import { BeforeAfterExport, CompareBadge, SplitOverlay, runBeforeAfter, useCrossfade, type BAKind } from "./BeforeAfter";
@@ -127,7 +127,12 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const search = useSearch();
   const [, navigate] = useLocation();
 
-  useEffect(() => { gallery.list().then(list => { setItems(list); setLoaded(true); }); }, []);
+  useEffect(() => { gallery.list({ all: true }).then(list => { setItems(list); setLoaded(true); }); }, []);
+
+  // ラボ時間: rolls at the lab stay out of sight until they're ready
+  const [labMap, setLabMap] = useState<Map<string, LabRoll>>(new Map());
+  const reloadLab = useCallback(() => labRolls.list().then(l => setLabMap(new Map(l.map(r => [r.id, r])))), []);
+  const [labNow, setLabNow] = useState(Date.now);
 
   // Each screen is a history entry, so back/forward, swipe-back and Android
   // back step one level at a time: /lab, /lab?photo=<id>, /lab?view=looks, /lab?camera=1.
@@ -138,6 +143,39 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const newLookId = q.get("new"); // a look just saved from Look Lab, highlighted in My looks
   const camera = q.get("camera") === "1";
   const rollId = q.get("roll");
+  useEffect(() => { reloadLab(); }, [rollId, q.get("camera"), reloadLab]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Wake when the next roll is ready: show it, and say so (a notification where the browser allows one)
+  useEffect(() => {
+    const next = [...labMap.values()].filter(r => rollStage(r, labNow) === "lab").map(r => r.readyAt!).sort((a, b) => a - b)[0];
+    const recheck = () => setLabNow(Date.now());
+    const t = next ? window.setTimeout(recheck, Math.min(2 ** 31 - 1, Math.max(0, next - Date.now()) + 250)) : 0;
+    document.addEventListener("visibilitychange", recheck);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", recheck); };
+  }, [labMap, labNow]);
+  useEffect(() => {
+    for (const r of labMap.values()) {
+      if (r.labTime === "now" || r.notified || !r.finishedAt || r.developedEarly || rollStage(r, labNow) !== "developed") continue;
+      const done = { ...r, notified: true };
+      labRolls.put(done);
+      setLabMap(m => new Map(m).set(r.id, done));
+      setImportMsg(`${r.name} is back from the lab.`);
+      try {
+        if (typeof Notification !== "undefined" && Notification.permission === "granted")
+          new Notification("Your roll is back from the lab", { body: `${r.name} · ${r.count} frames`, tag: `kinora-roll-${r.id}` });
+      } catch { /* some browsers only notify from a service worker */ }
+    }
+  }, [labMap, labNow]);
+  const developRollNow = useCallback(async (id: string) => {
+    const r = labMap.get(id); if (!r) return;
+    // still being shot: frames show as they're shot from now on; otherwise it's ready this moment
+    const cur = currentRoll.current();
+    const next = r.finishedAt ? developNow(r, Date.now()) : { ...r, labTime: "now" as const };
+    if (!r.finishedAt && cur?.id === id) currentRoll.save({ ...cur, labTime: "now" });
+    await labRolls.put(next);
+    setLabMap(m => new Map(m).set(id, next)); setLabNow(Date.now());
+  }, [labMap]);
+  const visibleItems = useMemo(() => items.filter(i => !i.rollId || !rollHidden(labMap.get(i.rollId), labNow)), [items, labMap, labNow]);
+  const visibleRef = useRef(visibleItems); visibleRef.current = visibleItems;
   const diaryOpen = q.get("diary") === "1";
   const recipeOpen = q.get("recipe") === "1"; // from Home: open the photo straight onto its recipe card
   const recipeCode = q.get("rc"); // a recipe code (from /r/<code>) to put on the photo
@@ -215,7 +253,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     try { decodeRecipe(recipeCode); }
     catch (e) { setImportMsg((e as Error).message); navigate("/lab", { replace: true }); return; }
     (async () => {
-      let target: GalleryItem | undefined = itemsRef.current[0];
+      let target: GalleryItem | undefined = visibleRef.current[0];
       if (!target) {
         const blob = await (await fetch(SAMPLE)).blob();
         target = (await addFiles([blob], ["Welder sample"], DEFAULT_PARAMS, false, { stay: true }))?.[0];
@@ -269,31 +307,34 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
         : diaryOpen
           ? <DiaryView items={items.filter(i => i.diaryId === DIARY_ID)} onBack={back} onSave={(blob, params, name) => addFiles([blob], [name], params, false, { stay: true })} />
         : rollId
-          ? <RollView rollId={rollId} items={items.filter(i => i.rollId === rollId)} onBack={back} onOpen={it => openPhoto(it)} onLook={look => setRollLook(rollId, look)} />
+          ? <RollView rollId={rollId} items={items.filter(i => i.rollId === rollId)} onBack={back} onOpen={it => openPhoto(it)} onLook={look => setRollLook(rollId, look)}
+              lab={labMap.get(rollId)} now={labNow} onDevelopNow={() => developRollNow(rollId)} />
         : view === "library"
           ? <ToLooks newId={newLookId} />
-          : <Gallery inShell={inShell} items={items} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/looks")} onCamera={() => navigate("/lab?camera=1")} onRoll={id => navigate(`/lab?roll=${encodeURIComponent(id)}`)} onDiary={() => navigate("/lab?diary=1")} />}
+          : <Gallery inShell={inShell} items={visibleItems} allItems={items} lab={labMap} labNow={labNow} loaded={loaded} notice={importMsg} onOpen={it => openPhoto(it)} onAdd={files => addFiles(files)} onSample={loadSample} onRemove={remove} onLibrary={() => navigate("/looks")} onCamera={() => navigate("/lab?camera=1")} onRoll={id => navigate(`/lab?roll=${encodeURIComponent(id)}`)} onDiary={() => navigate("/lab?diary=1")} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- gallery
 
-function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera, onRoll, onDiary }: {
+function Gallery({ inShell, items, allItems, lab, labNow, loaded, notice, onOpen, onAdd, onSample, onRemove, onLibrary, onCamera, onRoll, onDiary }: {
   inShell: boolean; items: GalleryItem[]; loaded: boolean; notice?: string | null;
+  /** Every item, frames of rolls still at the lab included (`items` leaves those out). */
+  allItems: GalleryItem[]; lab: Map<string, LabRoll>; labNow: number;
   onOpen: (i: GalleryItem) => void; onAdd: (f: File[]) => void; onSample: () => void; onRemove: (id: string) => void; onLibrary: () => void; onCamera: () => void;
   onRoll: (id: string) => void; onDiary: () => void;
 }) {
   // Rolls shot in Shoot, newest first, each opening as a contact sheet
   const rollList = useMemo(() => {
     const m = new Map<string, { id: string; name: string; count: number; latest: number }>();
-    for (const i of items) if (i.rollId) {
+    for (const i of allItems) if (i.rollId) {
       const r = m.get(i.rollId) ?? { id: i.rollId, name: i.rollName ?? "Roll", count: 0, latest: 0 };
       r.count++; r.latest = Math.max(r.latest, i.created); m.set(i.rollId, r);
     }
     return [...m.values()].sort((a, b) => b.latest - a.latest);
-  }, [items]);
-  const diaryDays = useMemo(() => new Set(items.filter(i => i.diaryDate).map(i => i.diaryDate)).size, [items]);
+  }, [allItems]);
+  const diaryDays = useMemo(() => new Set(allItems.filter(i => i.diaryDate).map(i => i.diaryDate)).size, [allItems]);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const groups = useMemo(() => groupByDate(items), [items]);
@@ -342,7 +383,7 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
       {notice && <p role="status" data-testid="lab-import-notice" className="border-b border-[var(--lab-line)] px-[max(16px,env(safe-area-inset-left))] py-2 text-xs text-[var(--lab-muted)]">{notice}</p>}
 
       <main className={`${inShell ? "" : "with-bottom-tabs "}flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))]`}>
-        {loaded && items.length === 0 && (
+        {loaded && allItems.length === 0 && (
           <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
             <span className="k-empty-art" aria-hidden>{[0, 1, 2, 3, 4].map(k => <i key={k} />)}</span>
             <p className="studio-kicker">Develop · photos &amp; video</p>
@@ -371,6 +412,12 @@ function Gallery({ inShell, items, loaded, notice, onOpen, onAdd, onSample, onRe
                 <button key={r.id} type="button" onClick={() => onRoll(r.id)} data-testid="roll-open"
                   className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]">
                   <Film className="h-4 w-4" />{r.name}<span className="font-mono text-xs text-[var(--lab-muted)]">{r.count}</span>
+                  {(() => {
+                    const rec = lab.get(r.id), st = rollStage(rec, labNow);
+                    if (st === "developed") return null;
+                    return <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs text-[var(--lab-fg)]" data-testid="roll-in-lab">
+                      {st === "lab" ? `In the lab · ${labCountdown(rec!.readyAt!, labNow)}` : "Shooting"}</span>;
+                  })()}
                 </button>
               ))}
             </div>

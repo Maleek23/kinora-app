@@ -4,7 +4,9 @@ import { DEFAULT_PARAMS, pickLook, type LabParams } from "@/lib/lab/pipeline";
 import { SectionChips, surpriseStyle, type LookFilter } from "./SectionChips";
 import { useCameraLookStrip } from "./cameraLooks";
 import { ExposureDial, LookDial } from "./ShootDials";
-import { rolls, surpriseLook, tick, type Roll } from "@/lib/lab/shoot";
+import { finishLabRoll, labPrefs, labRollFrom, rolls, surpriseLook, tick, type LabTime, type Roll } from "@/lib/lab/shoot";
+import { labRolls } from "@/lib/lab/gallery";
+import { LabTimePicker } from "./LabTime";
 import { LOOKS } from "@/lib/lab/pipeline";
 import type { CaptureOpts } from "./Camera";
 import { KinoraCamera, readNativeFile, type CameraCapabilities, type CaptureFormat, type Lens } from "@/lib/native/camera";
@@ -105,14 +107,19 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
     setBias(next);
     KinoraCamera.setControls({ exposureBias: next }).catch(() => {});
   };
+  const [rollLab, setRollLabState] = useState<LabTime>(labPrefs.get);
+  const setRollLab = (t: LabTime) => { setRollLabState(t); labPrefs.set(t); };
   const startRoll = (surprise: boolean) => {
     const id = surprise ? surpriseLook(strip.map(l => l.id)) : pickedLook;
-    setRoll(rolls.start(id, LOOKS.find(l => l.id === id)?.name ?? "Roll", rollSize, !liveLook, surprise)); tick(true);
+    const r = rolls.start(id, LOOKS.find(l => l.id === id)?.name ?? "Roll", rollSize, !liveLook, surprise, rollLab);
+    labRolls.put(labRollFrom(r));
+    setRoll(r); tick(true);
   };
-  const finishRoll = () => {
+  const finishRoll = async () => {
     if (!roll) return;
     rolls.save(null); const id = roll.id, had = roll.count > 0; setRoll(null);
-    if (had) onRollDone?.(id);
+    if (had) { await labRolls.put(finishLabRoll(labRollFrom(roll), Date.now())); onRollDone?.(id); }
+    else labRolls.remove(id);
   };
 
   const flash = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(n => (n === msg ? null : n)), 2600); };
@@ -128,8 +135,9 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
       if (mode === "roll" && roll) {
         const n = roll.count + 1;
         onCapture(blob, shot, { stay: true, rollId: roll.id, rollName: roll.name, name: `${roll.name} · ${String(n).padStart(2, "0")}` });
-        if (n >= roll.size) { rolls.save(null); setRoll(null); onRollDone?.(roll.id); }
-        else { const next = { ...roll, count: n }; rolls.save(next); setRoll(next); }
+        const next = { ...roll, count: n };
+        if (n >= roll.size) { await labRolls.put(finishLabRoll(labRollFrom(next), Date.now())); rolls.save(null); setRoll(null); onRollDone?.(roll.id); }
+        else { rolls.save(next); setRoll(next); labRolls.put(labRollFrom(next)); }
       } else onCapture(blob, shot);
       if (r.gradedSaved) flash("Graded copy saved to Photos · RAW kept in Develop");
     } catch (e) { setError((e as Error).message || "The photo couldn't be taken."); }
@@ -211,6 +219,7 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
                     className={`min-h-[44px] rounded-full px-3 text-sm ${rollSize === n ? "bg-white text-black" : ""}`}>{n} exp.</button>
                 ))}
               </div>
+              <div className="w-full"><LabTimePicker value={rollLab} onChange={setRollLab} /></div>
               <button type="button" onClick={() => startRoll(false)} className="min-h-[44px] rounded-full bg-white px-4 text-sm font-medium text-black">Load roll</button>
               <button type="button" onClick={() => startRoll(true)} className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/30 px-3 text-sm"><Shuffle className="h-4 w-4" /> Surprise me</button>
             </div>

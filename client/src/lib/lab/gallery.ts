@@ -6,6 +6,7 @@
 
 import type { CustomLut, LabParams } from "./pipeline";
 import type { SourceInfo } from "./meta";
+import { rollHidden, type LabRoll } from "./shoot";
 
 export interface GalleryItem {
   id: string;
@@ -24,16 +25,18 @@ export interface GalleryItem {
   diaryDate?: string;
 }
 
-const DB = "chroma-lab", STORE = "photos", EDITS = "edits", LOOKS = "looks";
+const DB = "chroma-lab", STORE = "photos", EDITS = "edits", LOOKS = "looks", ROLLS = "rolls";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 3);
+    const req = indexedDB.open(DB, 4);
     req.onupgradeneeded = () => {
       // Media and edits live in separate stores, so saving a slider change never rewrites the photo or video
       if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: "id" });
       if (!req.result.objectStoreNames.contains(EDITS)) req.result.createObjectStore(EDITS, { keyPath: "id" });
       if (!req.result.objectStoreNames.contains(LOOKS)) req.result.createObjectStore(LOOKS, { keyPath: "id" });
+      // Rolls at the lab (ラボ時間): when each roll was finished and when it's ready
+      if (!req.result.objectStoreNames.contains(ROLLS)) req.result.createObjectStore(ROLLS, { keyPath: "id" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -50,14 +53,22 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 }
 
 export const gallery = {
-  async list(): Promise<GalleryItem[]> {
+  /**
+   * Every photo and video, newest first. Frames of a roll still at the lab
+   * (ラボ時間) are left out unless `all` is set: only Develop's own gallery,
+   * which shows them as an undeveloped contact sheet, asks for those.
+   */
+  async list(opts: { all?: boolean } = {}): Promise<GalleryItem[]> {
     try {
-      const [items, edits] = await Promise.all([
+      const [items, edits, rolls] = await Promise.all([
         tx<GalleryItem[]>("readonly", s => s.getAll()),
         tx<{ id: string; params: LabParams; custom?: CustomLut | null }[]>("readonly", s => s.getAll(), EDITS),
+        opts.all ? Promise.resolve([] as LabRoll[]) : tx<LabRoll[]>("readonly", s => s.getAll(), ROLLS).catch(() => [] as LabRoll[]),
       ]);
       const byId = new Map(edits.map(e => [e.id, e]));
-      return items.map(i => ({ ...i, ...(byId.get(i.id) ?? {}) })).sort((a, b) => b.created - a.created);
+      const now = Date.now(), lab = new Map(rolls.map(r => [r.id, r]));
+      return items.filter(i => opts.all || !i.rollId || !rollHidden(lab.get(i.rollId), now))
+        .map(i => ({ ...i, ...(byId.get(i.id) ?? {}) })).sort((a, b) => b.created - a.created);
     } catch {
       return []; // private browsing or storage blocked: the Lab still works for this visit
     }
@@ -111,4 +122,16 @@ export const library = {
   },
   put: (look: SavedLook) => tx("readwrite", s => s.put(look), LOOKS).catch(() => undefined),
   remove: (id: string) => tx("readwrite", s => s.delete(id), LOOKS).catch(() => undefined),
+};
+
+// ---------------------------------------------------------------- rolls at the lab
+
+/** Rolls shot with a lab time: stored on the device next to their frames, so the wait works offline. */
+export const labRolls = {
+  async list(): Promise<LabRoll[]> {
+    try { return await tx<LabRoll[]>("readonly", s => s.getAll(), ROLLS); }
+    catch { return []; }
+  },
+  put: (r: LabRoll) => tx("readwrite", s => s.put(r), ROLLS).catch(() => undefined),
+  remove: (id: string) => tx("readwrite", s => s.delete(id), ROLLS).catch(() => undefined),
 };

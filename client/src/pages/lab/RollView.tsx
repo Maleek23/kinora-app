@@ -4,7 +4,8 @@ import { LOOKS } from "@/lib/lab/pipeline";
 import type { GalleryItem } from "@/lib/lab/gallery";
 import { renderThumb, toPixels } from "@/lib/lab/looklib";
 import { isVideo } from "@/lib/lab/video";
-import { rolls } from "@/lib/lab/shoot";
+import { rollStage, rolls, type LabRoll } from "@/lib/lab/shoot";
+import { LabWaiting } from "./LabTime";
 import { useCameraLookStrip } from "./cameraLooks";
 import { LookDial } from "./ShootDials";
 
@@ -12,8 +13,10 @@ import { LookDial } from "./ShootDials";
  * A developed roll: every frame as a contact sheet through the roll's look.
  * Changing the look here changes it for the whole roll at once.
  */
-export function RollView({ rollId, items, onBack, onOpen, onLook }: {
+export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Date.now(), onDevelopNow }: {
   rollId: string; items: GalleryItem[]; onBack: () => void; onOpen: (i: GalleryItem) => void; onLook: (look: string) => void;
+  /** The roll's lab record (ラボ時間): while it's at the lab the sheet stays undeveloped. */
+  lab?: LabRoll; now?: number; onDevelopNow?: () => void;
 }) {
   const frames = useMemo(() => [...items].sort((a, b) => a.created - b.created), [items]);
   const look = frames[0]?.params.look ?? "kinora-k1";
@@ -22,11 +25,13 @@ export function RollView({ rollId, items, onBack, onOpen, onLook }: {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const active = rolls.current();
   const stillShooting = active?.id === rollId;
+  const waiting = rollStage(lab, now) !== "developed";
 
   // Render each frame through its own (shared) look; re-render when the roll's look changes
   useEffect(() => {
     let alive = true;
     (async () => {
+      if (waiting) return; // nothing is rendered (or decoded) until the roll is back from the lab
       for (const f of frames) {
         if (!alive) return;
         if (isVideo(f.blob)) continue;
@@ -39,7 +44,7 @@ export function RollView({ rollId, items, onBack, onOpen, onLook }: {
       }
     })();
     return () => { alive = false; };
-  }, [frames.map(f => `${f.id}:${f.params.look}`).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [frames.map(f => `${f.id}:${f.params.look}`).join("|"), waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="darkroom flex min-h-screen flex-col bg-[#0f0f10] text-[#ededee]" style={{ colorScheme: "dark" }}>
@@ -50,6 +55,14 @@ export function RollView({ rollId, items, onBack, onOpen, onLook }: {
         <span className="ml-auto font-mono text-xs text-white/60">{frames.length} frame{frames.length === 1 ? "" : "s"}{stillShooting ? ` · ${active!.count}/${active!.size} shot` : ""}</span>
       </header>
 
+      {waiting && lab ? (
+        <main className="flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))] pt-4">
+          <LabWaiting roll={lab} frames={frames.length} onDevelopNow={() => onDevelopNow?.()} />
+        </main>
+      ) : (<>
+      {lab?.finishedAt && lab.labTime !== "now" && (
+        <p className="px-[max(16px,env(safe-area-inset-left))] pt-3 text-xs text-amber-300/90" data-testid="lab-back">Back from the lab<span lang="ja" className="ml-2 text-white/50">現像済み</span></p>
+      )}
       <section className="px-[max(16px,env(safe-area-inset-left))] pt-4" aria-label="Develop the roll with">
         <p className="mb-2 text-xs text-white/60">Develop the whole roll with</p>
         <LookDial looks={strip.map(l => ({ id: l.id, label: l.name, thumb: thumbFor(l.id) }))} value={look} onChange={onLook} />
@@ -73,6 +86,7 @@ export function RollView({ rollId, items, onBack, onOpen, onLook }: {
           ))}
         </div>
       </main>
+      </>)}
     </div>
   );
 }
