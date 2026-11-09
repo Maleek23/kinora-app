@@ -9,6 +9,7 @@ import {
 import { purchaseStore } from "./store";
 import { fulfilCheckoutSession } from "./fulfil";
 import { buildPacks, canBuild, fileStatus, isBuilding, packFile, pathOf } from "./packs";
+import { presignPackDownload, r2Configured } from "./r2";
 import { logger } from "../../utils/logger";
 import { publicUrl } from "../../utils/site";
 
@@ -19,7 +20,8 @@ import { publicUrl } from "../../utils/site";
  *   POST /api/checkout/one-time           { product } -> Stripe Checkout (mode: payment) URL
  *   GET  /api/purchases/session/:id       success page: has this checkout been recorded? (fulfils from Stripe if the webhook is late)
  *   GET  /api/downloads                   your packs and their files
- *   GET  /api/downloads/:product/:file    stream one zip, after checking you own it (?check=1: just say if it would)
+ *   GET  /api/downloads/:product/:file    one zip, after checking you own it (?check=1: just say if it would).
+ *                                         With R2 configured: a 302 to a presigned R2 link (5-15 min); else streamed from PACKS_DIR.
  *   POST /api/stripe-webhook              subscriptions (plan changes) and one-time purchases
  *   POST /api/test/purchase               NODE_ENV=test only: record a purchase without Stripe
  */
@@ -173,6 +175,14 @@ export function registerCommerceRoutes(app: Express, stripe: Stripe | null) {
     const owned = await ownedProducts(req.user.id);
     if (!canDownloadPack(req.user.tier, owned, product)) {
       return res.status(403).json({ error: "This pack isn't on your account. Buy it on the Plans page, or log in with the account you bought it with.", code: "not_owned" });
+    }
+    // Packs on Cloudflare R2: the ownership check above stays on this server; the bytes come from R2.
+    if (r2Configured()) {
+      const url = presignPackDownload(f.file);
+      if (req.query.check) return res.set("Cache-Control", "no-store").json({ ready: true, bytes: fileStatus(f).bytes, via: "r2" });
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      return res.redirect(302, url!);
     }
     const st = fileStatus(f);
     if (!st.ready) {

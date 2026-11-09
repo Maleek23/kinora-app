@@ -12,6 +12,7 @@
     "landing:media": "node scripts/landing/render-media.mjs",
     "landing:check": "tsx scripts/landing/check-counts.ts",
     "packs": "tsx scripts/packs/make-packs.ts",
+    "packs:upload": "tsx scripts/packs/upload-r2.ts",
     "ci:smoke": "node scripts/ci/smoke.mjs",
     "ci:lut-hashes": "tsx scripts/ci/lut-hashes.ts",
     "test:server": "tsx --test server/test/*.test.ts"

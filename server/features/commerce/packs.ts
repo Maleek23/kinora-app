@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { ONE_TIME, type ProductId, type PackFile } from "@shared/tiers";
 import { logger } from "../../utils/logger";
+import { r2Configured } from "./r2";
 
 /**
  * The pack cache: server-built zips that /api/downloads streams to buyers.
@@ -34,6 +35,8 @@ export function packFile(product: ProductId, fileId: string): PackFile | null {
 }
 
 export function fileStatus(f: PackFile): { ready: boolean; bytes: number | null } {
+  // On R2 the zips were uploaded ahead of time (npm run packs:upload); the size shown is the pack's listed size.
+  if (r2Configured()) return { ready: true, bytes: f.sizeMb ? Math.round(f.sizeMb * 1024 * 1024) : null };
   try {
     const st = fs.statSync(path.join(packsDir(), f.file));
     return { ready: st.isFile() && st.size > 0, bytes: st.size };
@@ -56,6 +59,7 @@ const builderScript = () => path.join(process.cwd(), "scripts", "packs", "make-p
 
 /** True when this server can build packs itself (dev dependencies and the builder are present, and it isn't turned off). */
 export function canBuild(): boolean {
+  if (r2Configured()) return false; // packs live in R2: never build on the web server
   if (process.env.PACKS_AUTO_BUILD === "false" || process.env.NODE_ENV === "test") return false;
   return fs.existsSync(tsxBin()) && fs.existsSync(builderScript());
 }

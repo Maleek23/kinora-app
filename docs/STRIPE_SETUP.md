@@ -76,6 +76,17 @@ Fill the cache one of two ways:
 
 On Render, attach a persistent disk (1–3 GB) and set `PACKS_DIR` to a folder on it; without one the zips are rebuilt after every deploy.
 
+### Packs on Cloudflare R2 (recommended: no bandwidth bill, no disk)
+
+Pack zips are the big bandwidth cost (one Cine Print download is 326 MB; Render includes 5–25 GB a month and charges $0.15/GB after). R2 charges nothing for downloads and its free tier holds all ~1 GB of zips.
+
+1. Cloudflare dashboard → **R2** → **Create bucket** `kinora-packs` (private; don't connect a public domain).
+2. **R2 → Manage API tokens → Create API token**: permission **Object Read & Write**, limited to that bucket. Copy the Access Key ID and Secret Access Key (shown once) and your Account ID.
+3. On your laptop, with those four values in the environment: `npm run packs:upload`. It builds the split packs (~15 minutes) and uploads the eight zips (`--skip-build --dir <folder>` re-uses zips you already built; files already in R2 at the same size are skipped).
+4. On the host set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (and leave `R2_PUBLIC=false`). Remove the persistent disk and `PACKS_DIR`.
+
+Downloads then work like this: `GET /api/downloads/:product/:file` checks the account owns the pack (or is Pro) on Kinora's server, exactly as before, then answers with a redirect to a signed R2 link that works for 10 minutes (`R2_URL_TTL`, 300–900 seconds). The link names one file, can't list the bucket, and is never shown to anyone who doesn't own the pack. The server no longer builds packs while R2 is configured. Re-run `npm run packs:upload` whenever the looks change.
+
 ## Existing subscribers
 
 Accounts stored with the old tier names keep working. `creator` reads as **Plus**, `pro` stays **Pro**, and `studio` reads as **Pro**. Subscriptions created at the old $12/month inline price keep billing at that price in Stripe until you migrate them; their entitlements are Pro.
