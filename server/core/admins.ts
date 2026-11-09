@@ -16,6 +16,9 @@ const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? "")
   .map((entry) => entry.trim().toLowerCase())
   .filter(Boolean);
 
+/** The configured admin emails (normalised). */
+export const adminEmails = (): readonly string[] => ADMIN_EMAILS;
+
 export function isAdminEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   return ADMIN_EMAILS.includes(email.trim().toLowerCase());

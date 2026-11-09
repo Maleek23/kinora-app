@@ -25,6 +25,8 @@ export interface BetaStore {
   /** Newest first. */
   feedbackList(limit?: number): Promise<FeedbackRow[]>;
   feedbackById(id: number): Promise<FeedbackRow | null>;
+  /** Account deletion: drop the membership and remove the person's id and email from their feedback. */
+  forgetUser(userId: number): Promise<void>;
 }
 
 const cleanSteps = (v: unknown): BetaStep[] => {
@@ -84,6 +86,11 @@ class FileBetaStore implements BetaStore {
   }
   async feedbackList(limit = 500) { return [...this.data.feedback].reverse().slice(0, limit).map(this.f); }
   async feedbackById(id: number) { const r = this.data.feedback.find(x => x.id === id); return r ? this.f(r) : null; }
+  async forgetUser(userId: number) {
+    this.data.members = this.data.members.filter(m => m.userId !== userId);
+    for (const r of this.data.feedback) if (r.userId === userId) { r.userId = null; r.email = null; }
+    this.flush();
+  }
 }
 
 class PgBetaStore implements BetaStore {
@@ -136,6 +143,11 @@ class PgBetaStore implements BetaStore {
     await this.ensure();
     const rows = await db.select().from(feedback).where(eq(feedback.id, id)).limit(1);
     return rows[0] ?? null;
+  }
+  async forgetUser(userId: number) {
+    await this.ensure();
+    await db.delete(betaMembers).where(eq(betaMembers.userId, userId));
+    await db.update(feedback).set({ userId: null, email: null }).where(eq(feedback.userId, userId));
   }
 }
 

@@ -6,12 +6,13 @@ import session from "express-session";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { storage } from "./storage";
-import { isAdminEmail, ADMIN_TIER } from "./admins";
+import { isAdminEmail, adminEmails, ADMIN_TIER } from "./admins";
 import { withEntitlements } from "./entitlements";
 import { User as SelectUser } from "@shared/schema";
 import { validatePassword } from "../middleware/validation";
 import { authRateLimiter } from "../middleware/rateLimiter";
 import { sendPasswordResetEmail } from "../features/email/passwordReset";
+import { normalizeEmail, pickRegistration, hashResetToken, passwordFingerprint, LOGIN_FAILED } from "./authUtils";
 
 declare global {
   namespace Express {
@@ -26,17 +27,33 @@ declare global {
 
 const scryptAsync = promisify(scrypt);
 
-async function hashPassword(password: string) {
+export async function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
   const buf = (await scryptAsync(password, salt, 64)) as Buffer;
   return `${buf.toString("hex")}.${salt}`;
 }
 
-async function comparePasswords(supplied: string, stored: string) {
-  const [hashed, salt] = stored.split(".");
+export async function comparePasswords(supplied: string, stored: string) {
+  const [hashed, salt] = String(stored ?? "").split(".");
+  if (!hashed || !salt || typeof supplied !== "string") return false;
   const hashedBuf = Buffer.from(hashed, "hex");
   const suppliedBuf = (await scryptAsync(supplied, salt, 64)) as Buffer;
-  return timingSafeEqual(hashedBuf, suppliedBuf);
+  return hashedBuf.length === suppliedBuf.length && timingSafeEqual(hashedBuf, suppliedBuf);
+}
+
+/** What the session holds: the user id and a fingerprint of the password it was made with. */
+type SessionRef = number | { id: number; pv: string };
+
+/**
+ * Admin rights come from ADMIN_EMAILS, and sign-up doesn't verify email
+ * ownership, so an admin address with no account could be claimed by whoever
+ * registers it first. Register every ADMIN_EMAILS address before deploying;
+ * this warns at start for any that are still free.
+ */
+export async function unregisteredAdminEmails(): Promise<string[]> {
+  const missing: string[] = [];
+  for (const e of adminEmails()) if (!(await storage.getUserByEmail(e))) missing.push(e);
+  return missing;
 }
 
 export function setupAuth(app: Express) {
@@ -70,6 +87,11 @@ export function setupAuth(app: Express) {
   // client IP. Behind a second proxy (e.g. Cloudflare in front of Render) set
   // TRUST_PROXY=2. This must be set before the session middleware.
   app.set("trust proxy", Number(process.env.TRUST_PROXY || 1));
+  if (process.env.NODE_ENV !== "test") {
+    void unregisteredAdminEmails().then((missing) => {
+      if (missing.length) console.warn(`[auth] SECURITY: ${missing.length} ADMIN_EMAILS address(es) have no account yet (${missing.join(", ")}). Anyone who registers one becomes an admin: register them now.`);
+    }).catch(() => {});
+  }
   app.use(session(sessionSettings));
   app.use(passport.initialize());
   app.use(passport.session());
@@ -78,23 +100,32 @@ export function setupAuth(app: Express) {
     new LocalStrategy(
       { usernameField: 'email' },
       async (email, password, done) => {
-        const user = await storage.getUserByEmail(email);
-        if (!user) {
-          return done(null, false, { message: "Email not found. Please register first." });
+        try {
+          const normalized = normalizeEmail(email);
+          const user = normalized ? await storage.getUserByEmail(normalized) : undefined;
+          // Same answer for an unknown email and a wrong password: login must not reveal who has an account.
+          if (!user || !(await comparePasswords(password, user.password))) {
+            return done(null, false, { message: LOGIN_FAILED });
+          }
+          return done(null, await withEntitlements(user));
+        } catch (e) {
+          return done(e);
         }
-        if (!(await comparePasswords(password, user.password))) {
-          return done(null, false, { message: "Incorrect password. Please try again." });
-        }
-        return done(null, await withEntitlements(user));
       }
     ),
   );
 
-  passport.serializeUser((user, done) => done(null, user.id));
-  passport.deserializeUser(async (id: number, done) => {
+  // The session keeps a fingerprint of the password hash: a password reset or
+  // change signs out every other session made with the old password.
+  passport.serializeUser((user, done) => done(null, { id: user.id, pv: passwordFingerprint(user.password) }));
+  passport.deserializeUser(async (ref: SessionRef, done) => {
     try {
-      const user = await storage.getUser(id);
-      done(null, user ? await withEntitlements(user) : user);
+      const id = typeof ref === "number" ? ref : ref?.id;
+      const user = typeof id === "number" ? await storage.getUser(id) : undefined;
+      if (!user) return done(null, false);
+      // Sessions from before fingerprints existed (a bare id) are accepted until they expire.
+      if (typeof ref === "object" && ref.pv !== passwordFingerprint(user.password)) return done(null, false);
+      done(null, await withEntitlements(user));
     } catch (e) {
       done(e);
     }
@@ -109,13 +140,19 @@ export function setupAuth(app: Express) {
   };
 
   app.post("/api/register", authRateLimiter, async (req, res, next) => {
-    const existingUser = await storage.getUserByEmail(req.body.email);
+    // Only email, password and an optional username come from the client; the
+    // body is never spread into the users row (it could set Stripe ids or the tier).
+    const picked = pickRegistration(req.body);
+    if (!picked.ok) return res.status(400).json({ error: picked.error });
+    const { email, password, username } = picked.value;
+
+    const existingUser = await storage.getUserByEmail(email);
     if (existingUser) {
       return res.status(400).json({ error: "Email already exists. Please use a different email or sign in." });
     }
 
     // Validate password complexity
-    const passwordValidation = validatePassword(req.body.password);
+    const passwordValidation = validatePassword(password);
     if (!passwordValidation.valid) {
       return res.status(400).json({ 
         error: "Password does not meet requirements",
@@ -127,12 +164,13 @@ export function setupAuth(app: Express) {
     // start on Free; only the operator allowlist (ADMIN_EMAILS) starts on Pro.
     // The client used to be able to post tier: "pro" and receive every paid
     // feature without a checkout, so any requested tier is ignored here.
-    const tier = isAdminEmail(req.body.email) ? ADMIN_TIER : "free";
+    const tier = isAdminEmail(email) ? ADMIN_TIER : "free";
 
     const user = await storage.createUser({
-      ...req.body,
+      email,
+      ...(username ? { username } : {}),
       tier,
-      password: await hashPassword(req.body.password),
+      password: await hashPassword(password),
     });
     const effectiveUser = await withEntitlements(user);
 
@@ -146,8 +184,7 @@ export function setupAuth(app: Express) {
     passport.authenticate("local", (err: any, user: any, info: any) => {
       if (err) return next(err);
       if (!user) {
-        const message = info?.message || "Invalid email or password";
-        return res.status(401).json({ error: message });
+        return res.status(401).json({ error: LOGIN_FAILED });
       }
       req.login(user, (err) => {
         if (err) return next(err);
@@ -171,7 +208,7 @@ export function setupAuth(app: Express) {
   // Forgot password - request reset token
   app.post("/api/auth/forgot-password", authRateLimiter, async (req, res) => {
     try {
-      const { email } = req.body;
+      const email = normalizeEmail(req.body?.email);
 
       if (!email) {
         return res.status(400).json({ error: "Email is required" });
@@ -187,10 +224,10 @@ export function setupAuth(app: Express) {
         const resetToken = randomBytes(32).toString('hex');
         const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
 
-        // Store reset token
+        // Store only its hash; the email carries the token itself
         await storage.createPasswordResetToken({
           userId: user.id,
-          token: resetToken,
+          token: hashResetToken(resetToken),
           expiresAt,
           used: false,
         });
@@ -222,7 +259,7 @@ export function setupAuth(app: Express) {
     try {
       const { token, newPassword } = req.body;
 
-      if (!token || !newPassword) {
+      if (typeof token !== "string" || typeof newPassword !== "string" || !token || !newPassword) {
         return res.status(400).json({ error: "Token and new password are required" });
       }
 
@@ -236,7 +273,7 @@ export function setupAuth(app: Express) {
       }
 
       // Find and validate reset token
-      const resetToken = await storage.getPasswordResetToken(token);
+      const resetToken = await storage.getPasswordResetToken(hashResetToken(token));
 
       if (!resetToken) {
         return res.status(400).json({ error: "Invalid or expired reset token" });
@@ -253,7 +290,8 @@ export function setupAuth(app: Express) {
       // Hash new password
       const hashedPassword = await hashPassword(newPassword);
 
-      // Update user's password
+      // Update user's password. Every session made with the old password no
+      // longer matches its fingerprint and is signed out on its next request.
       await storage.updateUserPassword(resetToken.userId, hashedPassword);
 
       // Mark token as used

@@ -7,7 +7,7 @@ import createMemoryStore from "memorystore";
 import connectPgSimple from "connect-pg-simple";
 import { db } from "./db";
 import { users, presets, passwordResetTokens } from "@shared/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
 
 const MemoryStore = createMemoryStore(session);
 const PgSession = connectPgSimple(session);
@@ -30,7 +30,10 @@ const dateReviver = (_key: string, value: unknown) => {
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  /** Case-insensitive: one account per mailbox, whatever capitals were typed. */
   getUserByEmail(email: string): Promise<User | undefined>;
+  /** Delete the account, its saved LUTs and reset tokens (account deletion). */
+  deleteUser(userId: number): Promise<void>;
   getUserByStripeCustomerId(customerId: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUserTier(userId: number, tier: string, expiresAt: Date | null): Promise<User | undefined>;
@@ -145,9 +148,16 @@ export class MemStorage implements IStorage {
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
+    const wanted = String(email ?? "").trim().toLowerCase();
     return Array.from(this.users.values()).find(
-      (user) => user.email === email,
+      (user) => user.email.trim().toLowerCase() === wanted,
     );
+  }
+
+  async deleteUser(userId: number): Promise<void> {
+    for (const [id, p] of Array.from(this.presets.entries())) if (p.userId === userId) this.presets.delete(id);
+    for (const [t, r] of Array.from(this.resetTokens.entries())) if (r.userId === userId) this.resetTokens.delete(t);
+    this.users.delete(userId);
   }
 
   async getUserByStripeCustomerId(customerId: string): Promise<User | undefined> {
@@ -295,16 +305,23 @@ export class MemStorage implements IStorage {
     this.users.set(userId, user);
   }
 
+  // Reset tokens (already hashed by core/auth.ts) live in memory only: a restart
+  // forgets them, which just means asking for a new link.
+  private resetTokens = new Map<string, PasswordResetToken>();
+  private nextTokenId = 1;
+
   async createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken> {
-    throw new Error("Password reset not supported in memory storage - please use PostgreSQL");
+    const row: PasswordResetToken = { id: this.nextTokenId++, userId: token.userId, token: token.token, expiresAt: token.expiresAt, used: token.used ?? false, createdAt: new Date() };
+    this.resetTokens.set(row.token, row);
+    return row;
   }
 
   async getPasswordResetToken(token: string): Promise<PasswordResetToken | null> {
-    throw new Error("Password reset not supported in memory storage - please use PostgreSQL");
+    return this.resetTokens.get(token) ?? null;
   }
 
   async markResetTokenUsed(tokenId: number): Promise<void> {
-    throw new Error("Password reset not supported in memory storage - please use PostgreSQL");
+    for (const r of Array.from(this.resetTokens.values())) if (r.id === tokenId) r.used = true;
   }
 }
 
@@ -334,8 +351,16 @@ export class PostgresStorage implements IStorage {
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.email, email));
+    const wanted = String(email ?? "").trim().toLowerCase();
+    // lower() on both sides: older rows may have been stored with capitals.
+    const [user] = await db.select().from(users).where(sql`lower(${users.email}) = ${wanted}`).limit(1);
     return user;
+  }
+
+  async deleteUser(userId: number): Promise<void> {
+    await db.delete(presets).where(eq(presets.userId, userId));
+    await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+    await db.delete(users).where(eq(users.id, userId));
   }
 
   async getUserByStripeCustomerId(customerId: string): Promise<User | undefined> {

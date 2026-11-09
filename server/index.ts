@@ -1,18 +1,16 @@
-import express, { type Request, Response, NextFunction } from "express";
+import express from "express";
 import { registerRoutes } from "./api/routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { supportEmail } from "./utils/site";
 import { readFileSync } from "node:fs";
+import { installSecurityHeaders, installBodyParsers, errorHandler } from "./middleware/security";
 
 const app = express();
-// Keep the raw bytes for the Stripe webhook: its signature is over the exact body Stripe sent.
-app.use(express.json({
-  limit: '50mb',
-  verify: (req, _res, buf) => {
-    if ((req as Request).originalUrl?.startsWith('/api/stripe-webhook')) (req as Request & { rawBody?: Buffer }).rawBody = buf;
-  },
-}));
-app.use(express.urlencoded({ extended: false, limit: '50mb' }));
+// Security headers (helmet; CSP with hashes of the built page's inline scripts whenever the built page is served, i.e. not under Vite in development).
+installSecurityHeaders(app, { production: (process.env.NODE_ENV || "development") !== "development" });
+// JSON bodies: 1 MB by default, larger only for the routes that take a photo in JSON.
+// The Stripe webhook keeps its raw bytes for the signature check.
+installBodyParsers(app);
 
 // Health check for the host (Render healthCheckPath, Docker HEALTHCHECK, uptime
 // monitors). Cheap on purpose: no database round trip, so a slow database
@@ -53,7 +51,8 @@ app.use((req, res, next) => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
+      // Bodies of failures only: successful answers can carry emails and other personal data.
+      if (capturedJsonResponse && res.statusCode >= 400) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
 
@@ -71,13 +70,8 @@ app.use((req, res, next) => {
 (async () => {
   const server = await registerRoutes(app);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
-
-    res.status(status).json({ message });
-    throw err;
-  });
+  // Unhandled errors: 4xx keep their message, 5xx answer a generic one (details go to the log only).
+  app.use(errorHandler);
 
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route

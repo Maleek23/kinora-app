@@ -31,6 +31,12 @@ export interface PurchaseStore {
   countLifetime(): Promise<number>;
   hasLifetime(userId: number): Promise<boolean>;
   all(): Promise<Purchase[]>;
+  /**
+   * Account deletion: keep the order (accounting, and the lifetime count) but
+   * cut it from the person. The user id is negated so it can never match a
+   * future account, and the email is removed.
+   */
+  detachUser(userId: number): Promise<void>;
 }
 
 const LIFETIME: ProductId = "pro_lifetime";
@@ -72,6 +78,11 @@ class FilePurchaseStore implements PurchaseStore {
   async countLifetime() { return this.rows.filter(r => r.product === LIFETIME && r.status === "completed").length; }
   async hasLifetime(userId: number) { return this.rows.some(r => r.userId === userId && r.product === LIFETIME && r.status === "completed"); }
   async all() { return this.rows.map(this.out); }
+  async detachUser(userId: number) {
+    let changed = false;
+    for (const r of this.rows) if (r.userId === userId) { r.userId = -Math.abs(userId); r.email = null; changed = true; }
+    if (changed) this.flush();
+  }
 }
 
 class PgPurchaseStore implements PurchaseStore {
@@ -113,6 +124,10 @@ class PgPurchaseStore implements PurchaseStore {
     const rows = await db.select({ id: purchases.id }).from(purchases)
       .where(and(eq(purchases.userId, userId), eq(purchases.product, LIFETIME), eq(purchases.status, "completed"))).limit(1);
     return rows.length > 0;
+  }
+  async detachUser(userId: number) {
+    await this.ensure();
+    await db.update(purchases).set({ userId: -Math.abs(userId), email: null }).where(eq(purchases.userId, userId));
   }
   async all() {
     await this.ensure();

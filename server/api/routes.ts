@@ -3,8 +3,6 @@ import { createServer, type Server } from "http";
 import multer from "multer";
 import JSZip from "jszip";
 import sharp from "sharp";
-import { scrypt, randomBytes, timingSafeEqual } from "crypto";
-import { promisify } from "util";
 import Stripe from "stripe";
 import { analyzeImage } from "../features/lut/analyzer";
 import { generateLUT, applyLUTToImage } from "../features/lut/generator";
@@ -15,7 +13,7 @@ import { DEFAULT_SEED } from "../features/lut/color-science";
 import { parseLUT, convertLUT, type ParsedLUT } from "../features/lut/parser";
 import { lutGenerationSchema, extendedLutGenerationSchema, batchLutRequestSchema } from "@shared/schema";
 import { EDITOR_WORKFLOWS, EDITOR_TARGETS, buildEditorRecipe } from "@shared/resolve-workflows";
-import { setupAuth } from "../core/auth";
+import { setupAuth, hashPassword, comparePasswords } from "../core/auth";
 import { requireAuth, requireTier } from "../middleware/tierGuard";
 import { normalizeTier, tierAtLeast, BILLING_PLANS, type BillingPlanId } from "@shared/tiers";
 import { dynamicRateLimiter } from "../middleware/rateLimiter";
@@ -23,6 +21,7 @@ import { hasFeature, canConvert } from "../middleware/validation";
 import { checkUsageLimit, incrementUsage, getUsageLimits } from "../features/usage/tracker";
 import { sendLutEmail } from "../features/email/sender";
 import { logger } from "../utils/logger";
+import { publicUrl } from "../utils/site";
 import { registerGrowthRoutes } from "../features/growth/routes";
 import { registerSeoRoutes } from "../features/growth/seo";
 import { registerCommerceRoutes, registerStripeWebhook } from "../features/commerce/routes";
@@ -86,6 +85,12 @@ function dctlGridError(format: string, gridSize: string): string | null {
     return "DCTL export is capped at 33×33×33. Choose 17 or 33 for DCTL, or export .cube at 65.";
   }
   return null;
+}
+
+/** Where Stripe sends people back to: PUBLIC_URL when set, never a header the caller controls in production. */
+function returnOrigin(req: import("express").Request): string {
+  if (process.env.PUBLIC_URL) return publicUrl();
+  return process.env.NODE_ENV === "production" ? publicUrl() : (req.headers.origin || publicUrl());
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -168,22 +173,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Helper functions for password hashing (from auth.ts)
-  const scryptAsync = promisify(scrypt);
-
-  async function hashPassword(password: string) {
-    const salt = randomBytes(16).toString("hex");
-    const buf = (await scryptAsync(password, salt, 64)) as Buffer;
-    return `${buf.toString("hex")}.${salt}`;
-  }
-
-  async function comparePasswords(supplied: string, stored: string) {
-    const [hashed, salt] = stored.split(".");
-    const hashedBuf = Buffer.from(hashed, "hex");
-    const suppliedBuf = (await scryptAsync(supplied, salt, 64)) as Buffer;
-    return timingSafeEqual(hashedBuf, suppliedBuf);
-  }
-
   // Update user password
   app.patch("/api/user/password", requireAuth, async (req, res) => {
     try {
@@ -219,7 +208,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const hashedPassword = await hashPassword(newPassword);
       await storage.updateUserPassword(user.id, hashedPassword);
 
-      res.json({ success: true });
+      // Sessions carry a fingerprint of the password (core/auth.ts): other devices
+      // are now signed out. Re-issue this session so this device stays signed in.
+      req.login({ ...user, password: hashedPassword }, (err) => {
+        if (err) logger.error("Session refresh after password change failed", err);
+        res.json({ success: true });
+      });
     } catch (error) {
       logger.error("Password update error", error);
       res.status(500).json({ error: "Failed to update password" });
@@ -300,7 +294,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const trialDays = plan.interval === "year" ? parseInt(process.env.STRIPE_ANNUAL_TRIAL_DAYS || "0", 10) : 0;
-      const origin = req.headers.origin || process.env.PUBLIC_URL || "http://localhost:5000";
+      const origin = returnOrigin(req);
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: "subscription",
@@ -340,7 +334,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(409).json({ error: "There's no paid plan on this account yet, so there's no billing to manage.", code: "no_billing_account" });
     }
     try {
-      const origin = req.headers.origin || process.env.PUBLIC_URL || "http://localhost:5000";
+      const origin = returnOrigin(req);
       const session = await stripe.billingPortal.sessions.create({
         customer: customerId,
         return_url: `${origin}/settings`,
@@ -350,6 +344,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       logger.error("Stripe billing portal error", error);
       res.status(502).json({ error: "Stripe couldn't open billing just now. Please try again.", code: "stripe_error" });
+    }
+  });
+
+  /**
+   * Delete my account (App Store guideline 5.1.1(v); also on the web). Needs the
+   * current password and confirm: "DELETE". Cancels an active subscription in
+   * Stripe, deletes the account and its saved LUTs, drops beta membership,
+   * and detaches past orders (kept for accounting, no longer linked to anyone).
+   */
+  app.post("/api/account/delete", requireAuth, async (req, res) => {
+    const user = req.user!;
+    const { password, confirm } = req.body ?? {};
+    if (confirm !== "DELETE") return res.status(400).json({ error: "Type DELETE to confirm.", code: "confirm_required" });
+    if (typeof password !== "string" || !(await comparePasswords(password, user.password))) {
+      return res.status(401).json({ error: "That password isn't right.", code: "bad_password" });
+    }
+    try {
+      const { storage } = await import("../core/storage");
+      if (stripe && user.stripeSubscriptionId) {
+        try { await stripe.subscriptions.cancel(user.stripeSubscriptionId); }
+        catch (e) { logger.error("Account deletion: subscription cancel failed", e); }
+      }
+      const { purchaseStore, forgetLifetime } = await import("../features/commerce/store");
+      const { betaStore, forgetBeta } = await import("../features/beta/store");
+      await purchaseStore.detachUser(user.id);
+      await betaStore.forgetUser(user.id);
+      await storage.deleteUser(user.id);
+      forgetLifetime(user.id);
+      forgetBeta(user.id);
+      req.logout(() => {
+        req.session?.destroy(() => res.json({ deleted: true }));
+      });
+    } catch (error) {
+      logger.error("Account deletion failed", error);
+      res.status(500).json({ error: "We couldn't delete your account just now. Try again, or email support and we'll do it by hand." });
     }
   });
 

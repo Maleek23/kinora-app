@@ -10,6 +10,7 @@ import { purchaseStore } from "./store";
 import { fulfilCheckoutSession } from "./fulfil";
 import { buildPacks, canBuild, fileStatus, isBuilding, packFile, pathOf } from "./packs";
 import { logger } from "../../utils/logger";
+import { publicUrl } from "../../utils/site";
 
 /**
  * One-time purchases on the web: LUT packs and the Founder Pro lifetime deal.
@@ -43,8 +44,10 @@ const downloadLimiter = rateLimit({
   message: { error: "Too many downloads at once. Wait a few minutes and try again." },
 });
 
+/** Return links go to PUBLIC_URL when set; a caller-supplied Origin header is only used in development. */
 function origin(req: Request) {
-  return req.headers.origin || process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`;
+  if (process.env.PUBLIC_URL || process.env.NODE_ENV === "production") return publicUrl();
+  return req.headers.origin || publicUrl();
 }
 
 export function registerCommerceRoutes(app: Express, stripe: Stripe | null) {
