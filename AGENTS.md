@@ -12,5 +12,5 @@
 
 ## Hard rules
 
-- Never force-push `main`.
+- Never force-push `main`, except for a deliberate history replacement that a human has explicitly approved (back up the current `main` to `legacy-main` first).
 - Never commit `.env` or secrets.
