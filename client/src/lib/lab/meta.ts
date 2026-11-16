@@ -21,6 +21,14 @@ export interface SourceInfo {
   gainMap?: boolean;
   /** When the photo was taken, "YYYY-MM-DD" (EXIF DateTimeOriginal), for the date stamp. */
   taken?: string;
+  /** Local wall-clock time it was taken, "YYYY-MM-DDTHH:mm:ss" (for Trips' days). */
+  at?: string;
+  /** EXIF OffsetTimeOriginal, e.g. "+09:00", when the camera wrote one. */
+  tz?: string;
+  /** Where it was taken (EXIF GPS), read on this device. */
+  lat?: number; lng?: number;
+  /** Set once Trips has read this file's date and location. */
+  geo?: boolean;
 }
 
 function appleMakerNote(b: Uint8Array): { kelvin?: number; headroom?: boolean } {
@@ -39,10 +47,21 @@ function appleMakerNote(b: Uint8Array): { kelvin?: number; headroom?: boolean } 
   return out;
 }
 
+/** EXIF dates come back as Dates read in the browser's zone; their local fields are the camera's wall clock. */
+function wallTime(d: unknown): string | undefined {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return undefined;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+/** A GPS coordinate, or nothing for 0,0 and out-of-range values (cameras write 0,0 with no fix). */
+function coord(v: unknown, max: number): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= max && Math.abs(v) > 1e-6 ? v : undefined;
+}
+
 export async function readSourceInfo(blob: Blob): Promise<SourceInfo | null> {
   try {
     const { default: exifr } = await import("exifr");
-    const m = await exifr.parse(blob, { tiff: true, exif: true, icc: true, xmp: true, makerNote: true, mergeOutput: true, translateValues: true });
+    const m = await exifr.parse(blob, { tiff: true, exif: true, icc: true, xmp: true, makerNote: true, mergeOutput: true, translateValues: true, gps: true });
     if (!m) return null;
     const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
     const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -55,8 +74,12 @@ export async function readSourceInfo(blob: Blob): Promise<SourceInfo | null> {
       iso: num(m.ISO) ?? num(Array.isArray(m.ISO) ? m.ISO[0] : undefined), exposureTime: num(m.ExposureTime), fNumber: num(m.FNumber), brightness: num(m.BrightnessValue),
       profile, gamut, kelvin: mn.kelvin, gainMap: mn.headroom || xmpGain || undefined,
       taken: takenDate(m.DateTimeOriginal ?? m.CreateDate),
+      at: wallTime(m.DateTimeOriginal ?? m.CreateDate),
+      tz: str(m.OffsetTimeOriginal) ?? str(m.OffsetTime),
+      lat: coord(m.latitude, 90), lng: coord(m.longitude, 180),
+      geo: true,
     };
-    return Object.values(info).some(v => v !== undefined) ? info : null;
+    return Object.entries(info).some(([k, v]) => k !== "geo" && v !== undefined) ? info : null;
   } catch {
     return null; // unknown format or no metadata: grade without it
   }

@@ -11,6 +11,7 @@ import { decodeTo } from "@/lib/lab/pairs";
 import { lookedBefore, exportedBefore } from "@/lib/onboarding";
 import { readFirstRun, FIRSTRUN_EVENT } from "@/lib/firstrun";
 import { tours, useAutoTour } from "@/components/motion/Tour";
+import { useFlag } from "@/lib/flags";
 import { prefs as lookPrefs } from "@/lib/lab/looklib";
 import { LIBRARY } from "@/pages/info/landing-data";
 import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
@@ -52,6 +53,7 @@ export default function DarkroomHome() {
   }, []);
   useEffect(() => { document.title = "Kinora — home"; return () => { document.title = "Kinora"; }; }, []);
 
+  const guess = useFlag("guess");
   const images = useMemo(() => (photos ?? []).filter((p) => p.blob.type.startsWith("image/")), [photos]);
   const cont = useMemo(() => (photos && last ? photos.find((p) => p.id === last.id) ?? null : null), [photos, last]);
   const latest = images[0] ?? null;
@@ -70,6 +72,8 @@ export default function DarkroomHome() {
         <Action href="/studio" icon={Wand2} title="Make a look" sub="Look Lab, from a reference" testId="home-open-studio" />
         <Action href="/looks/compare" icon={Columns2} title="Compare looks" sub="Up to six, on your photos" testId="home-open-compare" />
       </nav>
+
+      {guess && <GuessCard />}
 
       <div className="dh-two">
         <LookOfTheDay tryOn={target?.id ?? null} />
@@ -289,5 +293,24 @@ function Account() {
       {user ? <>{TIER_CONFIG[tier].displayName} plan{tier === "free" ? ` · ${used} of 3 Look Lab looks this month` : ""} · </> : <>Not signed in · <Link href="/auth" className="underline">Log in</Link> · </>}
       <Link href="/upgrade" className="underline" data-web-purchase>Plans</Link> · <Link href="/welcome" className="underline" data-testid="home-welcome">How Kinora works</Link>
     </p>
+  );
+}
+
+/** Guess the stock: today's five (behind the "guess" flag). */
+function GuessCard() {
+  const [done, score] = (() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("kinora.guess.v1") || "null");
+      const d = new Date(), p = (n: number) => String(n).padStart(2, "0");
+      const today = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+      return s?.date === today && s.answers?.length >= 5 ? [true, s.answers.filter((a: { ok: boolean }) => a.ok).length] : [false, 0];
+    } catch { return [false, 0]; }
+  })();
+  return (
+    <Link href="/play" className="dh-guess dk-glass" data-testid="home-guess">
+      <span className="dh-guess-lcd"><i>{done ? "SCORE" : "TODAY"}</i><b>{done ? `${score}/5` : "05"}</b></span>
+      <span className="min-w-0"><b>Guess the stock</b><small>{done ? "Done for today. See your score card and streak." : "Five real renders. Name the look in ten seconds."}</small></span>
+      <ChevronRight className="dk-chev" aria-hidden />
+    </Link>
   );
 }

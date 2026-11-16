@@ -33,6 +33,8 @@
   --dk-lcd-dim: rgba(255, 179, 107, .72);
   --dk-latent: #120C09;
   --dk-inv: #FBF6F0;
+  --dk-map-sea: #D2D9DB; --dk-map-land: #F2E9DB; --dk-map-coast: rgba(122, 92, 60, .45); --dk-map-grid: rgba(30, 40, 50, .07);
+  --dk-map-text: rgba(70, 50, 30, .7); --dk-map-route-glow: rgba(255, 154, 60, .3); --dk-map-pin-ring: #FFF8F0;
   --dk-f-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --dk-f-serif: "Instrument Serif", "Iowan Old Style", "Times New Roman", Georgia, serif;
   --dk-f-cond: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
@@ -69,6 +71,8 @@
 /* ---------- Safelight palette, dark ---------- */
 .dark {
   --dk-inv: #1A1613;
+  --dk-map-sea: #0D1315; --dk-map-land: #3A3029; --dk-map-coast: rgba(255, 200, 150, .3); --dk-map-grid: rgba(255, 255, 255, .05);
+  --dk-map-text: rgba(255, 220, 190, .6); --dk-map-route-glow: rgba(255, 154, 60, .32); --dk-map-pin-ring: rgba(20, 16, 13, .95);
   --dk-focus: #FFB36B;
   --dk-app-bg: #13100E;
   --dk-ink: #F6EFE7;
@@ -103,7 +107,11 @@
 
 html, body { background: hsl(var(--background)); }
 /* Pages that are always dark: text on a light pill reads dark */
-:is(.dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) { --dk-inv: #1A1613; }
+:is(.dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) {
+  --dk-inv: #1A1613;
+  --dk-map-sea: #0D1315; --dk-map-land: #3A3029; --dk-map-coast: rgba(255, 200, 150, .3); --dk-map-grid: rgba(255, 255, 255, .05);
+  --dk-map-text: rgba(255, 220, 190, .6); --dk-map-route-glow: rgba(255, 154, 60, .32); --dk-map-pin-ring: rgba(20, 16, 13, .95);
+}
 body { font-family: var(--dk-f-ui); -webkit-font-smoothing: antialiased; }
 
 /* ---------- Shared bits ---------- */

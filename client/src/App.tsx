@@ -10,6 +10,9 @@ import { NavBar } from "@/components/layout/NavBar";
 import { AppRoute, ShellRoute } from "@/lib/protected-route";
 import { AppShell } from "@/components/layout/AppShell";
 import { TourHost } from "@/components/motion/Tour";
+import { flagOn } from "@/lib/flags";
+import TripPage from "@/pages/trips/TripPage";
+import GuessPage from "@/pages/play/GuessPage";
 import { TabBar } from "@/components/shell/TabBar";
 import { NAV } from "@/components/layout/nav-items";
 import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
@@ -184,6 +187,12 @@ function Router() {
         </Route>
         <Route path="/me">
           {() => <AppShell title="Me" description="Plan, settings, help"><MeHub /></AppShell>}
+        </Route>
+        <Route path="/trip/:id">
+          {(params: { id: string }) => (flagOn("trips") ? <TripPage tripId={decodeURIComponent(params.id)} /> : <Redirect to="/library" replace />)}
+        </Route>
+        <Route path="/play">
+          {() => (flagOn("guess") ? <GuessPage /> : <Redirect to="/" replace />)}
         </Route>
         <Route path="/look/:key">
           {(params: { key: string }) => <LookPage lookKey={decodeURIComponent(params.key)} />}

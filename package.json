@@ -17,7 +17,7 @@
     "ci:lut-hashes": "tsx scripts/ci/lut-hashes.ts",
     "test:photos": "tsx scripts/phototest/run.ts",
     "test:server": "tsx --test server/test/*.test.ts",
-    "test:client": "tsx --test client/src/lib/*.test.ts client/src/lib/lab/*.test.ts",
+    "test:client": "tsx --test client/src/lib/*.test.ts client/src/lib/lab/*.test.ts client/src/lib/trips/*.test.ts",
     "test:color": "tsx --test packages/color-core/test/*.test.ts",
     "brand:icons": "tsx scripts/brand/make-icons.ts"
   },

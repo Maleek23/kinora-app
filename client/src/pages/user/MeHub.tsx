@@ -16,6 +16,8 @@ import { SAMPLES, VIBE, useRender, useSample } from "@/pages/onboarding/samples"
 import { hideWebPurchases } from "@/lib/native/platform";
 import { TIER_CONFIG, formatUsd, normalizeTier } from "@shared/tiers";
 import { Group, codeFor } from "./LibraryHub";
+import { FLAGS, setFlag, useFlag, type Flag } from "@/lib/flags";
+import { haptic } from "@/lib/motion";
 
 const FRAMES = 36;
 
@@ -153,6 +155,14 @@ export default function MeHub() {
         { href: "/start", icon: RotateCcw, title: "Restart onboarding", sub: "See the welcome flow and pick your vibe again" },
       ]} />
 
+      <section aria-labelledby="me-labs">
+        <div className="dk-section-h"><h2 id="me-labs" className="dk-eyebrow-c">Labs</h2></div>
+        <div className="dk-list dk-glass me-labs">
+          {FLAGS.map((f) => <LabRow key={f.id} id={f.id} name={f.name} note={f.note} />)}
+        </div>
+        <p className="dk-fine me-c">Features still in the darkroom. They may change, and they stay on this device.</p>
+      </section>
+
       <Group id="me-about" title="About & legal" rows={[
         { href: "/about", icon: Info, title: "About Kinora", sub: "Who makes it and why" },
         { href: "/privacy", icon: Shield, title: "Privacy", sub: "Your photos stay on your device" },
@@ -167,6 +177,16 @@ export default function MeHub() {
           <span><b>Log out</b></span>
         </button>
       )}
+    </div>
+  );
+}
+
+function LabRow({ id, name, note }: { id: Flag; name: string; note: string }) {
+  const on = useFlag(id);
+  return (
+    <div className="dk-row sk-sw-row">
+      <span><b id={`lab-${id}`}>{name}</b><small>{note}</small></span>
+      <button type="button" role="switch" aria-checked={on} aria-labelledby={`lab-${id}`} className="sk-switch" onClick={() => { setFlag(id, !on); haptic("select"); }} data-testid={`flag-${id}`} />
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { BarChart3, BookOpen, Box, ChevronRight, Columns2, Download, Film, Layer
 import type { LucideIcon } from "lucide-react";
 import { gallery, labRolls, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { rollStage, type LabRoll } from "@/lib/lab/shoot";
+import { useFlag } from "@/lib/flags";
+import { TripsList } from "@/components/trips/TripsList";
 import { DEFAULT_PARAMS, LOOKS } from "@/lib/lab/pipeline";
 import { builtinParams, lookKey, useLookPrefs } from "@/lib/lab/looklib";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
@@ -19,8 +21,8 @@ import { SAMPLES, useSample } from "@/pages/onboarding/samples";
  * Photos never leave the device; everything here reads local storage.
  */
 
-type Sec = "photos" | "rolls" | "looks" | "exports";
-const SECS: [Sec, string][] = [["photos", "Photos"], ["rolls", "Rolls"], ["looks", "Looks"], ["exports", "Exports"]];
+type Sec = "photos" | "rolls" | "trips" | "looks" | "exports";
+const ALL_SECS: [Sec, string][] = [["photos", "Photos"], ["rolls", "Rolls"], ["trips", "Trips"], ["looks", "Looks"], ["exports", "Exports"]];
 const PAGE = 48;
 
 const dayLabel = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -36,6 +38,8 @@ export default function LibraryHub() {
   const search = useSearch();
   const [, navigate] = useLocation();
   const q = new URLSearchParams(search).get("s");
+  const trips = useFlag("trips");
+  const SECS = trips ? ALL_SECS : ALL_SECS.filter(([k]) => k !== "trips");
   const sec: Sec = SECS.some(([k]) => k === q) ? (q as Sec) : "photos";
   const setSec = (k: Sec) => navigate(k === "photos" ? "/library" : `/library?s=${k}`, { replace: true });
 
@@ -64,6 +68,7 @@ export default function LibraryHub() {
       <div id="lib-panel" role="tabpanel" aria-labelledby={`lib-tab-${sec}`} className="lib-body">
         {sec === "photos" && <Photos photos={photos} />}
         {sec === "rolls" && <Rolls photos={photos} />}
+        {sec === "trips" && <TripsList />}
         {sec === "looks" && <MyLooks />}
         {sec === "exports" && <Exports latest={photos?.[0] ?? null} />}
       </div>

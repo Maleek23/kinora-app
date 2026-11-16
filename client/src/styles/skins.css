@@ -33,6 +33,13 @@
   --dk-photo-glass: rgba(30,4,2,.4);
   --dk-photo-line: rgba(255,200,190,.25);
   --dk-field: rgba(255,248,244,.75);
+  --dk-map-sea: #E7C9BC;
+  --dk-map-land: #F6E6DD;
+  --dk-map-coast: rgba(140,20,10,.45);
+  --dk-map-grid: rgba(90,11,5,.08);
+  --dk-map-text: rgba(90,11,5,.75);
+  --dk-map-route-glow: rgba(179,38,30,.3);
+  --dk-map-pin-ring: #FBEDE6;
   --background: 21 55% 89%;
   --foreground: 4 89% 19%;
   --card: 20 72% 94%;
@@ -77,6 +84,13 @@
   --dk-photo-glass: rgba(20,2,1,.5);
   --dk-photo-line: rgba(255,80,50,.3);
   --dk-field: rgba(0,0,0,.4);
+  --dk-map-sea: #0A0101;
+  --dk-map-land: #2A0605;
+  --dk-map-coast: rgba(255,80,50,.35);
+  --dk-map-grid: rgba(255,80,50,.06);
+  --dk-map-text: rgba(255,106,77,.8);
+  --dk-map-route-glow: rgba(255,48,30,.32);
+  --dk-map-pin-ring: #0B0202;
   --background: 0 69% 3%;
   --foreground: 10 100% 65%;
   --card: 3 79% 6%;
@@ -122,6 +136,13 @@
   --dk-photo-glass: rgba(20,2,1,.5);
   --dk-photo-line: rgba(255,80,50,.3);
   --dk-field: rgba(0,0,0,.4);
+  --dk-map-sea: #0A0101;
+  --dk-map-land: #2A0605;
+  --dk-map-coast: rgba(255,80,50,.35);
+  --dk-map-grid: rgba(255,80,50,.06);
+  --dk-map-text: rgba(255,106,77,.8);
+  --dk-map-route-glow: rgba(255,48,30,.32);
+  --dk-map-pin-ring: #0B0202;
   --background: 0 69% 3%;
   --foreground: 10 100% 65%;
   --card: 3 79% 6%;
@@ -168,6 +189,13 @@
   --dk-photo-glass: rgba(0,0,0,.42);
   --dk-photo-line: rgba(255,255,255,.3);
   --dk-field: #FFFFFF;
+  --dk-map-sea: #E4E3DF;
+  --dk-map-land: #FFFFFF;
+  --dk-map-coast: rgba(17,17,17,.55);
+  --dk-map-grid: rgba(17,17,17,.07);
+  --dk-map-text: rgba(17,17,17,.72);
+  --dk-map-route-glow: rgba(215,38,46,.18);
+  --dk-map-pin-ring: #FFFFFF;
   --background: 48 19% 95%;
   --foreground: 0 0% 7%;
   --card: 0 0% 100%;
@@ -212,6 +240,13 @@
   --dk-photo-glass: rgba(0,0,0,.45);
   --dk-photo-line: rgba(255,255,255,.3);
   --dk-field: #161615;
+  --dk-map-sea: #121211;
+  --dk-map-land: #262624;
+  --dk-map-coast: rgba(242,241,236,.5);
+  --dk-map-grid: rgba(255,255,255,.05);
+  --dk-map-text: rgba(242,241,236,.72);
+  --dk-map-route-glow: rgba(47,211,203,.22);
+  --dk-map-pin-ring: #0E0E0D;
   --background: 60 4% 5%;
   --foreground: 50 19% 94%;
   --card: 60 2% 8%;
@@ -257,6 +292,13 @@
   --dk-photo-glass: rgba(0,0,0,.45);
   --dk-photo-line: rgba(255,255,255,.3);
   --dk-field: #161615;
+  --dk-map-sea: #121211;
+  --dk-map-land: #262624;
+  --dk-map-coast: rgba(242,241,236,.5);
+  --dk-map-grid: rgba(255,255,255,.05);
+  --dk-map-text: rgba(242,241,236,.72);
+  --dk-map-route-glow: rgba(47,211,203,.22);
+  --dk-map-pin-ring: #0E0E0D;
   --background: 60 4% 5%;
   --foreground: 50 19% 94%;
   --card: 60 2% 8%;
@@ -298,7 +340,7 @@
 /* ---------- OLED: true black behind everything when dark ---------- */
 :root.dark[data-oled], :root[data-oled] :is(.dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) {
   --dk-app-bg: #000; --dk-glass: rgba(0, 0, 0, .6); --dk-glass-hi: #070707; --dk-ring: #000; --dk-surface: #141414;
-  --dk-field: rgba(255, 255, 255, .06); --lab-bg: #000;
+  --dk-field: rgba(255, 255, 255, .06); --lab-bg: #000; --dk-map-sea: #000;
   --background: 0 0% 0%; --card: 0 0% 4%; --popover: 0 0% 4%; --secondary: 0 0% 8%; --muted: 0 0% 8%; --accent: 0 0% 9%;
 }
 :root[data-oled] :is(.kob.is-dark, .kob-landing, .ll, .lk-page, .pw) { background-color: #000; }

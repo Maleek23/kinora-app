@@ -1,0 +1,118 @@
+import type { City } from "./cities";
+
+/**
+ * Trips from photos' own date and location (docs/design/specs/IA-SPEC.md, Trips).
+ * Pure and synchronous, so it runs on the device and is unit tested:
+ *   1. Home: the ~25 km cell holding most photos, when there's a clear one.
+ *      Photos within 100 km of home are everyday life, not a trip.
+ *   2. Trips: the rest, in time order, broken by gaps of more than 36 hours.
+ *   3. Days: local calendar days (the camera's wall clock).
+ *   4. Places: consecutive photos within ~300 m and 45 minutes.
+ *   5. Names: the nearest city in the offline list, within 80 km.
+ */
+
+export interface TripPhoto { id: string; at: string; tz?: string; lat: number; lng: number }
+export interface Place { lat: number; lng: number; start: string; end: string; day: string; ids: string[]; name: string; country: string }
+export interface TripDay { day: string; ids: string[]; places: number[] }
+export interface Trip {
+  id: string; title: string; sub: string;
+  start: string; end: string;
+  days: TripDay[]; places: Place[]; ids: string[];
+}
+
+export const TRIP_GAP_H = 36;
+export const HOME_KM = 100;
+export const PLACE_M = 300;
+export const PLACE_MIN = 45;
+export const MIN_PHOTOS = 3;
+
+const R = 6371;
+export function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const toR = Math.PI / 180, dLat = (b.lat - a.lat) * toR, dLng = (b.lng - a.lng) * toR;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * toR) * Math.cos(b.lat * toR) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Absolute time in ms: the wall clock minus its offset when the camera wrote one. */
+export function epoch(p: Pick<TripPhoto, "at" | "tz">): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(p.at);
+  if (!m) return NaN;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  const o = p.tz ? /^([+-])(\d{2}):?(\d{2})$/.exec(p.tz) : null;
+  return o ? t - (o[1] === "-" ? -1 : 1) * (+o[2] * 60 + +o[3]) * 60000 : t;
+}
+
+export function nearestCity(p: { lat: number; lng: number }, cities: City[], maxKm = 80): City | null {
+  let best: City | null = null, bd = maxKm;
+  for (const c of cities) { const d = km(p, c); if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+
+const fmtCoord = (p: { lat: number; lng: number }) =>
+  `${Math.abs(p.lat).toFixed(2)}° ${p.lat >= 0 ? "N" : "S"}, ${Math.abs(p.lng).toFixed(2)}° ${p.lng >= 0 ? "E" : "W"}`;
+
+function homeOf(ps: TripPhoto[]): { lat: number; lng: number } | null {
+  if (ps.length < 10) return null;
+  const cells = new Map<string, TripPhoto[]>();
+  for (const p of ps) { const k = `${Math.round(p.lat * 4)}|${Math.round(p.lng * 4)}`; (cells.get(k) ?? cells.set(k, []).get(k)!).push(p); }
+  const top = [...cells.values()].sort((a, b) => b.length - a.length)[0];
+  if (top.length < ps.length * 0.3) return null;
+  return { lat: top.reduce((s, p) => s + p.lat, 0) / top.length, lng: top.reduce((s, p) => s + p.lng, 0) / top.length };
+}
+
+export function buildTrips(photos: TripPhoto[], cities: City[]): Trip[] {
+  const ps = photos
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Number.isFinite(epoch(p)))
+    .map((p) => ({ ...p, t: epoch(p) }))
+    .sort((a, b) => a.t - b.t || a.id.localeCompare(b.id));
+  const home = homeOf(ps);
+  const away = home ? ps.filter((p) => km(p, home) > HOME_KM) : ps;
+
+  const segs: (typeof away)[] = [];
+  for (const p of away) {
+    const cur = segs[segs.length - 1];
+    if (cur && p.t - cur[cur.length - 1].t <= TRIP_GAP_H * 3600000) cur.push(p); else segs.push([p]);
+  }
+
+  return segs.filter((s) => s.length >= MIN_PHOTOS).map((seg) => {
+    const places: Place[] = [];
+    let cur: (typeof seg) = [];
+    const close = () => {
+      if (!cur.length) return;
+      const lat = cur.reduce((s, p) => s + p.lat, 0) / cur.length, lng = cur.reduce((s, p) => s + p.lng, 0) / cur.length;
+      const c = nearestCity({ lat, lng }, cities);
+      places.push({ lat, lng, start: cur[0].at, end: cur[cur.length - 1].at, day: cur[0].at.slice(0, 10), ids: cur.map((p) => p.id), name: c?.n ?? fmtCoord({ lat, lng }), country: c?.c ?? "" });
+      cur = [];
+    };
+    for (const p of seg) {
+      if (cur.length) {
+        const lat = cur.reduce((s, q) => s + q.lat, 0) / cur.length, lng = cur.reduce((s, q) => s + q.lng, 0) / cur.length;
+        const last = cur[cur.length - 1];
+        if (km(p, { lat, lng }) * 1000 > PLACE_M || p.t - last.t > PLACE_MIN * 60000 || p.at.slice(0, 10) !== last.at.slice(0, 10)) close();
+      }
+      cur.push(p);
+    }
+    close();
+
+    const days: TripDay[] = [];
+    places.forEach((pl, i) => {
+      let d = days.find((x) => x.day === pl.day);
+      if (!d) { d = { day: pl.day, ids: [], places: [] }; days.push(d); }
+      d.ids.push(...pl.ids); d.places.push(i);
+    });
+
+    // Title: the one or two places with the most photos; a whole country when there are many
+    const byName = new Map<string, number>(), countries = new Map<string, number>();
+    for (const pl of places) {
+      if (pl.country) { byName.set(pl.name, (byName.get(pl.name) ?? 0) + pl.ids.length); countries.set(pl.country, (countries.get(pl.country) ?? 0) + pl.ids.length); }
+    }
+    const names = [...byName.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    const cs = [...countries.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    const title = !names.length ? "A trip" : names.length > 3 && cs.length === 1 ? cs[0] : names.slice(0, 2).join(" & ");
+    return {
+      id: `t-${seg[0].id}`, title, sub: cs.join(" · "),
+      start: seg[0].at.slice(0, 10), end: seg[seg.length - 1].at.slice(0, 10),
+      days, places, ids: seg.map((p) => p.id),
+    };
+  }).reverse(); // newest trip first
+}
