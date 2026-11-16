@@ -9,7 +9,7 @@ import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { NavBar } from "@/components/layout/NavBar";
 import { AppRoute, ShellRoute } from "@/lib/protected-route";
 import { AppShell } from "@/components/layout/AppShell";
-import { BottomTabs } from "@/components/layout/BottomTabs";
+import { TabBar } from "@/components/shell/TabBar";
 import { NAV } from "@/components/layout/nav-items";
 import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
 import { useEffect } from "react";
@@ -28,6 +28,8 @@ import AuthPage from "@/pages/auth/AuthPage";
 import ForgotPassword from "@/pages/auth/ForgotPassword";
 import ResetPassword from "@/pages/auth/ResetPassword";
 import Upgrade from "@/pages/user/Upgrade";
+import LibraryHub from "@/pages/user/LibraryHub";
+import MeHub from "@/pages/user/MeHub";
 import { hideWebPurchases } from "@/lib/native/platform";
 import { Link as WLink } from "wouter";
 
@@ -167,6 +169,12 @@ function Router() {
         <Route path="/learn">
           <Redirect to="/guides?tab=learn" replace />
         </Route>
+        <Route path="/library">
+          {() => <AppShell title="Library" description="Your photos, looks and exports"><LibraryHub /></AppShell>}
+        </Route>
+        <Route path="/me">
+          {() => <AppShell title="Me" description="Plan, settings, help"><MeHub /></AppShell>}
+        </Route>
         <Route path="/looks" component={LooksRoute} />
         <Route path="/looks/compare" component={CompareRoute} />
         {/* Legacy routes -> Studio (client-side, so auth state is preserved) */}
@@ -203,7 +211,7 @@ function Router() {
         <Route path="/reset-password" component={ResetPassword} />
         <Route component={NotFound} />
       </Switch>
-      {showTabs && <BottomTabs />}
+      {showTabs && <TabBar />}
       {/* Activation: "now export it" after the first look, then a gentle Plans sheet after an export */}
       <ExportNudge />
       <PostExportPlans />

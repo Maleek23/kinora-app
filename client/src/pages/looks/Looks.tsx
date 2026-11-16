@@ -202,7 +202,7 @@ export default function Looks() {
       <div className="looks-toolbar">
         <label className="looks-search">
           <Search className="h-4 w-4" aria-hidden />
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search looks" aria-label="Search looks" data-testid="looks-search" />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search looks" aria-label="Search looks" data-testid="looks-search" autoFocus={new URLSearchParams(search).has("find")} />
           {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </label>
         <button type="button" className={`looks-btn ${selecting ? "on" : ""}`} onClick={() => (selecting ? endSelect() : setSelecting(true))} data-testid="looks-select">
