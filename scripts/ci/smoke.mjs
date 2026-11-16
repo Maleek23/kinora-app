@@ -105,7 +105,7 @@ try {
     await page.getByTestId("lab-export").click();
     const [dl] = await Promise.all([
       page.waitForEvent("download", { timeout: 90000 }),
-      page.getByRole("button", { name: /Cube LUT \(33\)/ }).click(),
+      page.getByTestId("export-go").click(),
     ]);
     const file = path.join(OUT, dl.suggestedFilename() || "smoke.cube");
     await dl.saveAs(file);

@@ -4,6 +4,7 @@ import { goBack } from "@/lib/nav-history";
 import { FILM_SECTIONS, SectionChips, looksFor, surpriseStyle, type LookFilter } from "./SectionChips";
 import { TickWheel, signed, type WheelSpec } from "./develop/TickWheel";
 import { FilmShelf } from "./develop/FilmShelf";
+import { ExportScreen } from "./develop/ExportScreen";
 import { familyOf, lookCode, lookTitle } from "./develop/film";
 import {
   ArrowLeft, Undo2, Redo2, Share, Plus, Camera, Trash2,
@@ -1040,6 +1041,16 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   const [adv, setAdv] = useState<null | "looks" | "grade" | "texture">(null);
   const [shelfOpen, setShelfOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  // Export screen: the look's name is the file name; every LUT is baked here from this look
+  const exportName = () => `${(params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.name) ?? "Kinora"} look`;
+  const exportLut = async (size: number, format: "cube" | "3dl") => {
+    const base = slug(exportName());
+    if (format === "3dl") { const file = `${base}.3dl`; await download(new Blob([write3dl(lookOnly(params), custom)]), file); return file; }
+    const file = `${base}${size === 33 ? "" : `_${size}`}.cube`;
+    await download(new Blob([writeCube(bakeLut(lookOnly(params), custom, size), size, exportName())]), file);
+    return file;
+  };
   const [cancelArm, setCancelArm] = useState(false);
   const [swap, setSwap] = useState(0);
   const initial = useRef({ params: item.params, custom: item.custom ?? null });
@@ -1255,12 +1266,22 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
           <span className="dk-dtabi" aria-hidden="true" />
           {DEV_TABS.map(([id, label, Icon]) => (
             <button key={id} type="button" role="tab" className="dk-dtab" aria-selected={id === tab && !adv} data-testid={id === "export" ? "lab-export" : `dtab-${id}`}
-              onClick={() => { if (id === "export") setSheet("export"); else showTab(id); }}>
+              onClick={() => { if (id === "export") setExportOpen(true); else showTab(id); }}>
               <Icon /><span>{label}</span>
             </button>
           ))}
         </div>
       </section>
+
+      {exportOpen && (
+        <ExportScreen lookName={curName ?? "Original"} code={lookCode(curName)} strength={Math.round((params.lookStrength ?? 1) * 100)}
+          video={video} fullSize={video ? srcSize : fullSize} params={params} custom={custom} thumbSrc={thumbSrc}
+          onLut={exportLut}
+          onLog={(spaceId, size, onProgress, project) => exportLogLut(spaceId, size, exportName(), onProgress, project)}
+          onFinished={onProgress => exportFile(EXPORT_TARGETS.find(t => t.id === (video ? "video" : "photo"))!, exportName(), onProgress)}
+          onMore={() => { setExportOpen(false); setSheet("export"); }}
+          onClose={() => setExportOpen(false)} />
+      )}
 
       <FilmShelf open={shelfOpen} onOpenChange={setShelfOpen} current={params.look} currentId={item.id} thumbSrc={thumbSrc} base={thumbBase}
         onLoad={id => { setCustom(null); setParams(pickLook(params, id)); }} />

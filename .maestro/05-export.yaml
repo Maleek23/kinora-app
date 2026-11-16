@@ -1,13 +1,16 @@
-# Step 5: the export sheet. "Export" is the aria-label of the share button in
-# the editor's top bar; the sheet closes with its "Close" button.
+# Step 5: the Export screen. "Export" is the last of Develop's tool tabs
+# (client/src/pages/lab/Lab.tsx); the screen (develop/ExportScreen.tsx) shows the
+# target knob and closes with its "Develop" back button.
 appId: app.kinora.camera
 ---
 - runFlow: common/open-editor.yaml
 - tapOn: "Export"
 - extendedWaitUntil:
-    visible: "Close"
+    visible: "READY FOR.*"
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 5000
-- takeScreenshot: 05-export-sheet
-- tapOn: "Close"
+- takeScreenshot: 05-export-screen
+- tapOn: "DWG.*"
+- takeScreenshot: 05b-export-dwg
+- tapOn: "Develop"
