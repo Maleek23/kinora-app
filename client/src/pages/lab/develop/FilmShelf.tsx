@@ -5,6 +5,7 @@ import { decodeTo } from "@/lib/lab/pairs";
 import { KSheet } from "@/components/shell/KSheet";
 import { filmShelf, familyOf, lookCode, lookIso, lookTitle, processFor, type Canister } from "./film";
 import { useLookThumbs, type SourcePixels } from "./thumbs";
+import { haptic } from "@/lib/motion";
 
 /** How long the "winding on" animation runs before the film loads. */
 const WIND_MS = 850;
@@ -65,7 +66,7 @@ export function FilmShelf({
         <Strip key={can.look.id} can={can} winding={winding} sources={[thumbSrc, ...others]} base={base}
           onLoad={() => {
             setWinding(true);
-            navigator.vibrate?.([6, 60, 6, 60, 6]);
+            haptic([6, 60, 6, 60, 6]);
             window.setTimeout(() => { onLoad(can.look.id); onOpenChange(false); }, WIND_MS);
           }} />
       )}
@@ -86,7 +87,7 @@ export function FilmShelf({
                 aria-pressed={sel === c.look.id}
                 aria-label={`${c.code} ${c.title}${c.iso ? `, ISO ${c.iso}` : ""}, ${c.proc}, ${family.label}`}
                 data-testid={`can-${c.look.id}`}
-                onClick={() => { setSel(c.look.id); navigator.vibrate?.(4); }}
+                onClick={() => { setSel(c.look.id); haptic(4); }}
               >
                 <span className="dk-can-cap" />
                 <span className="dk-can-body">

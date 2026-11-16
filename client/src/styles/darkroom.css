@@ -335,3 +335,39 @@ body[data-focus-tool] .dk-tabbar { display: none; }
   .dh-hero { min-height: 440px; }
   .dh-hero-body { left: 16px; right: auto; bottom: 16px; max-width: 420px; }
 }
+
+/* ---------- Coach marks (components/motion/Tour.tsx) ---------- */
+.dk-coach { position: fixed; inset: 0; z-index: 90; }
+.dk-coach-dim { position: absolute; inset: 0; }
+.dk-coach-hole {
+  position: fixed; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--dk-amber), 0 0 0 9999px rgba(8, 5, 4, .66);
+  transition: left .35s var(--dk-ease), top .35s var(--dk-ease), width .35s var(--dk-ease), height .35s var(--dk-ease), border-radius .35s;
+}
+.dk-coach-hole::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; border: 2px solid var(--dk-amber); animation: dk-coach-pulse 1.6s ease-out infinite; }
+@keyframes dk-coach-pulse { 0% { opacity: .9; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.18); } }
+.dk-coach-card { position: fixed; border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 6px; color: var(--dk-ink); animation: dk-coach-in .3s var(--dk-ease) both; }
+@keyframes dk-coach-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.dk-coach-card > b { font-size: 26px; font-weight: 400; line-height: 1.05; }
+.dk-coach-card > p:not(.dk-eyebrow-c) { font-size: 13.5px; line-height: 1.45; color: var(--dk-ink-2); }
+.dk-coach-act { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.dk-coach-skip { margin-right: auto; min-height: 36px; font-size: 13px; font-weight: 600; color: var(--dk-ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.dk-coach-dots { display: flex; gap: 4px; margin-right: 4px; }
+.dk-coach-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--dk-hair); transition: width .25s var(--dk-ease); }
+.dk-coach-dots i.on { width: 16px; background: var(--dk-amber); }
+.dk-coach-btn { min-height: 38px; padding: 0 16px; border-radius: 999px; background: var(--dk-amber); color: var(--dk-amber-ink); font-size: 13.5px; font-weight: 700; }
+.dk-coach-btn.is-ghost { background: transparent; color: var(--dk-ink); box-shadow: inset 0 0 0 1px var(--dk-glass-line); }
+.dk-coach-btn:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .dk-coach-hole, .dk-coach-card { transition: none; animation: none; } .dk-coach-hole::after { animation: none; } }
+
+/* ---------- Micro-interactions ---------- */
+/* a screen arrives: a short rise, like a print lifted into the light */
+.dk-scr-in { animation: dk-scr-in .28s var(--dk-ease) both; }
+@keyframes dk-scr-in { from { opacity: 0; transform: translateY(6px); } }
+/* the tab you land on gives a small pop */
+.dk-tab[aria-current="page"] svg { animation: dk-tab-pop .34s var(--dk-spring); }
+@keyframes dk-tab-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.12); } 100% { transform: none; } }
+/* rows and tiles press in */
+.dk-row, .dk-ctile, .me-stat, .lib-tile, .me-grid a { transition: transform .14s var(--dk-ease), background-color .2s; }
+.dk-row:active, .dk-ctile:active { transform: scale(.985); }
+@media (prefers-reduced-motion: reduce) { .dk-scr-in, .dk-tab[aria-current="page"] svg { animation: none; } }

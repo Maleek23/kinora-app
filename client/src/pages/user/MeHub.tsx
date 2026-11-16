@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import {
   BookOpen, Clapperboard, Crown, Download, FileText, FlaskConical, HelpCircle, Info, LogIn, LogOut,
-  RotateCcw, Settings, Shield, Sparkles,
+  Lightbulb, RotateCcw, Settings, Shield, Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { StyleCard } from "@/components/layout/Appearance";
@@ -149,6 +149,7 @@ export default function MeHub() {
         { href: "/resources/install-luts", icon: Download, title: "Install LUTs", sub: "Where each editor keeps them" },
         { href: "/guides?tab=learn", icon: BookOpen, title: "How Kinora works", sub: "The colour science, in plain words" },
         { href: "/technical", icon: FlaskConical, title: "Technical notes", sub: "Measurements and validation" },
+        { href: "/?tour=1", icon: Lightbulb, title: "Replay tips", sub: "Show the Home tour again" },
         { href: "/start", icon: RotateCcw, title: "Restart onboarding", sub: "See the welcome flow and pick your vibe again" },
       ]} />
 

@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { NavBar } from "@/components/layout/NavBar";
 import { AppRoute, ShellRoute } from "@/lib/protected-route";
 import { AppShell } from "@/components/layout/AppShell";
+import { TourHost } from "@/components/motion/Tour";
 import { TabBar } from "@/components/shell/TabBar";
 import { NAV } from "@/components/layout/nav-items";
 import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
@@ -225,6 +226,7 @@ function Router() {
         <Route component={NotFound} />
       </Switch>
       {showTabs && <TabBar />}
+      <TourHost />
       {/* Activation: "now export it" after the first look, then a gentle Plans sheet after an export */}
       <ExportNudge />
       <PostExportPlans />

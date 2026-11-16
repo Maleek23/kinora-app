@@ -8,6 +8,7 @@ import { builtinParams, lookKey, prefs, useLookPrefs } from "@/lib/lab/looklib";
 import { lookCode, lookIso, lookTitle, processFor } from "@/pages/lab/develop/film";
 import { useLookThumbs, type SourcePixels } from "@/pages/lab/develop/thumbs";
 import { SAMPLES, VIBE, useSample, type SampleKey } from "@/pages/onboarding/samples";
+import { haptic } from "@/lib/motion";
 
 /**
  * Look (/look/:key), an L3 detail page (docs/design/prototype: Look). One look,
@@ -115,9 +116,9 @@ export default function LookPage({ lookKey: key }: { lookKey: string }) {
   };
   const copyCode = async () => {
     try { await navigator.clipboard.writeText(look.code); } catch { /* clipboard blocked */ }
-    setCopied(true); navigator.vibrate?.(8); setTimeout(() => setCopied(false), 1600);
+    setCopied(true); haptic(8); setTimeout(() => setCopied(false), 1600);
   };
-  const use = () => { setUsed(true); navigator.vibrate?.(12); setTimeout(() => navigate(`/lab?apply=${encodeURIComponent(key)}`), 260); };
+  const use = () => { setUsed(true); haptic(12); setTimeout(() => navigate(`/lab?apply=${encodeURIComponent(key)}`), 260); };
 
   return (
     <div className="lk-page" data-testid="look-page">
@@ -170,7 +171,7 @@ export default function LookPage({ lookKey: key }: { lookKey: string }) {
       </div>
 
       <div className="lk-dock dk-glass-hi">
-        <button type="button" className="dk-ibtn lk-save" aria-pressed={fav} aria-label={fav ? "Saved. Remove from favourites" : "Save to favourites"} onClick={() => { prefs.toggleFav(key); navigator.vibrate?.(6); }} data-testid="look-save">
+        <button type="button" className="dk-ibtn lk-save" aria-pressed={fav} aria-label={fav ? "Saved. Remove from favourites" : "Save to favourites"} onClick={() => { prefs.toggleFav(key); haptic(6); }} data-testid="look-save">
           <Bookmark aria-hidden />
         </button>
         <button type="button" className={`lk-use ${used ? "is-done" : ""}`} onClick={use} data-testid="look-use">

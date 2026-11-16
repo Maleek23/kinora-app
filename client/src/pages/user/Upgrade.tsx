@@ -21,6 +21,7 @@ import {
   type TierLimits,
   type TierType,
 } from "@shared/tiers";
+import { haptic } from "@/lib/motion";
 
 /**
  * Plans (/upgrade), an L4 full-screen page (docs/design/prototype: Paywall).
@@ -123,7 +124,7 @@ export default function Upgrade() {
       ? "Nothing to restore on this account. If you paid with another email, log in with that one."
       : `Up to date: ${TIER_CONFIG[t].displayName}${owned ? ` and ${owned} pack${owned > 1 ? "s" : ""}` : ""} on this account.`);
     setRestoring(false);
-    navigator.vibrate?.(8);
+    haptic(8);
   };
 
   const choose = async () => {
@@ -134,7 +135,7 @@ export default function Upgrade() {
     if (!plan) return;
     track("checkout_start");
     setPending(true);
-    navigator.vibrate?.(10);
+    haptic(10);
     try {
       const res = await fetch("/api/create-checkout-session", {
         method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
@@ -256,7 +257,7 @@ export default function Upgrade() {
         <div className="dk-seg dk-glass pw-bill" role="radiogroup" aria-label="Billing period" style={{ "--n": 2, "--i": interval === "year" ? 1 : 0 } as React.CSSProperties}>
           <span className="dk-seg-i" aria-hidden="true" />
           {(["month", "year"] as BillingInterval[]).map((iv) => (
-            <button key={iv} type="button" role="radio" aria-checked={interval === iv} onClick={() => { setBilling(iv); navigator.vibrate?.(5); }} data-testid={`billing-interval-${iv}`}>
+            <button key={iv} type="button" role="radio" aria-checked={interval === iv} onClick={() => { setBilling(iv); haptic(5); }} data-testid={`billing-interval-${iv}`}>
               {iv === "month" ? "Monthly" : `Yearly · save ${annualSavingPercent("plus")}%`}
             </button>
           ))}
@@ -270,7 +271,7 @@ export default function Upgrade() {
               <button
                 key={id} type="button" role="radio" aria-checked={sel === id}
                 className={`pw-plan dk-glass${id === "plus" ? " is-hi" : ""}`}
-                onClick={() => { if (sel !== id) { setSel(id); navigator.vibrate?.(4); } }}
+                onClick={() => { if (sel !== id) { setSel(id); haptic(4); } }}
                 data-testid={`card-tier-${id}`}
               >
                 <span className="pw-plan-h">

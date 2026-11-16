@@ -53,7 +53,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
 
       <main
         id="main"
-        className={`with-bottom-tabs ${flush ? "" : "mx-auto w-full max-w-[1280px] px-[max(16px,env(safe-area-inset-left))] py-5 md:px-8 md:py-8"}`}
+        className={`with-bottom-tabs ${flush ? "" : "dk-scr-in mx-auto w-full max-w-[1280px] px-[max(16px,env(safe-area-inset-left))] py-5 md:px-8 md:py-8"}`}
       >
         {children}
       </main>

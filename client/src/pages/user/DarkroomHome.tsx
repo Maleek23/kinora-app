@@ -10,6 +10,7 @@ import { DEFAULT_PARAMS, LOOKS } from "@/lib/lab/pipeline";
 import { decodeTo } from "@/lib/lab/pairs";
 import { lookedBefore, exportedBefore } from "@/lib/onboarding";
 import { readFirstRun, FIRSTRUN_EVENT } from "@/lib/firstrun";
+import { tours, useAutoTour } from "@/components/motion/Tour";
 import { prefs as lookPrefs } from "@/lib/lab/looklib";
 import { LIBRARY } from "@/pages/info/landing-data";
 import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
@@ -31,6 +32,14 @@ const dayIndex = (d = new Date()) => Math.floor(d.getTime() / 86_400_000);
 export default function DarkroomHome() {
   const { user } = useAuth();
   const [photos, setPhotos] = useState<GalleryItem[] | null>(null);
+  useAutoTour("home", photos !== null);
+  // Me → Replay tips lands here with ?tour=1
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("tour")) return;
+    history.replaceState(history.state, "", window.location.pathname);
+    const t = setTimeout(() => tours.start("home"), 700);
+    return () => clearTimeout(t);
+  }, []);
   const [lookCount, setLookCount] = useState(0);
   const [last] = useState<LastEdit | null>(() => lastEdit.get());
   const [fr, setFr] = useState(readFirstRun);

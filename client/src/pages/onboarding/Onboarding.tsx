@@ -15,6 +15,7 @@ import type { SourcePixels } from "@/pages/lab/develop/thumbs";
 import { KinoraMark } from "@/components/brand/KinoraMark";
 import { DarkroomLanding } from "./DarkroomLanding";
 import { SAMPLES, VIBE, useRender, useSample, type SampleKey } from "./samples";
+import { haptic } from "@/lib/motion";
 
 type Screen = "landing" | "splash" | "carousel" | "stepper" | "personal" | "primers";
 const SCREENS: Screen[] = ["landing", "splash", "carousel", "stepper", "personal", "primers"];
@@ -65,7 +66,7 @@ export default function Onboarding() {
   const finish = (skipped = false) => {
     writeFirstRun({ done: true, ...(skipped ? {} : { vibe: top }) });
     if (!skipped) pinLooks(top.slice(0, 3));
-    navigator.vibrate?.([10, 60, 20]);
+    haptic([10, 60, 20]);
     const buy = !skipped && plan !== "free" && !hideWebPurchases();
     navigate(buy ? "/upgrade" : "/", { replace: true });
   };
@@ -112,7 +113,7 @@ export default function Onboarding() {
         <p className="kob-p">Tap at least three frames you'd want to have shot. Each one is rendered by Kinora's engine right now.</p>
         <div className="kob-vibe" role="group" aria-label="Frames to pick">
           {VIBE.map(([s, l], i) => <VibeTile key={i} sample={s} look={l} on={vibe.includes(i)}
-            onClick={() => { setVibe((v) => (v.includes(i) ? v.filter((x) => x !== i) : [...v, i])); navigator.vibrate?.(5); }} />)}
+            onClick={() => { setVibe((v) => (v.includes(i) ? v.filter((x) => x !== i) : [...v, i])); haptic(5); }} />)}
         </div>
         <p className="kob-guess" aria-live="polite">{vibe.length + extra.length < 3 ? `${vibe.length + extra.length} of 3 picked` : `We think you'll like ${top.slice(0, 3).map((id) => lookTitle(nameOf(id))).join(", ")}…`}</p>
         <button type="button" className="kob-link" onClick={() => setShelf(true)}>Or pick by film stock</button>
@@ -212,7 +213,7 @@ function Carousel({ card, setCard, onSkip, onDone }: { card: number; setCard: (n
       <div className="kob-field is-dark" aria-hidden="true" />
       <header className="kob-hrow kob-car-top"><span className="dk-eyebrow-c">{card + 1} / {SLIDES.length}</span><button type="button" className="kob-link" onClick={onSkip}>Skip</button></header>
       <div ref={car} className="kob-car" tabIndex={0} aria-roledescription="carousel" aria-label="What Kinora does"
-        onScroll={(e) => { const el = e.currentTarget; const k = Math.round(el.scrollLeft / (el.clientWidth || 1)); if (k !== card) { setCard(k); navigator.vibrate?.(3); } }}
+        onScroll={(e) => { const el = e.currentTarget; const k = Math.round(el.scrollLeft / (el.clientWidth || 1)); if (k !== card) { setCard(k); haptic(3); } }}
         onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); scrollTo(card + 1); } if (e.key === "ArrowLeft") { e.preventDefault(); scrollTo(card - 1); } }}>
         {SLIDES.map((s, k) => (
           <section key={s.h} className="kob-slide" role="group" aria-roledescription="slide" aria-label={`${k + 1} of ${SLIDES.length}: ${s.h}`}>
@@ -344,7 +345,7 @@ function Chips({ label, options, labels, value, onChange, multi }: { label: stri
           const on = value.includes(o);
           return (
             <button key={o} type="button" className="dk-chip kob-chip" role={multi ? undefined : "radio"} aria-pressed={multi ? on : undefined} aria-checked={multi ? undefined : on}
-              onClick={() => { onChange(multi ? (on ? value.filter((x) => x !== o) : [...value, o]) : [o]); navigator.vibrate?.(4); }}>
+              onClick={() => { onChange(multi ? (on ? value.filter((x) => x !== o) : [...value, o]) : [o]); haptic(4); }}>
               {on && multi && <Check aria-hidden />}{labels?.[o] ?? o}
             </button>
           );

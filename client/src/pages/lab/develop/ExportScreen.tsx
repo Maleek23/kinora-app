@@ -9,6 +9,7 @@ import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexpo
 import { useLookThumbs, type SourcePixels } from "./thumbs";
 import { TARGETS, jobFor, lutBytes, type Target } from "./exportTargets";
 import { defaultExportTarget } from "@/lib/firstrun";
+import { haptic } from "@/lib/motion";
 export { TARGETS, jobFor, lutBytes };
 
 /**
@@ -67,11 +68,11 @@ export function ExportScreen({
     const nt = TARGETS[k];
     setT(k); setStatus(null); setFlash(f => f + 1);
     if (nt.log === true) setFoot("log"); else if (nt.log === false) setFoot("normal");
-    navigator.vibrate?.(5);
+    haptic(5);
   };
 
   const pickGrid = (n: number) => {
-    if (n === 65 && !can65) { setShake(s => s + 1); navigator.vibrate?.([10, 40, 10]); return; }
+    if (n === 65 && !can65) { setShake(s => s + 1); haptic([10, 40, 10]); return; }
     setGrid(n);
   };
 
@@ -83,7 +84,7 @@ export function ExportScreen({
       else if (job.kind === "lut") note = await onLut(job.size, job.format);
       else note = await onLog(job.spaceId, job.size, setProgress, job.project);
       setStatus({ ok: true, text: note ? `Saved: ${note}` : "Saved to your device." });
-      navigator.vibrate?.([8, 50, 14]);
+      haptic([8, 50, 14]);
     } catch (e) {
       setStatus({ ok: false, text: (e as Error).message || "Export failed. Try again." });
     } finally { setBusy(false); }

@@ -44,7 +44,7 @@ import { dngToImage, isDng } from "@/lib/lab/dng";
 import { arrange, lookKey, renderThumb, useLookPrefs } from "@/lib/lab/looklib";
 import { track } from "@/lib/analytics";
 import { betaStep } from "@/lib/beta";
-import { develop } from "@/lib/motion";
+import { develop, haptic } from "@/lib/motion";
 import { lastEdit as recentEdit } from "@/lib/lab/recent";
 import { FilmStripProgress, useDonePulse } from "@/components/motion/Film";
 
@@ -52,6 +52,7 @@ const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works 
 const PREVIEW_MAX = 1600;
 type Tab = "look" | "light" | "color" | "film" | "crop";
 import { useLookThumbs, type SourcePixels, type ThumbJob } from "./develop/thumbs";
+import { tours, useAutoTour } from "@/components/motion/Tour";
 
 /* Kinora's own design tokens, so Lab follows the platform palette and its light/dark mode */
 const theme = {
@@ -528,7 +529,7 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
     ...LOOK_SECTIONS.filter(s => !FILM_SECTIONS.includes(s)).map(s => ({ id: s as LookFilter, label: s, n: looksFor(s).length })),
     { id: "Seasonal" as LookFilter, label: "Seasonal", n: looksFor("Seasonal").length },
   ].filter(s => s.n > 0);
-  const pick = (id: string) => { navigator.vibrate?.(4); setParams(pickLook(params, id)); };
+  const pick = (id: string) => { haptic(4); setParams(pickLook(params, id)); };
   const Tile = ({ id, k, code, title, on, onClick }: { id: string; k: string; code: string; title: string; on: boolean; onClick: () => void }) => (
     <button type="button" className="dk-th" role="radio" aria-checked={on} aria-label={`${code} ${title}`} onClick={onClick} data-testid={`look-${id}`}>
       <span>{thumbs[k] ? <img src={thumbs[k]} alt="" draggable={false} /> : <span className="dk-sw">{(swatches[id] ?? ["#222", "#333", "#444"]).map((c, i) => <i key={i} style={{ background: c }} />)}</span>}</span>
@@ -688,6 +689,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   /** A recipe code (from a /r/ link) to apply as the photo opens. */
   applyCode?: string | null;
 }) {
+  useAutoTour("develop", !openExport, 1100);
   const [hist, setHist] = useState<{ params: LabParams; past: LabParams[]; future: LabParams[] }>({ params: item.params, past: [], future: [] });
   const params = hist.params;
   // Anonymous count of the first time a look goes on a photo in this browser (see lib/analytics)
@@ -1316,6 +1318,9 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
             </button>
             <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" onClick={() => { setMenuOpen(false); setRecipeName(`${curName || "Kinora"} look`); }} data-testid="lab-recipe">
               <div className="text-sm font-medium">Recipe card</div><div className="text-xs text-[var(--lab-muted)]">What's inside this edit, as a picture to share</div>
+            </button>
+            <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" onClick={() => { setMenuOpen(false); setTimeout(() => tours.start("develop"), 250); }} data-testid="lab-tips">
+              <div className="text-sm font-medium">Show Develop tips</div><div className="text-xs text-[var(--lab-muted)]">Looks, the strength wheel, hold to compare, Export</div>
             </button>
           </div>
         </Sheet>

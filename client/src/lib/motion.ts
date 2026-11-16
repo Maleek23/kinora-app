@@ -24,7 +24,9 @@ const MQ = "(prefers-reduced-motion: reduce)";
 /** True when the person asked for reduced motion (or a test forced it with data-reduce-motion). */
 export function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return true;
-  if (document.documentElement.dataset.reduceMotion === "1") return true;
+  const d = document.documentElement.dataset;
+  // data-motion="reduce" is the Reduce motion switch in Appearance; data-reduce-motion is for tests
+  if (d.reduceMotion === "1" || d.motion === "reduce") return true;
   return !!window.matchMedia?.(MQ).matches;
 }
 
@@ -98,15 +100,26 @@ export function shutter(el: Element | null | undefined): Promise<void> {
   ], { duration: 160, easing: "linear" });
 }
 
-export type HapticKind = "detent" | "shutter" | "advance" | "done";
-const PATTERN: Record<HapticKind, number | number[]> = { detent: 6, shutter: 14, advance: [8, 30, 8], done: [10, 40, 18] };
+export type HapticKind = "detent" | "shutter" | "advance" | "done" | "select" | "tick" | "impact" | "success" | "warning";
+const PATTERN: Record<HapticKind, number | number[]> = {
+  detent: 6, shutter: 14, advance: [8, 30, 8], done: [10, 40, 18],
+  // the prototype's set (docs/design/prototype: HAPTIC)
+  select: 6, tick: 3, impact: [10, 30, 10], success: [10, 60, 20], warning: [20, 50, 20, 50, 20],
+};
 /**
  * A haptic where the device has one. Capacitor Haptics isn't a dependency, so
  * this is navigator.vibrate (Android, Chrome); iOS ignores it and the visual
- * cue carries the moment on its own.
+ * cue carries the moment on its own. Silent when Sounds & haptics is Off, and
+ * never before the person's first tap (browsers block it then anyway).
  */
-export function haptic(kind: HapticKind = "detent") {
-  try { navigator.vibrate?.(PATTERN[kind]); } catch { /* not allowed or not supported */ }
+export function haptic(kind: HapticKind | number | number[] = "detent") {
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    if (localStorage.getItem("kinora.sound") === "off") return;
+    const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+    if (ua && !ua.hasBeenActive) return;
+    navigator.vibrate(typeof kind === "string" ? PATTERN[kind] : kind);
+  } catch { /* not allowed or not supported */ }
 }
 
 // ---------------------------------------------------------------- measuring

@@ -2171,32 +2171,6 @@ html.native-camera .native-camera-ui, html.native-camera .native-camera-ui * { v
 /* Dial index mark: the safelight, and it knocks on each detent */
 .k-dial-mark { background: var(--k-safelight) !important; }
 
-/* Onboarding tour: docked, never modal */
-.k-tour { position: fixed; z-index: 60; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 32px)); padding: 18px 18px 14px; border: 1px solid hsl(var(--border)); border-radius: var(--radius-sheet); background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 18px 48px rgba(0,0,0,.22); animation: ui-rise var(--dur-3) var(--ease-out) both; }
-@media (max-width: 1023px) { .k-tour { bottom: calc(76px + env(safe-area-inset-bottom)); left: 16px; right: 16px; width: auto; } }
-.k-tour-x { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px; color: hsl(var(--muted-foreground)); }
-.k-tour-x:hover { color: hsl(var(--foreground)); }
-.k-tour-body { display: grid; gap: 6px; padding-right: 28px; }
-.k-tour-title { margin: 0; font-size: 20px; font-weight: 400; letter-spacing: -.02em; }
-.k-tour-text { margin: 0; font-size: 14px; line-height: 1.55; color: hsl(var(--muted-foreground)); }
-.k-tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
-.k-tour-dots { display: flex; gap: 5px; margin-right: auto; }
-.k-tour-dots span { width: 14px; height: 4px; border-radius: 2px; background: hsl(var(--border)); transition: background-color var(--dur-2) var(--ease-out); }
-.k-tour-dots span.past { background: hsl(var(--muted-foreground)); }
-.k-tour-dots span.on { background: var(--k-safelight); }
-.k-tour-skip { min-height: 44px; padding: 0 10px; font-size: 13px; color: hsl(var(--muted-foreground)); text-decoration: underline; text-underline-offset: 3px; }
-.k-tour-art { height: 64px; margin-bottom: 6px; border-radius: 8px; background: var(--k-film-base); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.k-tour-film { display: flex; gap: 6px; padding: 10px 8px; background: repeating-linear-gradient(90deg, rgba(244,239,230,.2) 0 5px, transparent 5px 10px) top / 100% 4px no-repeat, repeating-linear-gradient(90deg, rgba(244,239,230,.2) 0 5px, transparent 5px 10px) bottom / 100% 4px no-repeat; }
-.k-tour-film i { width: 34px; height: 26px; border-radius: 2px; background: linear-gradient(135deg, #f3d3b4, var(--k-negative)); }
-.k-tour-film i:nth-child(2) { opacity: .75; } .k-tour-film i:nth-child(3) { opacity: .5; } .k-tour-film i:nth-child(4) { opacity: .3; }
-.k-tour-dial { position: relative; width: 52px; height: 52px; border-radius: 50%; border: 2px solid rgba(244,239,230,.5); background: repeating-conic-gradient(rgba(244,239,230,.35) 0 2deg, transparent 2deg 30deg); }
-.k-tour-dial b { position: absolute; left: 50%; top: -6px; width: 2px; height: 10px; margin-left: -1px; background: var(--k-safelight); }
-.k-tour-dial i { position: absolute; inset: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f3d3b4, var(--k-negative)); }
-.k-tour-split { position: relative; width: 110px; height: 46px; border-radius: 3px; overflow: hidden; background: linear-gradient(90deg, #6f6a63 50%, #c86a2e 50%); }
-.k-tour-split b { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #fff; }
-.k-tour-split i { position: absolute; left: calc(50% - 9px); top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; background: #fff; }
-.k-tour-print { width: 46px; height: 54px; padding: 5px 5px 14px; background: var(--k-paper-white); border-radius: 2px; }
-.k-tour-print i { display: block; width: 100%; height: 100%; background: linear-gradient(160deg, #e2b38a, #8c4a24); }
 
 /* Empty state: frames waiting for a roll */
 .k-empty { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; padding: 20px; border: 1px dashed hsl(var(--border)); border-radius: var(--radius-card); }
@@ -2293,7 +2267,6 @@ a.home-continue:hover { border-color: hsl(var(--foreground) / .35); transform: t
   :where(a, button, [role="slider"], [role="listbox"], summary, [tabindex]):focus-visible { animation: none; }
   .home-quick-img img, a.home-continue:hover { transition: none; transform: none; }
 }
-@media (max-width: 767px) { .k-tour-art { display: none; } .k-tour { padding-top: 14px; } }
 
 /* Phone type scale: headings and body sized for 320–520 px screens (iPhone, small Android). */
 @media (max-width: 520px) {

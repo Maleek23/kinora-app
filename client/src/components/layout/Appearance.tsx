@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { soundPrefs, cue, type SoundMode } from "@/lib/sound";
 import { MODES, SKINS, useTheme, type A11yPrefs, type Skin } from "./ThemeProvider";
+import { haptic } from "@/lib/motion";
 
 /**
  * Appearance controls shared by Me, Settings and onboarding: the skin, the
@@ -7,7 +10,7 @@ import { MODES, SKINS, useTheme, type A11yPrefs, type Skin } from "./ThemeProvid
  * choice is saved on this device and applied before the next first paint.
  */
 
-const tick = () => navigator.vibrate?.(4);
+const tick = () => haptic(4);
 
 /** Small chips with a split swatch, as on the prototype's Style card. */
 export function SkinChips() {
@@ -77,6 +80,26 @@ export function A11ySwitches() {
   );
 }
 
+const SOUNDS: [SoundMode, string][] = [["off", "Off"], ["haptics", "Haptics"], ["quiet", "Quiet"], ["normal", "Normal"]];
+
+/** Shutter sounds and haptics: one setting for the whole app (lib/sound.ts). */
+export function SoundSeg() {
+  const [m, setM] = useState<SoundMode>(soundPrefs.get);
+  useEffect(() => soundPrefs.subscribe(setM), []);
+  const i = Math.max(0, SOUNDS.findIndex(([k]) => k === m));
+  return (
+    <div className="sk-sound">
+      <span className="sk-sw-row-t"><b id="sk-sound">Sounds &amp; haptics</b><small>Shutter, film advance and dial clicks. The silent switch mutes sound.</small></span>
+      <div className="dk-seg" role="radiogroup" aria-labelledby="sk-sound" style={{ "--n": SOUNDS.length, "--i": i } as React.CSSProperties}>
+        <span className="dk-seg-i" aria-hidden="true" />
+        {SOUNDS.map(([k, label]) => (
+          <button key={k} type="button" role="radio" aria-checked={m === k} onClick={() => { soundPrefs.set(k); cue("shutter", k); }} data-testid={`sound-${k}`}>{label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The whole Style card: skin, mode, and accessibility folded underneath. */
 export function StyleCard({ more }: { more?: React.ReactNode }) {
   const { skin } = useTheme();
@@ -90,8 +113,9 @@ export function StyleCard({ more }: { more?: React.ReactNode }) {
       <ModeSeg />
       <p className="dk-fine">{skin === "red" ? "Darkroom Red keeps photos in colour and turns the rest of the screen red, to protect night vision." : "OLED is dark mode on true black, for OLED phones."}</p>
       <details className="sk-acc">
-        <summary>Accessibility <ChevronDown aria-hidden /></summary>
+        <summary>Accessibility, sounds &amp; haptics <ChevronDown aria-hidden /></summary>
         <A11ySwitches />
+        <SoundSeg />
       </details>
       {more}
     </section>

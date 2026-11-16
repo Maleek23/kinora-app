@@ -7,6 +7,7 @@ import { lastEdit, ago } from "@/lib/lab/recent";
 import { KSheet } from "./KSheet";
 import { IconCreate, IconHome, IconLibrary, IconLooks, IconMe } from "./icons";
 import { TABS, tabFor, type TabKey } from "./tabs";
+import { haptic } from "@/lib/motion";
 
 const ICONS: Record<TabKey, () => JSX.Element> = {
   home: IconHome,
@@ -46,7 +47,7 @@ export function TabBar() {
     timer.current = window.setTimeout(() => {
       held.current = true;
       setHolding(false);
-      navigator.vibrate?.(12);
+      haptic(12);
       navigate("/lab?camera=1");
     }, HOLD_MS);
   };

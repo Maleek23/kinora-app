@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { haptic } from "@/lib/motion";
 
 /**
  * The Darkroom scrub wheel (docs/design/prototype tools.js, "scrub wheel"):
@@ -95,7 +96,7 @@ export function TickWheel({
 
   const set = (v: number, detentHit = false) => {
     if (v === value) return;
-    if (detentHit || isMajor(v)) { setFlash((f) => f + 1); navigator.vibrate?.(detentHit ? 8 : 4); }
+    if (detentHit || isMajor(v)) { setFlash((f) => f + 1); haptic(detentHit ? 8 : 4); }
     onChange(v);
   };
 

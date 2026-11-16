@@ -18,7 +18,7 @@ import { ManageBilling } from "@/components/shared/ManageBilling";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { ReferralCard } from "@/components/account/ReferralCard";
 import { useSupportEmail } from "@/hooks/use-support-email";
-import { A11ySwitches, ModeSeg, SkinPicks } from "@/components/layout/Appearance";
+import { A11ySwitches, ModeSeg, SkinPicks, SoundSeg } from "@/components/layout/Appearance";
 import {
   User,
   Mail,
@@ -167,6 +167,7 @@ export default function AccountSettings() {
             <div className="sk-settings-acc">
               <p className="dk-eyebrow-c">Accessibility</p>
               <A11ySwitches />
+              <SoundSeg />
             </div>
           </section>
 
