@@ -6,7 +6,8 @@
  *   npm run test:photos                         # the built-in sample categories
  *   npm run test:photos -- --dir ~/Pictures/test   # also every JPEG/PNG/WebP/TIFF/DNG in a folder
  *
- * Checks per render (colour pipeline, as baked into the 33-point LUT):
+ * Checks per render (colour pipeline, as baked into the 33-point LUT), against the
+ * photo's neutral development (what Develop shows as RAW · Original):
  *  - no NaN or out-of-range values (hard failure);
  *  - the look doesn't clip more than 8% more of the frame to white, or crush
  *    more than 8% more to black, than the source already does (warning);
@@ -107,7 +108,7 @@ async function main() {
   const di = args.indexOf("--dir");
   const extra = di >= 0 ? args[di + 1].replace(/^~/, os.homedir()) : null;
   const inputs = BUILTIN.map((b) => ({ ...b, file: path.join(ROOT, b.file) }));
-  if (extra) for (const f of fs.readdirSync(extra).filter((f) => exts.test(f)).sort()) inputs.push({ file: path.join(extra, f), category: /\.dng$/i.test(f) ? "Your RAW" : "Your photo", note: f });
+  if (extra) for (const f of fs.readdirSync(extra).filter((f) => exts.test(f)).sort()) inputs.push({ file: path.join(extra, f), category: /\.dng$/i.test(f) ? `RAW · ${f.split("__")[0].replace(/_/g, " ")}` : "Your photo", note: f });
 
   const looks = LOOK_IDS.filter((id) => LOOKS.some((l) => l.id === id));
   fs.mkdirSync(OUT, { recursive: true });
@@ -119,8 +120,11 @@ async function main() {
     let img: Img;
     try { img = await load(inp.file, inp.category, inp.note); }
     catch (e) { console.log(`SKIP  ${path.basename(inp.file)}: ${(e as Error).message}`); continue; }
-    const base = stats(img.rgb);
-    const tiles: Buffer[] = [await thumb(img.rgb, img.w, img.h, "Original", false)];
+    // The baseline is the photo's neutral development, as Develop shows "RAW · Original": for a RAW
+    // that restores its exposure (the stored pixels keep highlight headroom, so they look dark).
+    const neutral = apply(img, "neutral");
+    const base = stats(neutral);
+    const tiles: Buffer[] = [await thumb(neutral, img.w, img.h, "Original (neutral)", false)];
     const results: Result[] = [];
     for (const look of looks) {
       const out = apply(img, look), s = stats(out);
