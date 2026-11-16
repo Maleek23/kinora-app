@@ -185,6 +185,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   const diaryOpen = q.get("diary") === "1";
   const recipeOpen = q.get("recipe") === "1"; // from Home: open the photo straight onto its recipe card
   const recipeCode = q.get("rc"); // a recipe code (from /r/<code>) to put on the photo
+  const openExport = q.get("export") === "1"; // from a Look page: "Get the LUT" opens Export straight away
   // Photos just imported can reach the URL a render before they reach `items`.
   const justAdded = useRef(new Set<string>());
   useEffect(() => {
@@ -268,6 +269,21 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
     })();
   }, [recipeCode, photoId, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A Look page's "Use this look" / "Get the LUT" with no photo picked: your latest photo, else the sample
+  const applyHandled = useRef(false);
+  useEffect(() => {
+    if (!applyLookId || photoId || recipeCode || !loaded || applyHandled.current) return;
+    applyHandled.current = true;
+    (async () => {
+      let target: GalleryItem | undefined = visibleRef.current[0];
+      if (!target) {
+        const blob = await (await fetch(SAMPLE)).blob();
+        target = (await addFiles([blob], ["Welder sample"], DEFAULT_PARAMS, false, { stay: true }))?.[0];
+      }
+      if (target) navigate(`/lab?photo=${encodeURIComponent(target.id)}&apply=${encodeURIComponent(applyLookId)}${openExport ? "&export=1" : ""}`, { replace: true });
+    })();
+  }, [applyLookId, photoId, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // A roll's frames develop together: changing its look changes every frame
   const setRollLook = useCallback((id: string, look: string) => {
     setItems(prev => prev.map(i => {
@@ -308,7 +324,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
         />
       )}
       {active
-        ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId} applyCode={recipeCode} openRecipe={recipeOpen}
+        ? <Editor key={active.id} item={active} onSave={save} onClose={back} applyLookId={applyLookId} applyCode={recipeCode} openRecipe={recipeOpen} openExport={openExport}
             onApplied={() => navigate(`/lab?photo=${encodeURIComponent(active.id)}`, { replace: true })} />
         : diaryOpen
           ? <DiaryView items={items.filter(i => i.diaryId === DIARY_ID)} onBack={back} onSave={(blob, params, name) => addFiles([blob], [name], params, false, { stay: true })} />
@@ -665,8 +681,8 @@ function TexturePanel({ params, setParams, video }: { params: LabParams; setPara
   );
 }
 
-function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, openRecipe }: {
-  item: GalleryItem; onSave: (i: GalleryItem) => void; onClose: () => void; openRecipe?: boolean;
+function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, openRecipe, openExport }: {
+  item: GalleryItem; onSave: (i: GalleryItem) => void; onClose: () => void; openRecipe?: boolean; openExport?: boolean;
   /** A saved look (My looks) to apply as the photo opens. */
   applyLookId?: string | null; onApplied?: () => void;
   /** A recipe code (from a /r/ link) to apply as the photo opens. */
@@ -1041,7 +1057,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   const [adv, setAdv] = useState<null | "looks" | "grade" | "texture">(null);
   const [shelfOpen, setShelfOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(!!openExport);
   // Export screen: the look's name is the file name; every LUT is baked here from this look
   const exportName = () => `${(params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.name) ?? "Kinora"} look`;
   const exportLut = async (size: number, format: "cube" | "3dl") => {

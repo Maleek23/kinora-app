@@ -33,6 +33,8 @@ export function NavBar() {
     // The Darkroom landing (/) and onboarding (/start) carry their own header
     location === "/" ||
     location === "/start" ||
+    // A Look page (L3) is a full-screen photo page with its own back button
+    location.startsWith("/look/") ||
     isPublicAppRoute(location) ||
     ((user || isLoading) && isAppRoute(location))
   ) {

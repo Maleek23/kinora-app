@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft, Check, Film, ImagePlus, Images, Loader2, Plus, SplitSquareHorizontal, Upload, Wand2, X } from "lucide-react";
+import { ArrowLeftRight, Check, Download, Film, ImagePlus, Images, Loader2, Plus, SplitSquareHorizontal, Upload, Wand2, X } from "lucide-react";
+import { lookKey } from "@/lib/lab/looklib";
+import { lookCode } from "@/pages/lab/develop/film";
 import { useAuth } from "@/hooks/use-auth";
 import { getUserTier, isGridSizeAllowed } from "@/lib/tier-utils";
 import { queryClient } from "@/lib/queryClient";
@@ -101,6 +103,8 @@ export default function LookLab() {
       .map(f => ({ id: uid(), file: f, url: URL.createObjectURL(f), kind: isVideoFile(f) ? "video" as const : "image" as const }));
     setRefs(r => [...r, ...add]);
   };
+  const pairUrls = useMemo(() => ({ before: pair.before ? URL.createObjectURL(pair.before) : undefined, after: pair.after ? URL.createObjectURL(pair.after) : undefined }), [pair]);
+  useEffect(() => () => { if (pairUrls.before) URL.revokeObjectURL(pairUrls.before); if (pairUrls.after) URL.revokeObjectURL(pairUrls.after); }, [pairUrls]);
   const hasVideo = refs.some(r => r.kind === "video");
   const canBuild = mode === "refs" ? refs.length > 0 : !!(pair.before && pair.after);
 
@@ -191,152 +195,241 @@ export default function LookLab() {
       custom: bakeStrength(result.lut, strength),
     });
     setSaved(true);
-    navigate(`/looks?new=${encodeURIComponent(id)}`);
+    setTimeout(() => navigate(`/look/${encodeURIComponent(lookKey.saved(id))}`), 450);
   };
 
   const reset = () => { setPhase("setup"); setResult(null); setError(null); setSaved(false); };
 
+  // L4: a focused task, full screen with no tab bar
+  useEffect(() => {
+    document.body.dataset.focusTool = "1";
+    return () => { delete document.body.dataset.focusTool; };
+  }, []);
+
+  const step = phase === "setup" ? 1 : phase === "building" ? 2 : 3;
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { rootRef.current?.scrollTo({ top: 0 }); }, [step]);
+  const cancel = () => (history.length > 1 ? history.back() : navigate("/library?s=looks"));
+  const firstRef = mode === "refs" ? refs.find(r => r.kind === "image")?.url : pair.after ? pairUrls.after : undefined;
+  const reading = useRefReading(firstRef ?? null);
+  const elapsed = Math.max(0, (now - progress.started) / 1000);
+  const pct = Math.round((progress.upload < 1 ? progress.upload * 0.5 : 0.5 + Math.min(0.45, elapsed / 60)) * 100);
+  const phaseK = progress.upload < 1 ? 0 : Math.min(3, 1 + Math.floor(elapsed / 6));
+
   return (
-    <div className="looklab" data-testid="looklab">
-      <header className="looklab-head">
-        <div>
-          <p className="looklab-eyebrow">Look Lab</p>
-          <h2>Match a look</h2>
-          <p className="looklab-sub">Give Kinora references you love: stills, film frames or a video. It learns how they're rendered (tone, colour, film texture) and builds a look you can try on your own photos and export to any editor.</p>
-        </div>
-      </header>
+    <div className="ll" ref={rootRef} data-testid="looklab">
+      <div className="ll-bd" aria-hidden="true">{(current?.after || firstRef) && <img src={current?.after ?? firstRef} alt="" />}</div>
+      <div className="ll-sc">
+        <header className="ll-head">
+          <button type="button" className="ll-text" onClick={cancel} data-testid="looklab-cancel">{phase === "result" ? "Close" : "Cancel"}</button>
+          <div className="ll-ttl"><b>Look Lab</b><span>Match a look</span></div>
+          <span className="ll-lcd" aria-label={`Step ${step} of 3`}><i>STEP</i><b>{step}/3</b></span>
+        </header>
+        <div className="ll-steps" aria-hidden="true">{[1, 2, 3].map(k => <span key={k} className={k <= step ? "on" : ""} />)}</div>
 
-      {phase !== "result" && (
-        <section className="looklab-card" aria-labelledby="ll-src">
-          <h2 id="ll-src" className="sr-only">References</h2>
-          <div className="looklab-tabs" role="tablist" aria-label="What to learn from">
-            <button role="tab" aria-selected={mode === "refs"} className={mode === "refs" ? "on" : ""} onClick={() => setMode("refs")} data-testid="looklab-source-refs">
-              <Images className="h-4 w-4" aria-hidden /> References
-              <span>Stills, film frames or videos with the look</span>
-            </button>
-            <button role="tab" aria-selected={mode === "pair"} className={mode === "pair" ? "on" : ""} onClick={() => setMode("pair")} data-testid="looklab-source-pair">
-              <SplitSquareHorizontal className="h-4 w-4" aria-hidden /> Before / after
-              <span>The same shot, untouched and graded: the most exact match</span>
-            </button>
-          </div>
+        {phase === "setup" && (
+          <section className="ll-body" aria-labelledby="ll-h">
+            <div>
+              <p className="ll-eb">Look Lab</p>
+              <h1 id="ll-h" className="dk-serif ll-h1">Match a <em>look</em></h1>
+              <p className="ll-lede">Give Kinora references you love: stills, film frames or a video. It learns how they're rendered (tone, colour, film texture) and builds a look you can try on your own photos and export to any editor.</p>
+            </div>
 
-          {mode === "refs" ? (
-            <>
-              <label className="looklab-drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addRefs(e.dataTransfer.files); }}>
-                <input type="file" accept="image/*,video/*,.mov,.mkv" multiple className="sr-only" onChange={e => { if (e.target.files) addRefs(e.target.files); e.target.value = ""; }} data-testid="looklab-files" />
-                <Upload className="h-6 w-6" aria-hidden />
-                <strong>Add references</strong>
-                <span>Up to 30 images or videos. Mixed scenes are fine: Kinora learns the rendering, not what's in the frame. Letterbox bars, black frames and end cards are skipped.</span>
-              </label>
-              {refs.length > 0 && (
-                <ul className="looklab-refs" aria-label="References">
-                  {refs.map(r => (
-                    <li key={r.id}>
-                      {r.kind === "video" ? <video src={`${r.url}#t=0.5`} muted playsInline preload="metadata" /> : <img src={r.url} alt="" />}
-                      <span className="tag">{r.kind === "video" && <Film className="h-3 w-3" aria-hidden />}<span className="nm">{r.file.name}</span></span>
-                      <button type="button" aria-label={`Remove ${r.file.name}`} onClick={() => setRefs(x => x.filter(y => y.id !== r.id))}><X className="h-4 w-4" /></button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {hasVideo && tier === "free" && <p className="looklab-note">Reference videos need Plus or Pro. Images work on every plan.</p>}
-            </>
-          ) : (
-            <div className="looklab-pair">
-              {(["before", "after"] as const).map(k => (
-                <label key={k} className="looklab-drop small">
-                  <input type="file" accept="image/*" className="sr-only" data-testid={`looklab-pair-${k}`} onChange={e => { const f = e.target.files?.[0]; if (f) setPair(p => ({ ...p, [k]: f })); e.target.value = ""; }} />
-                  {pair[k] ? <img src={URL.createObjectURL(pair[k]!)} alt="" /> : <ImagePlus className="h-6 w-6" aria-hidden />}
-                  <strong>{k === "before" ? "Before (untouched)" : "After (graded)"}</strong>
+            <div className="ll-seg" role="tablist" aria-label="What to learn from">
+              <button role="tab" type="button" aria-selected={mode === "refs"} onClick={() => setMode("refs")} data-testid="looklab-source-refs">
+                <Images aria-hidden /><b>References</b><span>Stills, frames or videos</span>
+              </button>
+              <button role="tab" type="button" aria-selected={mode === "pair"} onClick={() => setMode("pair")} data-testid="looklab-source-pair">
+                <SplitSquareHorizontal aria-hidden /><b>Before / after</b><span>Same shot, most exact</span>
+              </button>
+            </div>
+
+            <p className="ll-flabel">1 · {mode === "refs" ? "Add references" : "Add the two frames"}</p>
+            {mode === "refs" ? (
+              <>
+                <label className="ll-drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addRefs(e.dataTransfer.files); }}>
+                  <input type="file" accept="image/*,video/*,.mov,.mkv" multiple className="sr-only" onChange={e => { if (e.target.files) addRefs(e.target.files); e.target.value = ""; }} data-testid="looklab-files" />
+                  <span className="ll-ic"><Upload aria-hidden /></span>
+                  <span className="min-w-0"><b>{refs.length ? "Add more" : "Choose references"}</b><small>Up to 30 images or videos. Mixed scenes are fine: Kinora learns the rendering, not what's in the frame.</small></span>
                 </label>
-              ))}
-            </div>
-          )}
+                {refs.length > 0 && (
+                  <ul className="ll-refs" aria-label="References">
+                    {refs.map(r => (
+                      <li key={r.id}>
+                        {r.kind === "video" ? <video src={`${r.url}#t=0.5`} muted playsInline preload="metadata" /> : <img src={r.url} alt="" />}
+                        {r.kind === "video" && <span className="dk-code ll-vtag"><Film aria-hidden /> Video</span>}
+                        <button type="button" aria-label={`Remove ${r.file.name}`} onClick={() => setRefs(x => x.filter(y => y.id !== r.id))}><X aria-hidden /></button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {hasVideo && tier === "free" && <p className="ll-note">Reference videos need Plus or Pro. Images work on every plan.</p>}
+              </>
+            ) : (
+              <div className="ll-pair">
+                {(["before", "after"] as const).map(k => (
+                  <label key={k} className="ll-pairbox">
+                    <input type="file" accept="image/*" className="sr-only" data-testid={`looklab-pair-${k}`} onChange={e => { const f = e.target.files?.[0]; if (f) setPair(p => ({ ...p, [k]: f })); e.target.value = ""; }} />
+                    {pair[k] ? <img src={pairUrls[k]} alt="" /> : <ImagePlus aria-hidden />}
+                    <span className="dk-code">{k === "before" ? "Before · untouched" : "After · graded"}</span>
+                  </label>
+                ))}
+              </div>
+            )}
 
-          <div className="looklab-row">
-            <label className="looklab-field">
-              <span>Look name</span>
-              <input value={title} onChange={e => setTitle(e.target.value)} placeholder={mode === "refs" ? "e.g. Tokyo night" : "e.g. Client match"} maxLength={60} />
+            <label className="ll-field">
+              <span className="ll-flabel">2 · Name it</span>
+              <input className="ll-in" value={title} onChange={e => setTitle(e.target.value)} placeholder={mode === "refs" ? "e.g. Tokyo night" : "e.g. Client match"} maxLength={60} />
             </label>
-            <button type="button" className="looklab-primary" disabled={!canBuild || phase === "building" || (hasVideo && tier === "free")} onClick={build} data-testid="looklab-build">
-              {phase === "building" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Wand2 className="h-4 w-4" aria-hidden />}
-              {phase === "building" ? "Building…" : "Build look"}
+            {error && <p className="ll-error" role="alert">{error}</p>}
+            <button type="button" className="ll-amber" disabled={!canBuild || (hasVideo && tier === "free")} onClick={build} data-testid="looklab-build">
+              <Wand2 aria-hidden /> {mode === "refs" ? "Analyze references" : "Match the frames"}
             </button>
-          </div>
+            <p className="ll-fine">Look Lab is the one place Kinora uploads: the references you choose go to Kinora's server to build the look. They're read in memory and aren't saved to your account. Everything else stays on this device.</p>
+          </section>
+        )}
 
-          {phase === "building" && (
-            <div className="looklab-progress" role="status" aria-live="polite">
-              <div className="bar"><span style={{ width: `${Math.round((progress.upload < 1 ? progress.upload * 0.5 : 0.5 + Math.min(0.45, (now - progress.started) / 60000)) * 100)}%` }} /></div>
-              <p>{progress.label}{progress.upload < 1 ? ` · ${Math.round(progress.upload * 100)}%` : "…"} <span>{Math.round((now - progress.started) / 1000)} s</span></p>
+        {phase === "building" && (
+          <section className="ll-body" aria-label="Analyzing" role="status" aria-live="polite">
+            <p className="ll-flabel">2 · Analyzing</p>
+            <div className="ll-anal">
+              <div className="ll-refimg">{firstRef ? <img src={firstRef} alt="Reference" /> : <span className="ll-noimg"><Film aria-hidden /></span>}<span className="ll-scan" aria-hidden="true" /></div>
+              <div className="ll-lcdp">
+                <div className="ll-lr"><span>{["UPLOADING", "READING PIXELS", "HUE FAMILIES", "BUILDING LUT"][phaseK]}</span><span><b>{String(Math.min(99, pct)).padStart(2, "0")}</b><i>%</i></span></div>
+                <ul className="ll-phase">{["UPLOAD", "CIELAB", "HUE FAMILIES", "TONE + LUT"].map((t, k) => <li key={t} className={k <= phaseK ? "on" : ""}>{t}</li>)}</ul>
+                <p className="ll-time">{progress.label}{progress.upload < 1 ? ` · ${Math.round(progress.upload * 100)}%` : "…"} · {Math.round(elapsed)} s</p>
+              </div>
             </div>
-          )}
-          {error && <p className="looklab-error" role="alert">{error}</p>}
-        </section>
-      )}
+            {reading && (
+              <>
+                <div className="ll-lcdp">
+                  <div className="ll-lr"><span>PALETTE</span><i>MEASURED · {reading.palette.length}</i></div>
+                  <div className="ll-pal">{reading.palette.map(c => <span key={c} style={{ background: c }} />)}</div>
+                  <div className="ll-pal ll-palh">{reading.palette.map(c => <i key={c}>{c.slice(1).toUpperCase()}</i>)}</div>
+                </div>
+                <div className="ll-lcdp">
+                  <div className="ll-lr"><span>TONE CURVE</span><i>REFERENCE LIGHTNESS BY QUANTILE</i></div>
+                  <svg className="ll-curve" viewBox="0 0 200 92" preserveAspectRatio="none" aria-label="Tone curve of the reference">
+                    <path className="gd" d="M0 23H200M0 46H200M0 69H200M50 0V92M100 0V92M150 0V92" /><path className="id" d="M0 92L200 0" />
+                    <path className="cv" d={"M" + reading.curve.map((y, k) => `${k * 10} ${(92 - y * 92).toFixed(1)}`).join("L")} />
+                  </svg>
+                </div>
+                <p className="ll-fine">Palette and tone curve are measured from your first reference on this device. The look itself is built on Kinora's server.</p>
+              </>
+            )}
+          </section>
+        )}
 
-      {phase === "result" && result && (
-        <section className="looklab-result" data-testid="looklab-result" aria-label="Your look">
-          <div className="looklab-viewer">
-            <div className="looklab-stage">
-            <div className="looklab-compare" style={{ ["--split" as string]: `${split * 100}%` }}>
-              {current?.after ? (
-                <>
-                  <img src={current.after} alt={`${current.name} with the look`} />
-                  <img src={current.before} alt={`${current.name} original`} className="before" />
-                  <span className="lbl l">Before</span><span className="lbl r">After</span>
-                  <input type="range" min={0} max={1} step={0.001} value={split} onChange={e => setSplit(+e.target.value)} aria-label="Before / after divider" className="divider" />
-                </>
-              ) : <div className="looklab-loading"><Loader2 className="h-5 w-5 animate-spin" aria-hidden /> Applying the look…</div>}
-            </div>
-            </div>
-            <div className="looklab-strip" role="list" aria-label="Test photos">
-              <label className="looklab-add" role="listitem" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addTests(e.dataTransfer.files); }}>
+        {phase === "result" && result && (
+          <section className="ll-body" data-testid="looklab-result" aria-label="Your look">
+            <p className="ll-flabel">3 · Try it on a photo</p>
+            <div className="ll-chips" role="list" aria-label="Test photos">
+              <label className="ll-chip ll-add" role="listitem" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addTests(e.dataTransfer.files); }}>
                 <input type="file" accept="image/*" multiple className="sr-only" onChange={e => { if (e.target.files) addTests(e.target.files); e.target.value = ""; }} data-testid="looklab-test-add" />
-                <Plus className="h-5 w-5" aria-hidden /><span>Your photos</span>
+                <Plus aria-hidden /> Your photo
               </label>
               {tests.map(t => (
-                <button key={t.id} type="button" role="listitem" className={t.id === current?.id ? "on" : ""} onClick={() => setActive(t.id)} aria-label={`Show ${t.name}`} data-testid="looklab-test">
-                  {t.after ? <img src={t.after} alt="" /> : <span className="ph"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /></span>}
+                <button key={t.id} type="button" role="listitem" className="ll-chip" aria-pressed={t.id === current?.id} onClick={() => setActive(t.id)} aria-label={`Show ${t.name}`} data-testid="looklab-test">
+                  {t.after ? <img src={t.after} alt="" /> : <span className="ll-chip-ph"><Loader2 className="animate-spin" aria-hidden /></span>}
+                  <span>{t.name}</span>
                 </button>
               ))}
             </div>
-          </div>
-
-          <aside className="looklab-side">
-            <div>
-              <p className="looklab-eyebrow">Your look</p>
-              <h2>{result.title}</h2>
-              {result.fidelity != null && <p className="looklab-sub">Matches your after frame within ΔE {result.fidelity.toFixed(1)} (under 2 is invisible).</p>}
+            <div className="kob-ba ll-ba" style={{ "--v": `${split * 100}%` } as React.CSSProperties}>
+              {current?.after ? (
+                <>
+                  <img className="kob-ba-raw" src={current.before} alt={`${current.name} original`} draggable={false} />
+                  <img className="kob-ba-g" src={current.after} alt={`${current.name} with the look`} draggable={false} />
+                  <span className="dk-code kob-ba-tag is-l">Before</span><span className="dk-code kob-ba-tag is-r">{lookCode(result.title)}</span>
+                  <span className="kob-ba-line"><span className="kob-ba-knob"><ArrowLeftRight aria-hidden /></span></span>
+                  <input type="range" min={0} max={1} step={0.001} value={split} onChange={e => setSplit(+e.target.value)} aria-label="Before and after split" />
+                </>
+              ) : <div className="ll-loading"><Loader2 className="animate-spin" aria-hidden /> Applying the look…</div>}
             </div>
-            <label className="looklab-field">
-              <span>Strength <b>{Math.round(strength * 100)}%</b></span>
-              <input type="range" className="lab-range" min={0} max={1} step={0.01} value={strength} onChange={e => setStrength(+e.target.value)} data-testid="looklab-strength" />
+            {result.fidelity != null && <p className="ll-hint">Matches your after frame within ΔE {result.fidelity.toFixed(1)} (under 2 is invisible).</p>}
+
+            <label className="ll-field">
+              <span className="ll-flabel">Look name</span>
+              <input className="ll-in ll-ser" value={result.title} maxLength={60} onChange={e => setResult(r => (r ? { ...r, title: e.target.value } : r))} data-testid="looklab-name" />
+            </label>
+            <label className="ll-field">
+              <span className="ll-flabel ll-flex">Strength <b>{Math.round(strength * 100)}%</b></span>
+              <input type="range" className="ll-range" min={0} max={1} step={0.01} value={strength} onChange={e => setStrength(+e.target.value)} data-testid="looklab-strength" />
             </label>
             {result.traits.length > 0 && (
-              <div>
-                <p className="looklab-label">What Kinora learned</p>
-                <ul className="looklab-traits">{result.traits.map(t => <li key={t}><Check className="h-3.5 w-3.5" aria-hidden />{t}</li>)}</ul>
+              <div className="ll-lcdp">
+                <div className="ll-lr"><span>WHAT KINORA LEARNED</span></div>
+                <ul className="ll-traits">{result.traits.map(t => <li key={t}><Check aria-hidden />{t}</li>)}</ul>
               </div>
             )}
             {result.report && result.report.some(r => !r.used) && (
-              <details className="looklab-skipped">
+              <details className="ll-skipped">
                 <summary>{result.report.filter(r => r.used).length} of {result.report.length} references used</summary>
                 <ul>{result.report.filter(r => !r.used).map((r, i) => <li key={i}>{r.name}: {r.reason}</li>)}</ul>
               </details>
             )}
-            <div className="looklab-actions">
-              <p className="looklab-label">Export as LUT (.cube)</p>
-              <div className="pair">
-                <button type="button" className="looklab-primary" onClick={() => exportCube(33)} data-testid="button-download">Download 33-point</button>
-                <button type="button" className="looklab-secondary" onClick={() => exportCube(65)} disabled={!isGridSizeAllowed(tier, 65)} title={isGridSizeAllowed(tier, 65) ? "Mastering size for Resolve and Premiere" : "65-point needs the Pro plan"}>65-point</button>
-              </div>
-              <p className="looklab-note">For Rec.709 / sRGB footage: Resolve, Premiere, Final Cut, CapCut, LumaFusion. For camera log footage, open the look in Develop and export for your camera.</p>
-              <button type="button" className="looklab-secondary wide" onClick={openInDevelop} data-testid="looklab-open-develop">{saved ? "Saved to My looks" : "Open in Develop"}</button>
-              <button type="button" className="looklab-ghost" onClick={reset}><ArrowLeft className="h-4 w-4" aria-hidden /> Change references</button>
+
+            <div className="ll-buy">
+              <button type="button" className="ll-ghost" onClick={reset}>Start over</button>
+              <button type="button" className={`ll-amber ${saved ? "is-done" : ""}`} onClick={openInDevelop} disabled={!result.title.trim()} data-testid="looklab-open-develop">
+                {saved ? <><Check aria-hidden /> Saved</> : "Save to My looks"}
+              </button>
             </div>
-          </aside>
-        </section>
-      )}
+            <div className="ll-lcdp">
+              <div className="ll-lr"><span>EXPORT AS LUT</span><i>.CUBE · REC.709 / SRGB</i></div>
+              <div className="ll-exp">
+                <button type="button" onClick={() => exportCube(33)} data-testid="button-download"><Download aria-hidden /> 33-point</button>
+                <button type="button" onClick={() => exportCube(65)} disabled={!isGridSizeAllowed(tier, 65)} title={isGridSizeAllowed(tier, 65) ? "Mastering size for Resolve and Premiere" : "65-point needs the Pro plan"}><Download aria-hidden /> 65-point{!isGridSizeAllowed(tier, 65) && <span className="ll-pro">Pro</span>}</button>
+              </div>
+              <p className="ll-time">For camera log footage (Apple Log, D-Log M, S-Log3), save the look and use Get the LUT on its page.</p>
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
+}
+
+/**
+ * What the first reference looks like, measured on this device for the
+ * "Analyzing" screen: a five-colour palette (k-means in RGB) and its lightness
+ * by quantile. Only for display; the look is built on the server.
+ */
+function useRefReading(src: string | null): { palette: string[]; curve: number[] } | null {
+  const [out, setOut] = useState<{ palette: string[]; curve: number[] } | null>(null);
+  useEffect(() => {
+    if (!src) { setOut(null); return; }
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      if (!alive) return;
+      const W = 64, H = Math.max(1, Math.round(64 * img.naturalHeight / Math.max(1, img.naturalWidth)));
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const g = c.getContext("2d", { willReadFrequently: true }); if (!g) return;
+      g.drawImage(img, 0, 0, W, H);
+      const d = g.getImageData(0, 0, W, H).data;
+      const px: [number, number, number][] = [], L: number[] = [];
+      for (let i = 0; i < d.length; i += 4) { px.push([d[i], d[i + 1], d[i + 2]]); L.push((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255); }
+      L.sort((a, b) => a - b);
+      const curve = Array.from({ length: 21 }, (_, k) => L[Math.min(L.length - 1, Math.round((k / 20) * (L.length - 1)))]);
+      // k-means, seeded across lightness so the palette runs dark to light
+      const byL = [...px].sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2]));
+      let cs = [0.08, 0.3, 0.5, 0.7, 0.92].map(q => [...byL[Math.floor(q * (byL.length - 1))]] as [number, number, number]);
+      for (let it = 0; it < 8; it++) {
+        const sum = cs.map(() => [0, 0, 0, 0]);
+        for (const p of px) {
+          let bi = 0, bd = Infinity;
+          cs.forEach((cc, j) => { const dd = (p[0] - cc[0]) ** 2 + (p[1] - cc[1]) ** 2 + (p[2] - cc[2]) ** 2; if (dd < bd) { bd = dd; bi = j; } });
+          const s = sum[bi]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++;
+        }
+        cs = cs.map((cc, j) => (sum[j][3] ? [sum[j][0] / sum[j][3], sum[j][1] / sum[j][3], sum[j][2] / sum[j][3]] : cc) as [number, number, number]);
+      }
+      const hex = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+      const palette = [...new Set(cs.sort((a, b) => a[0] + a[1] + a[2] - (b[0] + b[1] + b[2])).map(cc => `#${hex(cc[0])}${hex(cc[1])}${hex(cc[2])}`))];
+      setOut({ palette, curve });
+    };
+    img.src = src;
+    return () => { alive = false; };
+  }, [src]);
+  return out;
 }

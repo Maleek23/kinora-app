@@ -28,6 +28,7 @@ import Lab from "@/pages/lab/Lab";
 import Guides from "@/pages/info/Guides";
 import Looks from "@/pages/looks/Looks";
 import Compare from "@/pages/looks/Compare";
+import LookPage from "@/pages/looks/LookPage";
 import AuthPage from "@/pages/auth/AuthPage";
 import ForgotPassword from "@/pages/auth/ForgotPassword";
 import ResetPassword from "@/pages/auth/ResetPassword";
@@ -183,6 +184,9 @@ function Router() {
         </Route>
         <Route path="/me">
           {() => <AppShell title="Me" description="Plan, settings, help"><MeHub /></AppShell>}
+        </Route>
+        <Route path="/look/:key">
+          {(params: { key: string }) => <LookPage lookKey={decodeURIComponent(params.key)} />}
         </Route>
         <Route path="/looks" component={LooksRoute} />
         <Route path="/looks/compare" component={CompareRoute} />
