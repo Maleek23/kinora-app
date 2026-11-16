@@ -11,6 +11,7 @@ import { pinLooks, readFirstRun, writeFirstRun, type Editor, type FirstRun, type
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { FilmShelf } from "@/pages/lab/develop/FilmShelf";
 import type { SourcePixels } from "@/pages/lab/develop/thumbs";
+import { KinoraMark } from "@/components/brand/KinoraMark";
 import { DarkroomLanding } from "./DarkroomLanding";
 import { SAMPLES, VIBE, useRender, useSample, type SampleKey } from "./samples";
 
@@ -186,10 +187,7 @@ function Splash({ onNext }: { onNext: () => void }) {
     <div className="kob is-dark kob-splash" role="button" tabIndex={0} aria-label="Kinora. Tap to continue" onClick={onNext} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onNext(); }} data-testid="ob-splash">
       <div className="kob-field is-safelight" aria-hidden="true" />
       <div className="kob-splash-c">
-        <svg className="kob-iris" viewBox="0 0 120 120" aria-hidden="true">
-          <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" strokeWidth="2" opacity=".5" />
-          <g className="kob-iris-blades">{[0, 60, 120, 180, 240, 300].map((a) => <path key={a} d="M60 60 L60 6 A54 54 0 0 1 106.8 33 Z" transform={`rotate(${a} 60 60)`} />)}</g>
-        </svg>
+        <div className="kob-mark" aria-hidden="true"><KinoraMark size={104} /></div>
         <span className="kob-splash-w">KINORA</span>
         <span className="kob-splash-s">Film lab</span>
       </div>
