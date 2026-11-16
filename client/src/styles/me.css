@@ -19,10 +19,11 @@
 .me-lcd b { text-shadow: 0 0 8px rgba(255, 160, 72, .5); font-variant-numeric: tabular-nums; }
 .me-id { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
 .me-av {
-  width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; color: #fff;
-  background: radial-gradient(120% 120% at 30% 20%, #FFB36B, #E8661F 55%, #A8381A);
+  width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--dk-amber) 62%, #fff), var(--dk-amber) 52%, color-mix(in srgb, var(--dk-amber) 62%, #000));
+  color: var(--dk-amber-ink);
   font: 400 42px/1 var(--dk-f-serif); letter-spacing: -.02em;
-  box-shadow: 0 0 0 4px var(--dk-bg, #13100E), 0 0 0 6px var(--dk-amber), 0 18px 36px -14px var(--dk-amber-glow);
+  box-shadow: 0 0 0 4px var(--dk-app-bg), 0 0 0 6px var(--dk-amber), 0 18px 36px -14px var(--dk-amber-glow);
 }
 .me-name { font-size: clamp(40px, 11vw, 60px); line-height: .95; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me-handle { font-size: 13px; color: var(--dk-ink-2); max-width: 100%; overflow-wrap: anywhere; }
@@ -43,11 +44,12 @@
 .me-plan small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--dk-ink-2); }
 .me-plan-go, .me-plan .inline-grid > button {
   margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px;
-  background: var(--dk-ink); color: var(--dk-surface, #13100E); font-size: 13px; font-weight: 600; white-space: nowrap;
+  background: var(--dk-ink); color: var(--dk-inv); font-size: 13px; font-weight: 600; white-space: nowrap;
 }
 .me-plan > .inline-grid { margin-left: auto; justify-items: end; max-width: 50%; }
 .me-style { border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-.me-style-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.me-style-h { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.me-style > .me-link { align-self: flex-start; }
 .me-style-h > span { display: flex; flex-direction: column; gap: 4px; }
 .me-style-h b { font-size: 22px; font-weight: 400; line-height: 1; }
 .me-style .dk-seg { background: color-mix(in srgb, var(--dk-ink) 6%, transparent); }
@@ -95,7 +97,7 @@
   font-style: normal; height: 18px; padding: 0 8px; border-radius: 999px; background: var(--dk-amber); color: var(--dk-amber-ink);
   font: 700 9.5px/18px var(--dk-f-cond); letter-spacing: .14em; text-transform: uppercase;
 }
-.pw-badge.is-cur { background: var(--dk-ink); color: #13100E; }
+.pw-badge.is-cur { background: var(--dk-ink); color: var(--dk-inv); }
 .pw-amt { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .pw-amt b { font: 700 26px/1 var(--dk-f-cond); letter-spacing: .01em; font-variant-numeric: tabular-nums; animation: pw-roll .32s var(--dk-ease); }
 .pw-amt small { font-size: 11.5px; color: var(--dk-ink-3); margin-top: 3px; }

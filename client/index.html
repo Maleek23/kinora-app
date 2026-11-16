@@ -95,13 +95,20 @@
          every theme change. -->
     <meta name="theme-color" content="#efede8" />
     <meta name="color-scheme" content="light dark" />
-    <!-- Theme before first paint: the saved choice, else the device's light/dark setting (ThemeProvider takes over). -->
+    <!-- Theme before first paint: the saved mode, skin and accessibility switches, else the device's light/dark setting (ThemeProvider takes over). -->
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('kinora.theme.v2');
+          var d = document.documentElement, t = localStorage.getItem('kinora.theme.v2');
+          if (t === 'oled') { d.dataset.oled = '1'; t = 'dark'; }
           if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-          document.documentElement.classList.add(t);
+          d.classList.add(t);
+          var k = JSON.parse(localStorage.getItem('kinora.look.v1') || '{}');
+          if (k.skin === 'red' || k.skin === 'contact') d.dataset.skin = k.skin;
+          if (k.contrast === true) d.dataset.contrast = 'high';
+          if (k.transparency === true) d.dataset.transparency = 'reduce';
+          if (k.largeText === true) d.dataset.text = 'large';
+          if (k.reduceMotion === true) d.dataset.motion = 'reduce';
         } catch (e) {}
       })();
     </script>

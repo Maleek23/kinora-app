@@ -5,7 +5,7 @@ import {
   RotateCcw, Settings, Shield, Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { useTheme, type ThemeMode } from "@/components/layout/ThemeProvider";
+import { StyleCard } from "@/components/layout/Appearance";
 import { ManageBilling } from "@/components/shared/ManageBilling";
 import { gallery, labRolls, library } from "@/lib/lab/gallery";
 import { useLookPrefs } from "@/lib/lab/looklib";
@@ -17,11 +17,6 @@ import { hideWebPurchases } from "@/lib/native/platform";
 import { TIER_CONFIG, formatUsd, normalizeTier } from "@shared/tiers";
 import { Group, codeFor } from "./LibraryHub";
 
-const MODES: { id: ThemeMode; label: string }[] = [
-  { id: "system", label: "System" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-];
 const FRAMES = 36;
 
 interface Mine { photos: number; rolls: number; looks: number; recent: { id: string; url: string; code: string | null }[] }
@@ -50,7 +45,6 @@ function useMine(): Mine | null {
  */
 export default function MeHub() {
   const { user, logoutMutation } = useAuth();
-  const { mode, setMode } = useTheme();
   const tier = normalizeTier(user?.tier);
   const plan = TIER_CONFIG[tier];
   const mine = useMine();
@@ -126,19 +120,7 @@ export default function MeHub() {
         </div>
       )}
 
-      <section className="me-style dk-glass" aria-labelledby="me-style">
-        <div className="me-style-h">
-          <span><span id="me-style" className="dk-eyebrow-c">Appearance</span><b className="dk-serif">{MODES.find((m) => m.id === mode)?.label ?? "System"}</b></span>
-          {user && <Link href="/settings" className="me-link">More in Settings</Link>}
-        </div>
-        <div className="dk-seg" role="group" aria-label="Appearance">
-          {MODES.map((m) => (
-            <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)} data-testid={`me-theme-${m.id}`}>
-              {m.label}
-            </button>
-          ))}
-        </div>
-      </section>
+      <StyleCard more={user ? <Link href="/settings" className="me-link">More in Settings</Link> : null} />
 
       {mine && mine.recent.length > 0 && (
         <section aria-labelledby="me-frames">

@@ -1,0 +1,361 @@
+/* =====================================================================
+   Skins, OLED and accessibility (docs/design/prototype: Themes & play).
+   ThemeProvider sets these on <html>:
+     data-skin   safelight (default, darkroom.css) | red | contact
+     .dark       light or dark mode (data-oled: true black, dark only)
+     data-contrast="high", data-transparency="reduce",
+     data-text="large", data-motion="reduce"
+   The skin colours below are generated from the prototype's tokens
+   (scripts in the PR notes); do not hand-edit the hex values.
+   ===================================================================== */
+
+:root[data-skin="red"] {
+  --dk-amber: #9E1F18;
+  --dk-amber-ink: #FFF1EC;
+  --dk-inv: #FBEDE6;
+  --dk-amber-glow: rgba(179,38,30,.45);
+  --dk-focus: #8E1A12;
+  --dk-app-bg: #F2DDD2;
+  --dk-ink: #5A0B05;
+  --dk-ink-2: rgba(90,11,5,.8);
+  --dk-ink-3: rgba(90,11,5,.7);
+  --dk-surface: #FBEDE6;
+  --dk-glass: rgba(255,240,232,.6);
+  --dk-glass-hi: rgba(255,243,236,.88);
+  --dk-glass-line: rgba(120,20,10,.2);
+  --dk-glass-sh: 0 10px 26px -14px rgba(90,11,5,.3);
+  --dk-ring: rgba(255,240,232,.95);
+  --dk-hair: rgba(90,11,5,.14);
+  --dk-lcd-bg: #1E0403;
+  --dk-lcd-ink: #FF6A4D;
+  --dk-lcd-dim: rgba(255,128,104,.86);
+  --dk-latent: #1A0403;
+  --dk-photo-glass: rgba(30,4,2,.4);
+  --dk-photo-line: rgba(255,200,190,.25);
+  --dk-field: rgba(255,248,244,.75);
+  --background: 21 55% 89%;
+  --foreground: 4 89% 19%;
+  --card: 20 72% 94%;
+  --card-foreground: 4 89% 19%;
+  --popover: 20 72% 94%;
+  --popover-foreground: 4 89% 19%;
+  --primary: 3 74% 36%;
+  --primary-foreground: 16 100% 96%;
+  --secondary: 20 41% 79%;
+  --secondary-foreground: 4 89% 19%;
+  --muted: 20 41% 79%;
+  --muted-foreground: 7 34% 40%;
+  --accent: 20 41% 79%;
+  --accent-foreground: 4 89% 19%;
+  --border: 16 37% 79%;
+  --input: 16 37% 79%;
+  --ring: 4 78% 31%;
+  color-scheme: light;
+}
+
+:root.dark[data-skin="red"] {
+  --dk-amber: #F0442E;
+  --dk-amber-ink: #140201;
+  --dk-inv: #140201;
+  --dk-amber-glow: rgba(224,48,30,.5);
+  --dk-focus: #FF6A4D;
+  --dk-app-bg: #0B0202;
+  --dk-ink: #FF6A4D;
+  --dk-ink-2: rgba(255,106,77,.9);
+  --dk-ink-3: rgba(255,106,77,.8);
+  --dk-surface: #1A0403;
+  --dk-glass: rgba(40,6,4,.62);
+  --dk-glass-hi: rgba(34,5,3,.92);
+  --dk-glass-line: rgba(255,80,50,.2);
+  --dk-glass-sh: 0 12px 30px -12px rgba(0,0,0,.7);
+  --dk-ring: rgba(20,3,2,.95);
+  --dk-hair: rgba(255,90,60,.16);
+  --dk-lcd-bg: #120101;
+  --dk-lcd-ink: #FF4A2E;
+  --dk-lcd-dim: rgba(255,124,98,.86);
+  --dk-latent: #0E0101;
+  --dk-photo-glass: rgba(20,2,1,.5);
+  --dk-photo-line: rgba(255,80,50,.3);
+  --dk-field: rgba(0,0,0,.4);
+  --background: 0 69% 3%;
+  --foreground: 10 100% 65%;
+  --card: 3 79% 6%;
+  --card-foreground: 10 100% 65%;
+  --popover: 3 79% 6%;
+  --popover-foreground: 10 100% 65%;
+  --primary: 7 87% 56%;
+  --primary-foreground: 3 90% 4%;
+  --secondary: 0 74% 5%;
+  --secondary-foreground: 10 100% 65%;
+  --muted: 0 74% 5%;
+  --muted-foreground: 10 60% 53%;
+  --accent: 0 74% 5%;
+  --accent-foreground: 10 100% 65%;
+  --border: 7 63% 12%;
+  --input: 7 63% 12%;
+  --ring: 10 100% 65%;
+  color-scheme: dark;
+}
+
+/* pages that are always dark take this skin's dark side */
+:root[data-skin="red"] :is(.dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) {
+  --dk-amber: #F0442E;
+  --dk-amber-ink: #140201;
+  --dk-inv: #140201;
+  --dk-amber-glow: rgba(224,48,30,.5);
+  --dk-focus: #FF6A4D;
+  --dk-app-bg: #0B0202;
+  --dk-ink: #FF6A4D;
+  --dk-ink-2: rgba(255,106,77,.9);
+  --dk-ink-3: rgba(255,106,77,.8);
+  --dk-surface: #1A0403;
+  --dk-glass: rgba(40,6,4,.62);
+  --dk-glass-hi: rgba(34,5,3,.92);
+  --dk-glass-line: rgba(255,80,50,.2);
+  --dk-glass-sh: 0 12px 30px -12px rgba(0,0,0,.7);
+  --dk-ring: rgba(20,3,2,.95);
+  --dk-hair: rgba(255,90,60,.16);
+  --dk-lcd-bg: #120101;
+  --dk-lcd-ink: #FF4A2E;
+  --dk-lcd-dim: rgba(255,124,98,.86);
+  --dk-latent: #0E0101;
+  --dk-photo-glass: rgba(20,2,1,.5);
+  --dk-photo-line: rgba(255,80,50,.3);
+  --dk-field: rgba(0,0,0,.4);
+  --background: 0 69% 3%;
+  --foreground: 10 100% 65%;
+  --card: 3 79% 6%;
+  --card-foreground: 10 100% 65%;
+  --popover: 3 79% 6%;
+  --popover-foreground: 10 100% 65%;
+  --primary: 7 87% 56%;
+  --primary-foreground: 3 90% 4%;
+  --secondary: 0 74% 5%;
+  --secondary-foreground: 10 100% 65%;
+  --muted: 0 74% 5%;
+  --muted-foreground: 10 60% 53%;
+  --accent: 0 74% 5%;
+  --accent-foreground: 10 100% 65%;
+  --border: 7 63% 12%;
+  --input: 7 63% 12%;
+  --ring: 10 100% 65%;
+  --lab-bg: #070101;
+}
+
+:root[data-skin="red"] :is(.kob.is-dark, .kob-landing, .ll, .lk-page, .pw) { background-color: #0B0202; color: #FF6A4D; }
+
+:root[data-skin="contact"] {
+  --dk-amber: #151515;
+  --dk-amber-ink: #FAFAF7;
+  --dk-inv: #FAFAF7;
+  --dk-amber-glow: rgba(0,0,0,.18);
+  --dk-focus: #C21E25;
+  --dk-app-bg: #F4F3EF;
+  --dk-ink: #111111;
+  --dk-ink-2: rgba(17,17,17,.76);
+  --dk-ink-3: rgba(17,17,17,.64);
+  --dk-surface: #FFFFFF;
+  --dk-glass: #FFFFFF;
+  --dk-glass-hi: #FFFFFF;
+  --dk-glass-line: rgba(17,17,17,.88);
+  --dk-glass-sh: 0 0 0 rgba(0,0,0,0);
+  --dk-ring: #F4F3EF;
+  --dk-hair: rgba(17,17,17,.16);
+  --dk-lcd-bg: #111111;
+  --dk-lcd-ink: #F4F3EF;
+  --dk-lcd-dim: rgba(244,243,239,.66);
+  --dk-latent: #2A2A28;
+  --dk-photo-glass: rgba(0,0,0,.42);
+  --dk-photo-line: rgba(255,255,255,.3);
+  --dk-field: #FFFFFF;
+  --background: 48 19% 95%;
+  --foreground: 0 0% 7%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 7%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 7%;
+  --primary: 0 0% 8%;
+  --primary-foreground: 60 23% 97%;
+  --secondary: 43 10% 86%;
+  --secondary-foreground: 0 0% 7%;
+  --muted: 43 10% 86%;
+  --muted-foreground: 48 1% 38%;
+  --accent: 43 10% 86%;
+  --accent-foreground: 0 0% 7%;
+  --border: 48 4% 81%;
+  --input: 48 4% 81%;
+  --ring: 357 73% 44%;
+  color-scheme: light;
+}
+
+:root.dark[data-skin="contact"] {
+  --dk-amber: #F2F1EC;
+  --dk-amber-ink: #0B0B0A;
+  --dk-inv: #0E0E0D;
+  --dk-amber-glow: rgba(255,255,255,.12);
+  --dk-focus: #2FD3CB;
+  --dk-app-bg: #0E0E0D;
+  --dk-ink: #F2F1EC;
+  --dk-ink-2: rgba(242,241,236,.78);
+  --dk-ink-3: rgba(242,241,236,.64);
+  --dk-surface: #161615;
+  --dk-glass: #161615;
+  --dk-glass-hi: #1C1C1B;
+  --dk-glass-line: rgba(242,241,236,.82);
+  --dk-glass-sh: 0 0 0 rgba(0,0,0,0);
+  --dk-ring: #0E0E0D;
+  --dk-hair: rgba(242,241,236,.16);
+  --dk-lcd-bg: #F2F1EC;
+  --dk-lcd-ink: #0E0E0D;
+  --dk-lcd-dim: rgba(14,14,13,.66);
+  --dk-latent: #CFCBC2;
+  --dk-photo-glass: rgba(0,0,0,.45);
+  --dk-photo-line: rgba(255,255,255,.3);
+  --dk-field: #161615;
+  --background: 60 4% 5%;
+  --foreground: 50 19% 94%;
+  --card: 60 2% 8%;
+  --card-foreground: 50 19% 94%;
+  --popover: 60 2% 8%;
+  --popover-foreground: 50 19% 94%;
+  --primary: 50 19% 94%;
+  --primary-foreground: 60 5% 4%;
+  --secondary: 60 4% 9%;
+  --secondary-foreground: 50 19% 94%;
+  --muted: 60 4% 9%;
+  --muted-foreground: 51 2% 62%;
+  --accent: 60 4% 9%;
+  --accent-foreground: 50 19% 94%;
+  --border: 55 2% 19%;
+  --input: 55 2% 19%;
+  --ring: 177 65% 51%;
+  color-scheme: dark;
+}
+
+/* pages that are always dark take this skin's dark side */
+:root[data-skin="contact"] :is(.dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) {
+  --dk-amber: #F2F1EC;
+  --dk-amber-ink: #0B0B0A;
+  --dk-inv: #0E0E0D;
+  --dk-amber-glow: rgba(255,255,255,.12);
+  --dk-focus: #2FD3CB;
+  --dk-app-bg: #0E0E0D;
+  --dk-ink: #F2F1EC;
+  --dk-ink-2: rgba(242,241,236,.78);
+  --dk-ink-3: rgba(242,241,236,.64);
+  --dk-surface: #161615;
+  --dk-glass: #161615;
+  --dk-glass-hi: #1C1C1B;
+  --dk-glass-line: rgba(242,241,236,.82);
+  --dk-glass-sh: 0 0 0 rgba(0,0,0,0);
+  --dk-ring: #0E0E0D;
+  --dk-hair: rgba(242,241,236,.16);
+  --dk-lcd-bg: #F2F1EC;
+  --dk-lcd-ink: #0E0E0D;
+  --dk-lcd-dim: rgba(14,14,13,.66);
+  --dk-latent: #CFCBC2;
+  --dk-photo-glass: rgba(0,0,0,.45);
+  --dk-photo-line: rgba(255,255,255,.3);
+  --dk-field: #161615;
+  --background: 60 4% 5%;
+  --foreground: 50 19% 94%;
+  --card: 60 2% 8%;
+  --card-foreground: 50 19% 94%;
+  --popover: 60 2% 8%;
+  --popover-foreground: 50 19% 94%;
+  --primary: 50 19% 94%;
+  --primary-foreground: 60 5% 4%;
+  --secondary: 60 4% 9%;
+  --secondary-foreground: 50 19% 94%;
+  --muted: 60 4% 9%;
+  --muted-foreground: 51 2% 62%;
+  --accent: 60 4% 9%;
+  --accent-foreground: 50 19% 94%;
+  --border: 55 2% 19%;
+  --input: 55 2% 19%;
+  --ring: 177 65% 51%;
+  --lab-bg: #0A0A09;
+}
+
+:root[data-skin="contact"] :is(.kob.is-dark, .kob-landing, .ll, .lk-page, .pw) { background-color: #0E0E0D; color: #F2F1EC; }
+
+
+
+/* ---------- Darkroom Red: condensed caps, red LCD glow, red backdrops (photos stay in colour) ---------- */
+:root[data-skin="red"] { --dk-f-serif: var(--dk-f-cond); --font-serif: var(--dk-f-cond); }
+:root[data-skin="red"] .dk-serif { font-weight: 700; text-transform: uppercase; letter-spacing: .01em; }
+:root[data-skin="red"] :is(.me-lcd b, .lk-lcd b, .dk-lcd b) { text-shadow: 0 0 8px rgba(255, 40, 20, .65); }
+:root[data-skin="red"] :is(.lk-bd img, .me-bd img) { filter: blur(40px) grayscale(1) sepia(1) hue-rotate(-48deg) saturate(5) brightness(.42); }
+:root[data-skin="red"] .kob-field { filter: grayscale(1) sepia(1) hue-rotate(-48deg) saturate(4); }
+
+/* ---------- Contact Sheet: paper and ink, no frosted glass, a tight sans for headlines ---------- */
+:root[data-skin="contact"] { --dk-f-serif: var(--dk-f-ui); --font-serif: var(--dk-f-ui); }
+:root[data-skin="contact"] .dk-serif { font-weight: 650; letter-spacing: -.045em; font-size-adjust: .4; }
+:root[data-skin="contact"] :is(.dk-glass, .dk-glass-hi, .dk-tabbar, .dk-sheet) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-skin="contact"] * { text-shadow: none !important; }
+:root[data-skin="contact"] :is(.lk-bd, .me-bd) { display: none; }
+
+/* ---------- OLED: true black behind everything when dark ---------- */
+:root.dark[data-oled], :root[data-oled] :is(.dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) {
+  --dk-app-bg: #000; --dk-glass: rgba(0, 0, 0, .6); --dk-glass-hi: #070707; --dk-ring: #000; --dk-surface: #141414;
+  --dk-field: rgba(255, 255, 255, .06); --lab-bg: #000;
+  --background: 0 0% 0%; --card: 0 0% 4%; --popover: 0 0% 4%; --secondary: 0 0% 8%; --muted: 0 0% 8%; --accent: 0 0% 9%;
+}
+:root[data-oled] :is(.kob.is-dark, .kob-landing, .ll, .lk-page, .pw) { background-color: #000; }
+:root.dark[data-oled][data-skin="contact"] { --dk-glass: #000; --dk-glass-hi: #000; --dk-latent: #BDB9B0; }
+
+/* ---------- Accessibility ---------- */
+:root[data-contrast="high"] :is(body, .dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) {
+  --dk-ink-2: var(--dk-ink); --dk-ink-3: var(--dk-ink); --dk-glass-line: var(--dk-ink); --dk-hair: var(--dk-ink); --dk-lcd-dim: var(--dk-lcd-ink);
+}
+:root[data-contrast="high"] :is(.dk-glass, .dk-glass-hi) { background: var(--dk-surface); }
+:root[data-contrast="high"] :focus-visible { outline-width: 3px !important; }
+:root[data-transparency="reduce"] :is(body, .dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) { --dk-glass: var(--dk-surface); --dk-glass-hi: var(--dk-surface); --dk-photo-glass: rgba(0, 0, 0, .72); }
+:root[data-transparency="reduce"] :is(.dk-glass, .dk-glass-hi, .dk-tabbar, .dk-sheet, .lk-dock) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root[data-text="large"] body { zoom: 1.15; }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {
+  animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 1ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+}
+
+/* ---------- Skin swatches and pickers (Me, Settings, onboarding) ---------- */
+.sk-sw { width: 20px; height: 20px; border-radius: 50%; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
+.sk-sw.is-safelight { background: conic-gradient(#FF9A3C 0 50%, #EAE3DC 0); }
+.sk-sw.is-red { background: conic-gradient(#E0301E 0 50%, #140201 0); }
+.sk-sw.is-contact { background: conic-gradient(#111 0 50%, #F4F3EF 0); }
+.sk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sk-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px 0 6px; border-radius: 999px; font: 600 12px/1 var(--dk-f-ui); color: var(--dk-ink); box-shadow: inset 0 0 0 1px var(--dk-glass-line); }
+.sk-chip[aria-checked="true"] { background: var(--dk-ink); color: var(--dk-inv); }
+.sk-acc { border-top: 1px solid var(--dk-hair); padding-top: 10px; }
+.sk-acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 36px; font-size: 13px; font-weight: 600; color: var(--dk-ink-2); }
+.sk-acc > summary::-webkit-details-marker { display: none; }
+.sk-acc > summary svg { width: 16px; height: 16px; transition: transform .2s var(--dk-ease); }
+.sk-acc[open] > summary svg { transform: rotate(180deg); }
+.sk-sw-row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.sk-sw-row + .sk-sw-row { box-shadow: inset 0 1px 0 var(--dk-hair); }
+.sk-sw-row > span { flex: 1; min-width: 0; }
+.sk-sw-row b { display: block; font-size: 14px; font-weight: 600; }
+.sk-sw-row small { display: block; font-size: 12px; color: var(--dk-ink-2); margin-top: 2px; }
+.sk-switch { position: relative; width: 50px; height: 30px; flex: 0 0 auto; border-radius: 999px; background: color-mix(in srgb, var(--dk-ink) 18%, transparent); transition: background .2s var(--dk-ease); }
+.sk-switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: transform .22s var(--dk-spring); }
+.sk-switch[aria-checked="true"] { background: var(--dk-amber); }
+.sk-switch[aria-checked="true"]::after { transform: translateX(20px); }
+.sk-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sk-pick { display: flex; flex-direction: column; gap: 6px; text-align: left; border-radius: 18px; padding: 6px 6px 10px; min-width: 0; color: var(--dk-ink); }
+.sk-pick[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--dk-amber), var(--dk-glass-sh); }
+.sk-pick b { font: 600 12.5px/1.15 var(--dk-f-ui); padding: 0 4px; }
+.sk-pick small { font: 600 9.5px/1.2 var(--dk-f-cond); letter-spacing: .1em; text-transform: uppercase; color: var(--dk-ink-2); padding: 0 4px; }
+.sk-prev { display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 13px; aspect-ratio: 3 / 4; overflow: hidden; }
+.sk-prev i { display: block; border-radius: 6px; }
+.sk-prev.is-safelight { background: #13100E; } .sk-prev.is-safelight .a { background: #FF9A3C; } .sk-prev.is-safelight .b { background: rgba(246, 239, 231, .16); } .sk-prev.is-safelight .t { color: #F6EFE7; font-family: var(--dk-f-serif); }
+.sk-prev.is-red { background: #0B0202; } .sk-prev.is-red .a { background: #F0442E; } .sk-prev.is-red .b { background: rgba(255, 90, 60, .2); } .sk-prev.is-red .t { color: #FF6A4D; font: 700 13px/1 var(--dk-f-cond); text-transform: uppercase; }
+.sk-prev.is-contact { background: #F4F3EF; box-shadow: inset 0 0 0 1px rgba(17, 17, 17, .5); } .sk-prev.is-contact .a { background: #111; } .sk-prev.is-contact .b { background: #fff; box-shadow: inset 0 0 0 1px #111; } .sk-prev.is-contact .t { color: #111; font: 650 13px/1 var(--dk-f-ui); letter-spacing: -.04em; }
+.sk-prev .t { font-size: 15px; line-height: 1; white-space: nowrap; overflow: hidden; }
+.sk-prev .ph { flex: 1; border-radius: 8px; background: url(/media/landing/src-lamp-1280.webp) center / cover; }
+.sk-prev .b { height: 12px; }
+.sk-prev .a { height: 14px; border-radius: 999px; }
+
+/* Settings: the Appearance card */
+.sk-settings { border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px; color: var(--dk-ink); }
+.sk-settings-h { font-size: 28px; line-height: 1; margin-bottom: 4px; }
+.sk-settings-acc { display: flex; flex-direction: column; gap: 4px; }

@@ -336,13 +336,13 @@
 .dk-seg { position: relative; display: grid; grid-template-columns: repeat(var(--n, 2), 1fr); padding: 4px; border-radius: 999px; background: var(--dk-field); box-shadow: inset 0 0 0 1px var(--dk-glass-line); }
 .dk-seg-i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n, 2)); border-radius: 999px; background: var(--dk-ink); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .42s var(--dk-spring); }
 .dk-seg > button { position: relative; z-index: 1; height: 36px; padding: 0 6px; border-radius: 999px; font: 600 13px/1 var(--dk-f-ui); color: var(--dk-ink-2); transition: color .25s; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
-.dk-seg > button[aria-checked="true"] { color: #1A1613; }
+.dk-seg > button[aria-checked="true"] { color: var(--dk-inv); }
 .dk-seg > button svg { width: 13px; height: 13px; }
 .dk-seg.is-dim { opacity: .45; filter: saturate(.4); }
 .dk-seg.is-shake { animation: dk-shake .38s var(--dk-ease); }
 @keyframes dk-shake { 20% { transform: translateX(-6px) } 40% { transform: translateX(5px) } 60% { transform: translateX(-3px) } 80% { transform: translateX(2px) } }
 .dk-pro { display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 999px; background: var(--dk-ink); color: #1A1613; font: 700 9.5px/1 var(--dk-f-cond); letter-spacing: .14em; text-transform: uppercase; }
-.dk-seg > button[aria-checked="true"] .dk-pro { background: #1A1613; color: var(--dk-ink); }
+.dk-seg > button[aria-checked="true"] .dk-pro { background: var(--dk-inv); color: var(--dk-ink); }
 .dk-hint { font: 500 12.5px/1.45 var(--dk-f-ui); color: var(--dk-ink-2); padding: 10px 12px; border-radius: 14px; background: var(--dk-field); box-shadow: inset 0 0 0 1px var(--dk-glass-line); }
 .dk-hint b { color: var(--dk-ink); }
 .dk-exselect { display: grid; gap: 6px; }

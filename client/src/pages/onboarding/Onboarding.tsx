@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SkinPicks } from "@/components/layout/Appearance";
 import { useLocation, useSearch } from "wouter";
 import { Camera, Check, ChevronLeft, Eye, Images, Upload } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -79,6 +80,7 @@ export default function Onboarding() {
         <p className="kob-p">Kinora sets up the right LUT targets for you. You can change these later.</p>
         <Chips label="I shoot with" multi options={["iPhone", "Android", "DJI", "Camera"]} value={shoot} onChange={(v) => setShoot(v as Shoot[])} />
         <Chips label="I edit in" multi options={["CapCut", "Resolve", "Premiere", "Final Cut", "LumaFusion"]} value={editors} onChange={(v) => setEditors(v as Editor[])} />
+        <div className="kob-field-g"><span className="dk-flabel kob-flabel">Pick your style</span><SkinPicks /></div>
         <Chips label="Language" options={["en", "ja"]} labels={{ en: "English", ja: "日本語" }} value={[lang]} onChange={(v) => setLang((v[0] ?? "en") as Lang)} />
         <p className="dk-fine">Language: Japanese labels appear where Kinora has them today; a full translation is on the way.</p>
         <button type="button" className="kob-btn is-white kob-next" onClick={() => go("primers")} data-testid="ob-personal-next">Continue</button>

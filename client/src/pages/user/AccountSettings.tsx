@@ -18,6 +18,7 @@ import { ManageBilling } from "@/components/shared/ManageBilling";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { ReferralCard } from "@/components/account/ReferralCard";
 import { useSupportEmail } from "@/hooks/use-support-email";
+import { A11ySwitches, ModeSeg, SkinPicks } from "@/components/layout/Appearance";
 import {
   User,
   Mail,
@@ -155,6 +156,20 @@ export default function AccountSettings() {
           {(user as { isAdmin?: boolean } | null)?.isAdmin && (
             <Link href="/admin" className="k-btn-line" data-testid="settings-admin">Admin: growth numbers and the beta list</Link>
           )}
+          {/* Appearance: skin, mode and accessibility, saved on this device */}
+          <section id="appearance" className="sk-settings dk-glass" aria-labelledby="settings-appearance">
+            <div>
+              <h2 id="settings-appearance" className="dk-serif sk-settings-h">Appearance</h2>
+              <p className="dk-fine">Saved on this device. Photos always show in their own colours.</p>
+            </div>
+            <SkinPicks />
+            <ModeSeg />
+            <div className="sk-settings-acc">
+              <p className="dk-eyebrow-c">Accessibility</p>
+              <A11ySwitches />
+            </div>
+          </section>
+
           {/* Account Information */}
           <Card>
             <CardHeader>

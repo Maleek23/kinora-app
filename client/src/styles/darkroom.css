@@ -32,6 +32,7 @@
   --dk-lcd-ink: #FFB36B;
   --dk-lcd-dim: rgba(255, 179, 107, .72);
   --dk-latent: #120C09;
+  --dk-inv: #FBF6F0;
   --dk-f-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --dk-f-serif: "Instrument Serif", "Iowan Old Style", "Times New Roman", Georgia, serif;
   --dk-f-cond: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
@@ -67,6 +68,7 @@
 
 /* ---------- Safelight palette, dark ---------- */
 .dark {
+  --dk-inv: #1A1613;
   --dk-focus: #FFB36B;
   --dk-app-bg: #13100E;
   --dk-ink: #F6EFE7;
@@ -100,6 +102,8 @@
 }
 
 html, body { background: hsl(var(--background)); }
+/* Pages that are always dark: text on a light pill reads dark */
+:is(.dk-dev, .kob.is-dark, .kob-landing, .ll, .lk-page, .pw) { --dk-inv: #1A1613; }
 body { font-family: var(--dk-f-ui); -webkit-font-smoothing: antialiased; }
 
 /* ---------- Shared bits ---------- */
