@@ -278,3 +278,56 @@ body[data-focus-tool] .dk-tabbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .dk-sheet, .dk-scrim, .dk-tab-create .dk-disc, .dk-ctile, .dk-ibtn { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Home (Darkroom): one design, every screen ---------- */
+.dh { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.dh-top, .dh-two { display: grid; gap: 14px; }
+.dh-hero { position: relative; display: block; min-height: 380px; border-radius: 26px; overflow: hidden; background: var(--dk-latent); color: var(--dk-ink); box-shadow: var(--dk-glass-sh); }
+.dh-hero-img { position: absolute; inset: 0; }
+.dh-hero-img img, .dh-hero-img .kob-dev { width: 100%; height: 100%; object-fit: cover; }
+.dh-hero-body { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; }
+.dh-hero-body > b { font-size: 30px; line-height: 1; }
+.dh-hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--dk-ink-2); }
+.dh-hero-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dh-hero-btn { align-self: flex-start; min-height: 44px; padding: 0 18px; }
+.dh-hero-btn svg, .dh-ghost svg, .dh-small-btn svg { width: 17px; height: 17px; }
+.dh-ghost { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px; font-weight: 600; font-size: 14px; color: var(--dk-ink); box-shadow: inset 0 0 0 1px var(--dk-glass-line); }
+.dh-small-btn { min-height: 38px; padding: 0 16px; font-size: 13.5px; }
+.dh-clip { display: grid; place-items: center; width: 100%; height: 100%; gap: 6px; color: var(--dk-ink-2); }
+.dh-clip svg { width: 26px; height: 26px; }
+.dh-first { border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.dh-first-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.dh-first-h h2 { font-size: 30px; line-height: 1; margin-top: 6px; }
+.dh-check { display: grid; gap: 2px; }
+.dh-check a { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; color: var(--dk-ink); }
+.dh-cb { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--dk-ink-3); flex: 0 0 auto; }
+.dh-cb svg { width: 14px; height: 14px; }
+.dh-check li.is-ok .dh-cb { background: var(--dk-amber); color: var(--dk-amber-ink); box-shadow: none; }
+.dh-check li.is-ok a { color: var(--dk-ink-2); text-decoration: line-through; text-decoration-color: var(--dk-ink-3); }
+.dh-pins { display: flex; flex-direction: column; gap: 8px; }
+.dh-pins .dk-chip { height: 34px; font-size: 12.5px; background: var(--dk-glass); }
+.dh-actions, .dh-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dh-action { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; color: var(--dk-ink); min-height: 72px; }
+.dh-action b { display: block; font: 600 14px/1.2 var(--dk-f-ui); }
+.dh-action small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.3; color: var(--dk-ink-2); }
+.dh-sec { display: flex; flex-direction: column; gap: 10px; }
+.dh-sec-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.dh-lotd { border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.dh-lotd-img { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: var(--dk-latent); }
+.dh-lotd-img img, .dh-lotd-img .kob-dev { width: 100%; height: 100%; object-fit: cover; }
+.dh-lotd-img .dk-code { position: absolute; left: 10px; bottom: 10px; }
+.dh-lotd-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dh-sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 10px 8px; border-radius: 12px; background: #1B120C; box-shadow: 0 24px 40px -26px rgba(0, 0, 0, .8); }
+.dh-frame { position: relative; display: block; aspect-ratio: 3 / 2; border-radius: 2px; overflow: hidden; background: #000; }
+.dh-frame img, .dh-frame .kob-dev { width: 100%; height: 100%; object-fit: cover; }
+.dh-frame em { position: absolute; left: 4px; bottom: 2px; font: 700 8.5px/1 var(--dk-f-cond); font-style: normal; letter-spacing: .08em; color: #FFB36B; text-shadow: 0 1px 2px #000; }
+.dh-empty { border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.dh-empty .dk-serif { font-size: 24px; line-height: 1.1; }
+.dh-account { text-align: center; padding-bottom: 4px; }
+@media (min-width: 640px) { .dh-actions, .dh-tools { grid-template-columns: repeat(4, 1fr); } .dh-sheet { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 900px) {
+  .dh-top { grid-template-columns: 1.4fr 1fr; align-items: stretch; }
+  .dh-two { grid-template-columns: 1fr 1.2fr; align-items: start; }
+  .dh-hero { min-height: 440px; }
+  .dh-hero-body { left: 16px; right: auto; bottom: 16px; max-width: 420px; }
+}

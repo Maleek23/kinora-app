@@ -15,6 +15,7 @@
     "packs:upload": "tsx scripts/packs/upload-r2.ts",
     "ci:smoke": "node scripts/ci/smoke.mjs",
     "ci:lut-hashes": "tsx scripts/ci/lut-hashes.ts",
+    "test:photos": "tsx scripts/phototest/run.ts",
     "test:server": "tsx --test server/test/*.test.ts",
     "test:client": "tsx --test client/src/lib/*.test.ts client/src/lib/lab/*.test.ts",
     "test:color": "tsx --test packages/color-core/test/*.test.ts"

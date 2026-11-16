@@ -203,3 +203,60 @@
 @media (prefers-reduced-motion: reduce) {
   .kob *, .kob-fc { animation: none !important; transition: none !important; }
 }
+
+/* ---------- landing: what Kinora does ---------- */
+.kob-secs { display: flex; flex-direction: column; gap: 40px; margin-top: 18px; }
+.kob-sec { display: flex; flex-direction: column; gap: 14px; }
+.kob-sec-h { display: flex; flex-direction: column; gap: 10px; max-width: 46em; }
+.kob-sec-h .kob-h2 { font-size: clamp(32px, 7vw, 52px); line-height: 1; }
+.kob-pipe { display: grid; gap: 8px; counter-reset: s; }
+.kob-pipe li { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; align-items: center; padding: 14px; border-radius: 18px; }
+.kob-pipe li > b { font: 600 15px/1.2 var(--dk-f-ui); }
+.kob-pipe li > span:last-child { grid-column: 2; font-size: 13px; line-height: 1.45; color: var(--dk-ink-2); }
+.kob-pipe .dk-lcd { grid-row: span 2; align-self: start; }
+.kob-more { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.kob-raw { display: flex; flex-direction: column; gap: 8px; }
+.kob-raw .kob-ba { aspect-ratio: 3 / 2; }
+.kob-looks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.kob-lcard { display: flex; flex-direction: column; gap: 6px; color: inherit; }
+.kob-lcard-f { display: block; aspect-ratio: 4 / 5; border-radius: 14px; overflow: hidden; background: #120C09; }
+.kob-lcard-f img, .kob-lcard-f .kob-dev { width: 100%; height: 100%; object-fit: cover; transition: transform .4s var(--dk-ease); }
+.kob-lcard:hover .kob-lcard-f img { transform: scale(1.03); }
+.kob-lcard b { font: 600 13px/1.2 var(--dk-f-ui); }
+.kob-fams { display: flex; flex-wrap: wrap; gap: 6px; }
+.kob-fams li { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; }
+.kob-fams b { font: 700 12px/1 var(--dk-f-cond); color: var(--dk-amber); }
+.kob-dl { display: grid; gap: 8px; }
+.kob-dl > div { padding: 14px 16px; border-radius: 18px; }
+.kob-dl dt { font: 700 12px/1 var(--dk-f-cond); letter-spacing: .14em; text-transform: uppercase; color: var(--dk-amber); }
+.kob-dl dd { margin-top: 6px; font-size: 13.5px; line-height: 1.45; color: var(--dk-ink-2); }
+.kob-cols { display: grid; gap: 10px; }
+.kob-col { padding: 16px; border-radius: 20px; display: flex; flex-direction: column; gap: 8px; }
+.kob-col h3 { font: 400 24px/1 var(--dk-f-serif); }
+.kob-col > p { font-size: 13px; line-height: 1.45; color: var(--dk-ink-2); }
+.kob-spec { display: grid; gap: 0; }
+.kob-spec > div { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--dk-hair); font-size: 12.5px; }
+.kob-spec dt { font-weight: 600; }
+.kob-spec dd { color: var(--dk-ink-2); }
+.kob-table { border-radius: 18px; overflow-x: auto; padding: 4px 12px; }
+.kob-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.kob-table th, .kob-table td { padding: 9px 6px; text-align: left; border-top: 1px solid var(--dk-hair); font-variant-numeric: tabular-nums; }
+.kob-table thead th { border-top: 0; font: 600 10.5px/1 var(--dk-f-cond); letter-spacing: .14em; text-transform: uppercase; color: var(--dk-ink-3); }
+.kob-table tbody th { font-weight: 500; }
+.kob-res { height: 22px; font-size: 11px; }
+.kob-res.is-fail { color: #FF8A6B; text-shadow: none; }
+.kob-close { margin-top: 32px; padding: 28px 22px; border-radius: 26px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.kob-close .kob-cta { width: 100%; }
+@media (min-width: 640px) { .kob-looks { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 900px) {
+  .kob-secs { gap: 64px; margin-top: 40px; }
+  .kob-pipe { grid-template-columns: repeat(4, 1fr); }
+  .kob-pipe li { grid-template-columns: 1fr; align-items: start; }
+  .kob-pipe .dk-lcd { grid-row: auto; justify-self: start; }
+  .kob-pipe li > span:last-child { grid-column: 1; }
+  .kob-raw { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: end; }
+  .kob-dl, .kob-cols { grid-template-columns: repeat(3, 1fr); }
+  .kob-cols { grid-template-columns: 1fr 1fr; }
+  .kob-close { align-items: center; text-align: center; padding: 48px; }
+  .kob-close .kob-cta { width: auto; padding: 0 36px; }
+}

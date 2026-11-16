@@ -1,15 +1,25 @@
-# Landing -> Develop gallery (/develop redirects to /lab).
-# "Open camera" is the aria-label of the camera button in the gallery header
-# (client/src/pages/lab/Lab.tsx, Gallery); it only exists on that screen.
+# First launch -> Develop gallery.
+# The first launch opens onboarding (/start, client/src/pages/onboarding); its
+# landing's "Open app" skips it. Later launches land on Home, whose "Start here"
+# card links to Develop ("Edit your first photo", or "Open Develop" once there
+# are photos). "Open camera" is the aria-label of the camera button in the
+# gallery header (client/src/pages/lab/Lab.tsx, Gallery); it only exists there.
 appId: app.kinora.camera
 ---
 - runFlow: launch.yaml
-- scrollUntilVisible:
-    element:
-      text: "Develop a photo, free"
-    direction: DOWN
-    timeout: 20000
-- tapOn: "Develop a photo, free"
+- runFlow:
+    when:
+      visible: "Open app"
+    commands:
+      - tapOn: "Open app"
+- tapOn:
+    id: "home-open-lab"
+    optional: true
+- runFlow:
+    when:
+      notVisible: "Open camera"
+    commands:
+      - tapOn: "Edit a photo.*"
 - extendedWaitUntil:
     visible: "Open camera"
     timeout: 60000

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeftRight } from "lucide-react";
 import { SAMPLES, useRender, useSample, type SampleKey } from "./samples";
+import { LandingSections } from "./LandingSections";
 
 /** Proof strip: six samples, six looks, each rendered here by the engine. */
 const STRIP: [SampleKey, string, string][] = [
@@ -68,7 +69,14 @@ export function DarkroomLanding({ onStart, onOpenApp, signIn = true }: { onStart
           </div>
         </section>
 
-        <button type="button" className="kob-btn is-amber kob-cta kob-cta-end" onClick={onStart}>Start developing</button>
+        <LandingSections />
+
+        <section className="kob-close dk-glass" aria-labelledby="kob-close">
+          <p className="dk-eyebrow-c">KINORA · ROLL 01 · 36 EXP</p>
+          <h2 id="kob-close" className="dk-serif kob-h2">Load a roll.</h2>
+          <p className="kob-p">Develop runs in your browser. Photos stay on your device, and you don't need an account to start.</p>
+          <button type="button" className="kob-btn is-amber kob-cta kob-cta-end" onClick={onStart}>Start developing</button>
+        </section>
         <p className="dk-fine kob-foot">
           Photos stay on your device. <Link href="/welcome" className="underline">How Kinora works</Link> · <Link href="/upgrade" className="underline">Plans</Link> · <Link href="/privacy" className="underline">Privacy</Link>
         </p>

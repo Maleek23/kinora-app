@@ -47,9 +47,9 @@ test("no banned claims or names in user-facing text", () => {
   assert.deepEqual(hits, []);
 });
 
-test("the Home Compare card's look count matches the Compare page limit", () => {
+test("the Library Compare row's look count matches the Compare page limit", () => {
   const words: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
-  const home = fs.readFileSync(path.join(ROOT, "client/src/pages/user/HomeDesk.tsx"), "utf8");
+  const home = fs.readFileSync(path.join(ROOT, "client/src/pages/user/LibraryHub.tsx"), "utf8");
   const compare = fs.readFileSync(path.join(ROOT, "client/src/lib/lab/compare.ts"), "utf8");
   const said = /Up to (\w+) looks side by side/.exec(home)?.[1];
   const max = Number(/export const MAX_LOOKS = (\d+)/.exec(compare)?.[1]);

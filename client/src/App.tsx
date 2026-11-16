@@ -15,7 +15,7 @@ import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
 import { useEffect, useState } from "react";
 import { CinemaBackground } from "@/components/visual/CinemaBackground";
 import { ColorParticles3D } from "@/components/visual/ColorParticles3D";
-import HomeDesk from "@/pages/user/HomeDesk";
+import DarkroomHome from "@/pages/user/DarkroomHome";
 import Onboarding from "@/pages/onboarding/Onboarding";
 import { DarkroomLanding } from "@/pages/onboarding/DarkroomLanding";
 import { FIRSTRUN_EVENT, onboarded, writeFirstRun } from "@/lib/firstrun";
@@ -253,7 +253,7 @@ function HomeRoute() {
   const [, navigate] = useLocation();
   const done = useOnboarded();
   if (isLoading) return null;
-  if (user || done) return <AppShell title="Home" description="Your photos, looks and LUTs"><HomeDesk /></AppShell>;
+  if (user || done) return <AppShell title="Home" description="Your photos, looks and LUTs"><DarkroomHome /></AppShell>;
   return <DarkroomLanding onStart={() => navigate("/start?s=splash")} onOpenApp={() => writeFirstRun({ done: true })} />;
 }
 

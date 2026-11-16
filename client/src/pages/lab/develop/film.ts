@@ -35,6 +35,7 @@ export function lookCode(name: string | undefined): string {
 export function lookTitle(name: string | undefined): string {
   if (!name) return "Original";
   const code = lookCode(name);
+  if (code === "RAW") return "Original";
   return name.startsWith(code + " ") ? name.slice(code.length + 1) : name;
 }
 
