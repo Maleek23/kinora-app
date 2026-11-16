@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kinora logo prototypes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --amber:#FF9A3C; --amber-ink:#2B1504; --dark:#13100E; --dark2:#1B1612; --paper:#EAE3DC; --paper2:#F8F2EB; --ink:#F6EFE7; --ink2:rgba(246,239,231,.72); --ink3:rgba(246,239,231,.5); --line:rgba(246,239,231,.12); --red:#C8321E; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--dark); color: var(--ink); font: 15px/1.5 Inter, system-ui, sans-serif; padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 60px max(16px, env(safe-area-inset-left)); }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .eb { font: 600 11px/1.1 "Barlow Condensed", sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--ink2); }
+  h1 { font: 400 clamp(40px, 8vw, 72px)/.95 "Instrument Serif", serif; margin: 8px 0 12px; letter-spacing: -.015em; }
+  h1 em { color: var(--amber); }
+  .lede { color: var(--ink2); max-width: 46em; }
+  .grid { display: grid; gap: 14px; margin-top: 28px; }
+  @media (min-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .card { border-radius: 24px; background: var(--dark2); box-shadow: inset 0 0 0 1px var(--line); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .card h2 { font: 400 30px/1 "Instrument Serif", serif; }
+  .card h2 span { font: 700 13px/1 "Barlow Condensed", sans-serif; letter-spacing: .12em; color: var(--amber); margin-right: 8px; vertical-align: 6px; }
+  .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .tile { width: 112px; height: 112px; border-radius: 26px; overflow: hidden; box-shadow: 0 14px 30px -14px rgba(0,0,0,.8); flex: 0 0 auto; }
+  .tile svg { width: 100%; height: 100%; display: block; }
+  .tile.light { box-shadow: 0 14px 30px -14px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.08); }
+  .fav { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .fav span { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; background: #2A2420; }
+  .fav span.l { background: #DCD5CE; }
+  .fav svg { display: block; border-radius: 4px; }
+  .lock { border-radius: 16px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
+  .lock.d { background: #0E0B09; } .lock.l { background: var(--paper); color: #1A1613; }
+  .lock svg.ic { width: 40px; height: 40px; border-radius: 10px; flex: 0 0 auto; }
+  .wm { font: 700 22px/1 "Barlow Condensed", sans-serif; letter-spacing: .32em; }
+  .wm i { font: italic 400 21px/1 "Instrument Serif", serif; letter-spacing: 0; opacity: .72; margin-left: 6px; }
+  .why { font-size: 13.5px; color: var(--ink2); }
+  .why b { color: var(--ink); font-weight: 600; }
+  .pc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12.5px; color: var(--ink2); }
+  .pc div { padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.25); }
+  .pc b { display: block; font: 600 10.5px/1 "Barlow Condensed", sans-serif; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 4px; }
+  .pc .p b { color: #8fd18f; } .pc .c b { color: #FF8A6B; }
+  .pick { border-radius: 24px; padding: 22px; margin-top: 28px; background: linear-gradient(135deg, rgba(255,154,60,.16), rgba(255,154,60,.04)); box-shadow: inset 0 0 0 1px rgba(255,154,60,.35); }
+  .pick h3 { font: 400 32px/1 "Instrument Serif", serif; margin-bottom: 8px; }
+  .pick ol { padding-left: 20px; display: grid; gap: 6px; color: var(--ink2); }
+  .pick ol b { color: var(--ink); }
+  .fine { font-size: 12px; color: var(--ink3); margin-top: 18px; }
+  .homes { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 18px; padding: 20px; border-radius: 26px; background: linear-gradient(160deg, #3b2a20, #0e0b09 70%); }
+  .homes figure { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--ink2); }
+  .homes svg { width: 60px; height: 60px; border-radius: 14px; box-shadow: 0 10px 20px -10px rgba(0,0,0,.8); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFF4DE"/><stop offset=".16" stop-color="#FFD08A"/><stop offset=".42" stop-color="#FF9A3C" stop-opacity=".95"/><stop offset=".7" stop-color="#C8321E" stop-opacity=".45"/><stop offset="1" stop-color="#C8321E" stop-opacity="0"/></radialGradient>
+    <radialGradient id="safe" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#FFB36B"/><stop offset=".55" stop-color="#FF7A2E"/><stop offset="1" stop-color="#9E2A12"/></radialGradient>
+    <linearGradient id="can" x1="0" x2="1"><stop offset="0" stop-color="#9C4A16"/><stop offset=".28" stop-color="#FFB060"/><stop offset=".5" stop-color="#FF9A3C"/><stop offset="1" stop-color="#7A3510"/></linearGradient>
+    <linearGradient id="cap" x1="0" x2="1"><stop offset="0" stop-color="#2c2c2c"/><stop offset=".3" stop-color="#c9c9c9"/><stop offset=".55" stop-color="#7a7a7a"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="mask" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D9773A"/><stop offset="1" stop-color="#A9501F"/></linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6"/></filter>
+
+    <!-- 01 Iris K: an amber iris with the K cut from it -->
+    <symbol id="c1" viewBox="0 0 100 100"><rect width="100" height="100" fill="#13100E"/>
+      <circle cx="50" cy="50" r="33" fill="#FF9A3C"/>
+      <g fill="none" stroke="#13100E" stroke-width="1.4" opacity=".55">
+        <path d="M50 17 L62 38"/><path d="M78.6 33.5 L66 47"/><path d="M78.6 66.5 L62 62"/><path d="M50 83 L38 62"/><path d="M21.4 66.5 L34 53"/><path d="M21.4 33.5 L38 38"/>
+      </g>
+      <g stroke="#13100E" stroke-width="8.5" stroke-linecap="square" fill="none"><path d="M41 34 V66"/><path d="M45 51 L61 34"/><path d="M47 49 L62 66"/></g>
+    </symbol>
+    <symbol id="c1l" viewBox="0 0 100 100"><rect width="100" height="100" fill="#EAE3DC"/>
+      <circle cx="50" cy="50" r="33" fill="#FF9A3C"/>
+      <g stroke="#EAE3DC" stroke-width="8.5" stroke-linecap="square" fill="none"><path d="M41 34 V66"/><path d="M45 51 L61 34"/><path d="M47 49 L62 66"/></g>
+    </symbol>
+
+    <!-- 02 Canister: a roll with its leader pulled out -->
+    <symbol id="c2" viewBox="0 0 100 100"><rect width="100" height="100" fill="#13100E"/>
+      <rect x="26" y="28" width="30" height="5" rx="1.5" fill="url(#cap)"/><rect x="36" y="24" width="10" height="5" rx="1" fill="url(#cap)"/>
+      <rect x="24" y="32" width="34" height="40" rx="3" fill="url(#can)"/>
+      <rect x="26" y="71" width="30" height="5" rx="1.5" fill="url(#cap)"/>
+      <path d="M58 44 H80 L86 50 L80 56 H58 Z" fill="#C8642A"/>
+      <g fill="#13100E"><rect x="62" y="45.2" width="3" height="2" rx=".6"/><rect x="68" y="45.2" width="3" height="2" rx=".6"/><rect x="74" y="45.2" width="3" height="2" rx=".6"/><rect x="62" y="52.8" width="3" height="2" rx=".6"/><rect x="68" y="52.8" width="3" height="2" rx=".6"/><rect x="74" y="52.8" width="3" height="2" rx=".6"/></g>
+      <text x="41" y="58" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="22" fill="#2B1504">K</text>
+    </symbol>
+
+    <!-- 03 Sprocket K: the K drawn as a strip of film -->
+    <symbol id="c3" viewBox="0 0 100 100"><rect width="100" height="100" fill="#13100E"/>
+      <g fill="#FF9A3C"><rect x="30" y="20" width="14" height="60" rx="1.5"/><path d="M44 52 L66 20 H82 L56 56 Z"/><path d="M52 50 L82 80 H66 L46 60 Z"/></g>
+      <g fill="#13100E"><rect x="32.2" y="24" width="2.8" height="4" rx=".7"/><rect x="32.2" y="34" width="2.8" height="4" rx=".7"/><rect x="32.2" y="44" width="2.8" height="4" rx=".7"/><rect x="32.2" y="54" width="2.8" height="4" rx=".7"/><rect x="32.2" y="64" width="2.8" height="4" rx=".7"/><rect x="32.2" y="72" width="2.8" height="4" rx=".7"/>
+        <rect x="39" y="24" width="2.8" height="4" rx=".7"/><rect x="39" y="34" width="2.8" height="4" rx=".7"/><rect x="39" y="44" width="2.8" height="4" rx=".7"/><rect x="39" y="54" width="2.8" height="4" rx=".7"/><rect x="39" y="64" width="2.8" height="4" rx=".7"/><rect x="39" y="72" width="2.8" height="4" rx=".7"/></g>
+    </symbol>
+
+    <!-- 04 Safelight: the darkroom lamp, glowing -->
+    <symbol id="c4" viewBox="0 0 100 100"><rect width="100" height="100" fill="#0E0805"/>
+      <circle cx="50" cy="50" r="44" fill="url(#glow)" opacity=".55"/>
+      <rect x="27" y="27" width="46" height="46" rx="12" fill="url(#safe)"/>
+      <rect x="27" y="27" width="46" height="46" rx="12" fill="none" stroke="#2B1504" stroke-opacity=".5" stroke-width="2"/>
+      <text x="50" y="63" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="36" fill="#2B1504" letter-spacing="1">K</text>
+    </symbol>
+
+    <!-- 05 LCD: the frame counter, a dot-matrix K -->
+    <symbol id="c5" viewBox="0 0 100 100"><rect width="100" height="100" fill="#17110D"/>
+      <rect x="14" y="20" width="72" height="60" rx="10" fill="#0D0907" stroke="rgba(255,255,255,.06)"/>
+      <g fill="#FFB36B">
+        <circle cx="34" cy="33" r="3.1"/><circle cx="34" cy="41" r="3.1"/><circle cx="34" cy="49" r="3.1"/><circle cx="34" cy="57" r="3.1"/><circle cx="34" cy="65" r="3.1"/>
+        <circle cx="58" cy="33" r="3.1"/><circle cx="50" cy="41" r="3.1"/><circle cx="42" cy="49" r="3.1"/><circle cx="50" cy="57" r="3.1"/><circle cx="58" cy="65" r="3.1"/>
+      </g>
+      <g fill="#FFB36B" opacity=".12">
+        <circle cx="42" cy="33" r="3.1"/><circle cx="50" cy="33" r="3.1"/><circle cx="42" cy="41" r="3.1"/><circle cx="58" cy="41" r="3.1"/><circle cx="50" cy="49" r="3.1"/><circle cx="58" cy="49" r="3.1"/><circle cx="42" cy="57" r="3.1"/><circle cx="58" cy="57" r="3.1"/><circle cx="42" cy="65" r="3.1"/><circle cx="50" cy="65" r="3.1"/>
+        <circle cx="66" cy="33" r="3.1"/><circle cx="66" cy="41" r="3.1"/><circle cx="66" cy="49" r="3.1"/><circle cx="66" cy="57" r="3.1"/><circle cx="66" cy="65" r="3.1"/>
+      </g>
+      <text x="72" y="74" text-anchor="end" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#FFB36B" opacity=".75" letter-spacing="1">FR 01</text>
+    </symbol>
+
+    <!-- 06 Negative → Print: the K in reverse on the orange mask, then printed -->
+    <symbol id="c6" viewBox="0 0 100 100"><rect width="100" height="100" fill="#13100E"/>
+      <rect x="18" y="18" width="42" height="42" rx="6" fill="url(#mask)"/>
+      <g stroke="#7FD3E6" stroke-width="5" stroke-linecap="square" fill="none"><path d="M31 28 V50"/><path d="M34 39 L45 28"/><path d="M35 38 L46 50"/></g>
+      <rect x="40" y="40" width="42" height="42" rx="6" fill="#F8F2EB"/>
+      <g stroke="#13100E" stroke-width="6.5" stroke-linecap="square" fill="none"><path d="M53 50 V72"/><path d="M57 61 L69 50"/><path d="M58 60 L70 72"/></g>
+    </symbol>
+
+    <!-- 07 Halation: a highlight blooming red, the way film does -->
+    <symbol id="c7" viewBox="0 0 100 100"><rect width="100" height="100" fill="#0E0B09"/>
+      <circle cx="50" cy="50" r="40" fill="url(#glow)"/>
+      <circle cx="50" cy="50" r="10" fill="#FFF7EA"/>
+    </symbol>
+
+    <!-- 08 Dial: the Export knob, a serif k at its centre -->
+    <symbol id="c8" viewBox="0 0 100 100"><rect width="100" height="100" fill="#13100E"/>
+      <g stroke="#F6EFE7" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round">
+        <path d="M50 12 V18"/><path d="M69 17.1 L66 22.3"/><path d="M82.9 31 L77.7 34"/><path d="M88 50 H82"/><path d="M82.9 69 L77.7 66"/><path d="M69 82.9 L66 77.7"/><path d="M50 88 V82"/><path d="M31 82.9 L34 77.7"/><path d="M17.1 69 L22.3 66"/><path d="M12 50 H18"/><path d="M17.1 31 L22.3 34"/><path d="M31 17.1 L34 22.3"/>
+      </g>
+      <circle cx="50" cy="50" r="26" fill="#221D19" stroke="rgba(255,255,255,.12)"/>
+      <path d="M50 26 V35" stroke="#FF9A3C" stroke-width="4" stroke-linecap="round"/>
+      <text x="50" y="63" text-anchor="middle" font-family="Instrument Serif" font-style="italic" font-size="34" fill="#F6EFE7">k</text>
+    </symbol>
+
+    <!-- 09 Viewfinder: crop corners around the K -->
+    <symbol id="c9" viewBox="0 0 100 100"><rect width="100" height="100" fill="#13100E"/>
+      <g stroke="#FF9A3C" stroke-width="4" fill="none" stroke-linecap="square"><path d="M20 32 V20 H32"/><path d="M68 20 H80 V32"/><path d="M80 68 V80 H68"/><path d="M32 80 H20 V68"/></g>
+      <g stroke="#F6EFE7" stroke-width="7" stroke-linecap="square" fill="none"><path d="M42 35 V65"/><path d="M46 51 L60 35"/><path d="M47 49 L61 65"/></g>
+    </symbol>
+    <symbol id="c9l" viewBox="0 0 100 100"><rect width="100" height="100" fill="#EAE3DC"/>
+      <g stroke="#E07F22" stroke-width="4" fill="none" stroke-linecap="square"><path d="M20 32 V20 H32"/><path d="M68 20 H80 V32"/><path d="M80 68 V80 H68"/><path d="M32 80 H20 V68"/></g>
+      <g stroke="#1A1613" stroke-width="7" stroke-linecap="square" fill="none"><path d="M42 35 V65"/><path d="M46 51 L60 35"/><path d="M47 49 L61 65"/></g>
+    </symbol>
+
+    <!-- 10 Aperture O: six blades closing to a hexagon -->
+    <symbol id="c10" viewBox="0 0 100 100"><rect width="100" height="100" fill="#13100E"/>
+      <circle cx="50" cy="50" r="32" fill="none" stroke="#FF9A3C" stroke-width="5"/>
+      <g fill="#FF9A3C" opacity=".92">
+        <path d="M50 20 L61 31 L50 39 Z"/><path d="M76 35 L74.5 50.5 L64.5 45 Z"/><path d="M76 65 L61 69 L60.5 57 Z"/><path d="M50 80 L39 69 L50 61 Z"/><path d="M24 65 L25.5 49.5 L35.5 55 Z"/><path d="M24 35 L39 31 L39.5 43 Z"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <p class="eb">Kinora · brand · logo prototypes v1</p>
+  <h1>Ten marks for a <em>film lab</em> in your phone.</h1>
+  <p class="lede">Each mark comes from something Kinora actually is: the safelight, the iris, the LCD frame counter, the film strip, negative to print, halation. No film-brand imagery. Every concept is shown as an iOS icon on dark and on light, at favicon sizes (32 and 16 px, the hardest test), and as a lockup with the KINORA wordmark.</p>
+
+  <div class="homes" aria-label="All ten on a home screen">
+    <figure><svg><use href="#c1"/></svg>01</figure><figure><svg><use href="#c2"/></svg>02</figure><figure><svg><use href="#c3"/></svg>03</figure><figure><svg><use href="#c4"/></svg>04</figure><figure><svg><use href="#c5"/></svg>05</figure>
+    <figure><svg><use href="#c6"/></svg>06</figure><figure><svg><use href="#c7"/></svg>07</figure><figure><svg><use href="#c8"/></svg>08</figure><figure><svg><use href="#c9"/></svg>09</figure><figure><svg><use href="#c10"/></svg>10</figure>
+  </div>
+
+  <div class="grid" id="cards"></div>
+
+  <section class="pick">
+    <p class="eb">Brand Guardian · recommendation</p>
+    <h3>Shortlist: 04, 01, 07.</h3>
+    <ol>
+      <li><b>04 Safelight</b> is the strongest system. It is literally the app's colour and the darkroom's light, it holds at 16 px, and it gives you a whole visual language (glow, amber field) for splash, App Store screenshots and video end cards.</li>
+      <li><b>01 Iris K</b> is the most ownable single mark: a monogram you can stamp on LUT packs, watermarks and merch. Needs a simplified version (no blade lines) under 32 px.</li>
+      <li><b>07 Halation</b> is the most distinctive idea and the most "film science". Pure, but abstract on its own; it works best paired with the wordmark (the glowing dot can become the i of "kinora").</li>
+    </ol>
+    <p class="fine">Prototypes for choosing a direction, not final artwork: letters set in Barlow Condensed and Instrument Serif would be outlined, optically corrected and checked for trademark clearance before shipping. App icons are shown on a 22% corner radius; iOS applies its own mask.</p>
+  </section>
+</div>
+
+<script>
+const C = [
+  { n: "01", t: "Iris K", s: "c1", sl: "c1l", why: "<b>An iris that is also a K.</b> The amber disc is the open aperture; the K is cut from it, so the letter is made of shadow, the way a darkroom works.", p: "Ownable monogram; one colour; strong at every size.", c: "Blade lines vanish below 32 px: ship a no-lines small version." },
+  { n: "02", t: "Canister", s: "c2", why: "<b>Loading a roll.</b> A canister with its leader pulled out, the moment before you shoot. Ties straight to the film shelf in Develop.", p: "Instantly says film; warm and friendly.", c: "Busy at 16 px; canisters are a common film-app trope." },
+  { n: "03", t: "Sprocket K", s: "c3", why: "<b>The K is a strip of film.</b> Sprocket holes run down the stem; the arms are the film turning.", p: "Bold silhouette; reads as K and as film at once.", c: "Holes disappear at favicon size; slightly busy." },
+  { n: "04", t: "Safelight", s: "c4", why: "<b>The darkroom lamp.</b> A glowing amber square, the only light you work by, with the K inside. This is the app's own palette made into a mark.", p: "Iconic glow; survives 16 px as a warm square; huge system potential.", c: "Relies on the glow: needs a flat version for print and one-colour use." },
+  { n: "05", t: "LCD", s: "c5", why: "<b>The frame counter.</b> A dot-matrix K on the camera's LCD, with FR 01: your first frame.", p: "Instrument feel; matches the app's readouts exactly.", c: "Dot grid gets muddy at 16 px; reads as tech more than film." },
+  { n: "06", t: "Negative → Print", s: "c6", why: "<b>What Kinora's engine does.</b> The K in reverse on the orange mask, then printed on paper.", p: "Tells the product story; clever; unique.", c: "Two-part mark is complex as a favicon; needs explaining." },
+  { n: "07", t: "Halation", s: "c7", why: "<b>A highlight blooming red</b>, the way real film scatters light. No letter at all: just the effect people come to Kinora for.", p: "Most distinctive; beautiful as an app icon; pairs with the i of kinora.", c: "Abstract alone; could read as a sun or a record button." },
+  { n: "08", t: "Dial", s: "c8", why: "<b>The Export knob.</b> Detent ticks around an italic serif k, with the amber needle at the top.", p: "Elegant; links tools (dial) and editorial (serif) layers.", c: "Tick marks fade below 32 px; serif k is thin small." },
+  { n: "09", t: "Viewfinder", s: "c9", sl: "c9l", why: "<b>Crop corners around the K</b>, the same marks that frame your photo in Develop.", p: "Simplest; crisp at any size; works in one colour on light and dark.", c: "Generic: viewfinder brackets are widely used by camera apps." },
+  { n: "10", t: "Aperture O", s: "c10", why: "<b>Six blades closing.</b> The O of KINORA becomes an aperture; the icon is that O.", p: "Classic camera symbol; strong in the wordmark.", c: "Apertures are the most common photo-app symbol; low ownability." },
+];
+const lightOf = (c) => c.sl || c.s;
+document.getElementById("cards").innerHTML = C.map((c) => `
+  <article class="card">
+    <h2><span>${c.n}</span>${c.t}</h2>
+    <div class="row">
+      <div class="tile"><svg role="img" aria-label="${c.t} icon on dark"><use href="#${c.s}"/></svg></div>
+      <div class="tile light"><svg role="img" aria-label="${c.t} icon on light"><use href="#${lightOf(c)}"/></svg></div>
+      <div class="fav"><span><svg width="32" height="32"><use href="#${c.s}"/></svg><svg width="16" height="16"><use href="#${c.s}"/></svg></span><span class="l"><svg width="32" height="32"><use href="#${lightOf(c)}"/></svg><svg width="16" height="16"><use href="#${lightOf(c)}"/></svg></span></div>
+    </div>
+    <div class="lock d"><svg class="ic"><use href="#${c.s}"/></svg><span class="wm">KINORA<i>film lab</i></span></div>
+    <div class="lock l"><svg class="ic"><use href="#${lightOf(c)}"/></svg><span class="wm">KINORA<i>film lab</i></span></div>
+    <p class="why">${c.why}</p>
+    <div class="pc"><div class="p"><b>Strength</b>${c.p}</div><div class="c"><b>Risk</b>${c.c}</div></div>
+  </article>`).join("");
+</script>
+</body>
+</html>
