@@ -1,0 +1,681 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
+<title>Kinora Reality Check</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+/* Layout: one 1120px column like a lab log; status is encoded as safelight-style chips; evidence is a contact sheet with film-edge frame numbers. */
+:root{
+  --bg:#ECEDEA; --surface:#FFFFFF; --sunk:#E2E3DF; --ink:#16171A; --muted:#565A62; --line:#D3D5D0;
+  --accent:#C2560A; --accent-ink:#9C4307; --lcd:#1B1C1F; --lcd-ink:#FF9A3C; --edge:#2A2B2F; --edge-ink:#E9B27A;
+  --ok:#17663F; --ok-t:#DDEFE4; --warn:#8A5A00; --warn-t:#F6EACB; --plug:#2F4E96; --plug-t:#E1E7F5;
+  --bad:#A61B11; --bad-t:#F8E0DC; --des:#6A3FA6; --des-t:#ECE3F7;
+  --f-display:"Instrument Serif",Georgia,"Times New Roman",serif;
+  --f-body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-label:"Barlow Condensed","Arial Narrow",Inter,system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E0F11; --surface:#17181B; --sunk:#1F2024; --ink:#ECEBE6; --muted:#A2A4AA; --line:#2C2E33;
+  --accent:#FF9A3C; --accent-ink:#FFB26B; --lcd:#08090A; --lcd-ink:#FF9A3C; --edge:#050506; --edge-ink:#E9B27A;
+  --ok:#5ACB91; --ok-t:#14291E; --warn:#E8BE55; --warn-t:#2B2410; --plug:#95ADEB; --plug-t:#1A2236;
+  --bad:#FF8073; --bad-t:#341614; --des:#C3A3F2; --des-t:#271D36; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E0F11; --surface:#17181B; --sunk:#1F2024; --ink:#ECEBE6; --muted:#A2A4AA; --line:#2C2E33;
+  --accent:#FF9A3C; --accent-ink:#FFB26B; --lcd:#08090A; --lcd-ink:#FF9A3C; --edge:#050506; --edge-ink:#E9B27A;
+  --ok:#5ACB91; --ok-t:#14291E; --warn:#E8BE55; --warn-t:#2B2410; --plug:#95ADEB; --plug-t:#1A2236;
+  --bad:#FF8073; --bad-t:#341614; --des:#C3A3F2; --des-t:#271D36; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.6 var(--f-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:40px 64px}
+a{color:var(--accent-ink);text-underline-offset:3px}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+h1,h2,h3{text-wrap:balance}
+.label{font:600 13px/1.2 var(--f-label);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+/* masthead */
+.mast{display:grid;gap:20px;padding-bottom:28px;border-bottom:1px solid var(--line)}
+.mast-top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.mark{font:700 15px/1 var(--f-label);letter-spacing:.32em;color:var(--ink)}
+h1{font:400 clamp(44px,9vw,92px)/.95 var(--f-display);margin:0;letter-spacing:-.01em}
+h1 em{font-style:italic;color:var(--accent)}
+.q3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.q3 li{border-top:2px solid var(--ink);padding-top:10px;min-width:0}
+.q3 b{display:block;font:600 13px/1.2 var(--f-label);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-ink)}
+.q3 span{font-size:14px;color:var(--muted)}
+section{padding-top:56px}
+.sec-h{display:flex;align-items:baseline;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.sec-h .num{font:600 14px/1 var(--f-label);letter-spacing:.14em;color:var(--accent-ink)}
+h2{font:400 clamp(30px,5vw,44px)/1.05 var(--f-display);margin:0}
+.lede{max-width:68ch;color:var(--muted);margin:0 0 20px}
+/* verdict */
+.verdict{font:400 clamp(20px,2.6vw,26px)/1.45 var(--f-display);max-width:60ch;margin:0}
+.verdict strong{font-weight:400;background:linear-gradient(transparent 62%, var(--warn-t) 62%)}
+.meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:20px;font-size:13px;color:var(--muted)}
+.meta span b{color:var(--ink);font-weight:600}
+/* scorecard */
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;min-width:0}
+.lcd{background:var(--lcd);border-radius:8px;padding:10px 12px;display:flex;align-items:baseline;gap:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.lcd-n{font:700 44px/1 var(--f-label);color:var(--lcd-ink);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.lcd-of{font:600 14px/1 var(--f-label);color:#8B8D93;letter-spacing:.08em}
+.tile-l{font:600 14px/1.25 var(--f-label);letter-spacing:.06em;text-transform:uppercase}
+.t-ok .tile-l{color:var(--ok)} .t-warn .tile-l{color:var(--warn)} .t-plug .tile-l{color:var(--plug)} .t-bad .tile-l{color:var(--bad)} .t-des .tile-l{color:var(--des)}
+.bar{display:flex;height:12px;border-radius:99px;overflow:hidden;margin-top:14px;gap:2px;background:var(--sunk)}
+.seg.s-ok{background:var(--ok)} .seg.s-warn{background:var(--warn)} .seg.s-plug{background:var(--plug)} .seg.s-bad{background:var(--bad)} .seg.s-des{background:var(--des)}
+.perf{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.perf div{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.perf b{display:block;font:700 24px/1.1 var(--f-label);font-variant-numeric:tabular-nums}
+.perf span{font-size:12.5px;color:var(--muted)}
+/* filter bar */
+.fbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.fchip{font:500 13px/1 var(--f-body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:9px 12px;cursor:pointer;min-height:36px;display:inline-flex;gap:6px;align-items:center}
+.fchip b{font:700 13px/1 var(--f-label);color:var(--muted)}
+.fchip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fchip.on b{color:var(--bg)}
+.search{flex:1 1 220px;min-width:0;display:flex}
+.search input{width:100%;font:400 14px/1 var(--f-body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:40px}
+.count{font-size:13px;color:var(--muted);margin:0 0 10px}
+/* table */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+thead th{text-align:left;font:600 12.5px/1.2 var(--f-label);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:12px;border-bottom:1px solid var(--line);background:var(--sunk);position:sticky;top:0}
+td{padding:14px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+.c-claim{width:27%} .c-where{width:14%;color:var(--muted);font-size:13px} .c-st{width:13%} .c-ev{width:28%} .c-fix{width:18%}
+.c-claim q{font:400 17px/1.35 var(--f-display);quotes:"\201C" "\201D"}
+.rid{display:block;font:600 12px/1 var(--f-label);letter-spacing:.12em;color:var(--muted);margin-bottom:6px}
+.st{display:inline-flex;gap:6px;align-items:center;font:600 13px/1.2 var(--f-label);letter-spacing:.04em;padding:5px 9px;border-radius:99px;white-space:nowrap}
+.st-ok{background:var(--ok-t);color:var(--ok)} .st-warn{background:var(--warn-t);color:var(--warn)} .st-plug{background:var(--plug-t);color:var(--plug)} .st-bad{background:var(--bad-t);color:var(--bad)} .st-des{background:var(--des-t);color:var(--des)}
+tr[data-st="bad"] td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+.shot-ref{white-space:nowrap;font-size:13px}
+.empty{padding:24px;text-align:center;color:var(--muted)}
+/* strengths */
+.strengths{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.strengths li{background:var(--surface);padding:18px;min-width:0}
+.strengths h3{font:400 22px/1.15 var(--f-display);margin:0 0 6px}
+.strengths p{margin:0;font-size:14px;color:var(--muted)}
+/* todo */
+.prio{margin-bottom:22px}
+.prio-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.prio-tag{font:700 20px/1 var(--f-label);letter-spacing:.06em;padding:6px 10px;border-radius:8px;background:var(--lcd);color:var(--lcd-ink)}
+.prio-p1 .prio-tag{color:#E8BE55} .prio-p2 .prio-tag{color:#B9BBC1}
+.prio-l{font:400 24px/1.1 var(--f-display)}
+.prio-n{font-size:13px;color:var(--muted)}
+.todo{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;counter-reset:t}
+.todo li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0;counter-increment:t}
+.prio-p0 .todo li{border-left:3px solid var(--bad)}
+.todo-h{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.todo h3{font:600 15.5px/1.35 var(--f-body);margin:0;flex:1 1 200px}
+.todo h3::before{content:counter(t, decimal-leading-zero) "  ";font:600 13px/1 var(--f-label);color:var(--muted);letter-spacing:.1em}
+.todo p{margin:6px 0 0;font-size:14px;color:var(--muted)}
+.owner{font:600 12px/1 var(--f-label);letter-spacing:.1em;text-transform:uppercase;padding:5px 8px;border-radius:6px;border:1px solid currentColor}
+.o-founder{color:var(--des)} .o-build{color:var(--plug)} .o-both{color:var(--warn)}
+/* build order */
+.build{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.b-n{font:700 30px/1 var(--f-label);color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.steps h3{font:400 22px/1.15 var(--f-display);margin:0 0 4px}
+.steps p{margin:0 0 8px;font-size:14px;color:var(--muted)}
+.needs{font:600 12px/1 var(--f-label);letter-spacing:.1em;text-transform:uppercase;color:var(--des);background:var(--des-t);padding:5px 8px;border-radius:6px;display:inline-block}
+.proto{margin:0;min-width:0}
+.proto img{width:100%;height:auto;border-radius:12px;display:block;border:1px solid var(--line)}
+.proto figcaption{font-size:13px;color:var(--muted);margin-top:8px}
+.also{margin-top:14px;font-size:14px;color:var(--muted)}
+/* contact sheet */
+.sheet{background:var(--edge);border-radius:14px;padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.sheet figure{margin:0;min-width:0;scroll-margin-top:24px}
+.sheet .edge{display:flex;justify-content:space-between;font:600 11px/1 var(--f-label);letter-spacing:.14em;color:var(--edge-ink);padding:0 2px 6px}
+.sheet img{width:100%;height:auto;aspect-ratio:480/804;object-fit:cover;border-radius:4px;display:block;background:#222}
+.sheet figcaption{font-size:12.5px;line-height:1.4;color:#D7D5CF;margin-top:6px}
+.sheet figcaption b{font:700 12px/1 var(--f-label);color:var(--edge-ink);margin-right:4px}
+.sheet figure:target img{outline:3px solid var(--lcd-ink);outline-offset:2px}
+footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);display:grid;gap:6px}
+@media (max-width:900px){
+  .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .perf{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .strengths{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .build{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .q3{grid-template-columns:minmax(0,1fr)}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lcd-n{font-size:36px}
+  .tile:last-child{grid-column:1/-1}
+  .todo{grid-template-columns:minmax(0,1fr)}
+  .strengths{grid-template-columns:minmax(0,1fr)}
+  .tbl-wrap{border:0;background:transparent;overflow:visible}
+  table,tbody,tr,td{display:block;width:auto}
+  thead{display:none}
+  tbody{display:grid;gap:10px}
+  tr{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  tr[data-st="bad"]{border-left:3px solid var(--bad)}
+  tr[data-st="bad"] td:first-child{box-shadow:none}
+  td{border:0;padding:6px 0;width:auto!important}
+  td.c-ev::before,td.c-fix::before,td.c-where::before{content:attr(data-l);display:block;font:600 11.5px/1.2 var(--f-label);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+  tr[hidden]{display:none}
+}
+@media (prefers-reduced-motion:no-preference){.fchip{transition:background .15s,color .15s}}
+</style>
+
+<div class="wrap">
+<header class="mast">
+  <div class="mast-top"><span class="mark">KINORA</span><span class="label">v7 web build &middot; audit of 16 Nov 2026</span></div>
+  <h1>Kinora <em>Reality</em> Check</h1>
+  <ul class="q3">
+    <li><b>What we say</b><span>Every user-facing claim in the v7 build, quoted.</span></li>
+    <li><b>What we do</b><span>Each claim tried in the running build on an iPhone 15 Pro profile.</span></li>
+    <li><b>What we need to do</b><span>A prioritised list, with an owner for each item.</span></li>
+  </ul>
+</header>
+
+<section id="verdict" aria-labelledby="h-verdict">
+  <div class="sec-h"><span class="num">01</span><h2 id="h-verdict">The verdict</h2></div>
+  <p class="verdict">Today Kinora is <strong>a real, private film developer that runs in the browser</strong>. It opens JPEGs, phone video and full-size DNGs, puts them through 154 film looks, works offline, sends nothing over the network, and writes valid .cube LUTs for CapCut and Resolve. Everything that needs money, accounts or other people can't run in this build: checkout, packs, sync, the beta list and Look Lab's server, and Look Lab crashes here. The words have run ahead of the product in places. 13 claims are false, contradict each other or lead nowhere. Prices disagree between the web, the store config and the Japanese page. The legal pages are drafts with placeholders. The community, Shared Roll and Trips exist only as a prototype.</p>
+  <div class="meta"><span><b>Build</b> kinora-web/index.html (single file)</span><span><b>Device</b> Chromium as iPhone 15 Pro, 393 &times; 852</span><span><b>Server</b> none (static files only)</span><span><b>Inputs</b> JPEG, 45 MB DNG, 10 s MP4, three test .cube files</span></div>
+</section>
+
+<section id="score" aria-labelledby="h-score">
+  <div class="sec-h"><span class="num">02</span><h2 id="h-score">Scorecard</h2></div>
+  <p class="lede">58 claims, each tested or traced. The meter shows the share of each status.</p>
+  <div class="tiles"><div class="tile t-ok"><div class="lcd"><span class="lcd-n">13</span><span class="lcd-of">/ 58</span></div><div class="tile-l"><span aria-hidden="true">✅</span> Verified working</div></div><div class="tile t-warn"><div class="lcd"><span class="lcd-n">15</span><span class="lcd-of">/ 58</span></div><div class="tile-l"><span aria-hidden="true">🟡</span> Works with caveats</div></div><div class="tile t-plug"><div class="lcd"><span class="lcd-n">12</span><span class="lcd-of">/ 58</span></div><div class="tile-l"><span aria-hidden="true">🔌</span> Needs backend or native</div></div><div class="tile t-bad"><div class="lcd"><span class="lcd-n">13</span><span class="lcd-of">/ 58</span></div><div class="tile-l"><span aria-hidden="true">❌</span> Not true, broken or missing</div></div><div class="tile t-des"><div class="lcd"><span class="lcd-n">05</span><span class="lcd-of">/ 58</span></div><div class="tile-l"><span aria-hidden="true">📐</span> Designed only</div></div></div>
+  <div class="bar" role="img" aria-label="13 verified, 15 with caveats, 12 need a backend, 13 not true, 5 designed only"><span class="seg s-ok" style="flex:13" title="Verified working: 13"></span><span class="seg s-warn" style="flex:15" title="Works with caveats: 15"></span><span class="seg s-plug" style="flex:12" title="Needs backend or native: 12"></span><span class="seg s-bad" style="flex:13" title="Not true, broken or missing: 13"></span><span class="seg s-des" style="flex:5" title="Designed only: 5"></span></div>
+  <div class="perf">
+    <div><b>3.6 MB</b><span>index.html, all JS inline (1.05 MB gzipped)</span></div>
+    <div><b>1.2 s</b><span>first paint on localhost</span></div>
+    <div><b>5.8 s</b><span>first paint, simulated 4G and 4&times; slower CPU</span></div>
+    <div><b>0</b><span>network requests while developing and exporting</span></div>
+  </div>
+</section>
+
+<section id="claims" aria-labelledby="h-claims">
+  <div class="sec-h"><span class="num">03</span><h2 id="h-claims">What we say vs what we do</h2></div>
+  <p class="lede">Each claim is quoted exactly from the build. The Evidence column says what I did and what I saw; the Fix column says what to change. Rows marked &#x1F50C; depend on a server or the native app, so I didn't call them broken.</p>
+  <div class="fbar" role="group" aria-label="Filter by status"><button type="button" class="fchip on" data-f="all" aria-pressed="true">All <b>58</b></button><button type="button" class="fchip" data-f="ok" aria-pressed="false"><span aria-hidden="true">✅</span> Verified working <b>13</b></button><button type="button" class="fchip" data-f="warn" aria-pressed="false"><span aria-hidden="true">🟡</span> Works with caveats <b>15</b></button><button type="button" class="fchip" data-f="plug" aria-pressed="false"><span aria-hidden="true">🔌</span> Needs backend or native <b>12</b></button><button type="button" class="fchip" data-f="bad" aria-pressed="false"><span aria-hidden="true">❌</span> Not true, broken or missing <b>13</b></button><button type="button" class="fchip" data-f="des" aria-pressed="false"><span aria-hidden="true">📐</span> Designed only <b>5</b></button>
+    <label class="search" for="q"><span class="label" style="position:absolute;left:-9999px">Search claims</span><input id="q" type="search" placeholder="Search claims, pages, fixes" autocomplete="off"></label>
+  </div>
+  <p class="count" id="count" aria-live="polite">Showing all 58 claims</p>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th scope="col">Claim</th><th scope="col">Where</th><th scope="col">Status</th><th scope="col">Evidence</th><th scope="col">Fix</th></tr></thead>
+      <tbody id="rows">
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">01</span><q>Free in your browser · no account · photos stay on your device</q></td>
+<td class="c-where" data-l="Where">Landing hero, #/welcome</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">Imported a JPEG, a 45 MB Pixel 8 Pro DNG and a 10 s MP4 in Develop, applied looks, exported a JPEG and two LUTs. The network log shows no request after the page itself. Develop never asked me to sign in. <a class="shot-ref" href="#shot-welcome-hero">See frame</a></td>
+<td class="c-fix" data-l="Fix">Keep it. Use it as the App Store subtitle.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">02</span><q>Your photos stay on this device. Nothing uploads unless you export.</q></td>
+<td class="c-where" data-l="Where">Home, first-roll card</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">Developing is local, as above. But export never uploads either: it saves to the device. The sentence suggests that exporting sends your photo somewhere.</td>
+<td class="c-fix" data-l="Fix">“Nothing uploads. Exports save straight to your device.”</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">03</span><q>Import · On this device · works offline</q></td>
+<td class="c-where" data-l="Where">Develop, #/develop</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">Loaded the page, cut the network, imported a photo and applied BW-03 Lith Print. It rendered.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">04</span><q>154 looks, from classic film to seasonal ones.</q></td>
+<td class="c-where" data-l="Where">Onboarding sheet; Home and Develop “All 154”</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">Opened All in Develop and counted 154 distinct look codes on the strip. <a class="shot-ref" href="#shot-develop-look">See frame</a></td>
+<td class="c-fix" data-l="Fix">Keep. Pick one headline number for marketing (see the next row).</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">05</span><q>Looks 48 · Kinora&#x27;s picks</q></td>
+<td class="c-where" data-l="Where">Looks page vs Develop and Shoot (“Picks 36”)</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The Looks page says 48 picks with Cinematic 20. Develop and Shoot say Picks 36 with Cinematic 8. The same word gives two numbers.</td>
+<td class="c-fix" data-l="Fix">Use one picks list everywhere, or rename one of them.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">06</span><q>Six looks, one RAW frame.</q></td>
+<td class="c-where" data-l="Where">Landing §02</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">After scrolling, six family cards render on the same DNG, each with its code, tone strip and DNA bars.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">07</span><q>Compare looks · Up to six looks side by side on your photos.</q></td>
+<td class="c-where" data-l="Where">Home, tools card</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The Compare page says “Pin up to four, then compare them 2-up or 4-up.”</td>
+<td class="c-fix" data-l="Fix">Change the Home card to “up to four”.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">08</span><q>It develops your iPhone and camera RAW through a modeled film negative and print</q></td>
+<td class="c-where" data-l="Where">Landing hero</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">DNG works (below). The landing FAQ itself says camera-native RAW (CR3, NEF, ARW, RAF) does not work yet, so “camera RAW” reads wider than it is.</td>
+<td class="c-fix" data-l="Fix">Say “iPhone ProRAW and DNG” in the hero.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">09</span><q>Bring a DNG from a phone, drone or camera.</q></td>
+<td class="c-where" data-l="Where">Landing §01</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">A 45 MB Pixel 8 Pro DNG from raw.pixls.us opened in about 15 s and exported at full size, 4072 × 3064, with no upload. <a class="shot-ref" href="#shot-dng">See frame</a></td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">10</span><q>Grain and halation sit on dials you can turn.</q></td>
+<td class="c-where" data-l="Where">Landing §01</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">The Film tab has grain (65, 35, 16 and 8 mm, plus amount), halation 0.45, bloom, softness, lens and ageing controls.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">11</span><q>The look you picked exports as a .cube for CapCut or Resolve.</q></td>
+<td class="c-where" data-l="Where">Landing §01; Develop → Export</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">With the host&#x27;s save bridge stubbed, export produced a valid 33³ .cube: 35,937 rows, values 0.006 to 0.905, titled header. In this build it arrives inside a .zip, because the host saves only jpg, png, mp4 and zip. Opened outside claude.ai, every save says “Saving isn&#x27;t available in this view.” <a class="shot-ref" href="#shot-save-blocked">See frame</a></td>
+<td class="c-fix" data-l="Fix">On the live site, deliver the bare .cube. In this build, label it “LUT (.zip)”.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">12</span><q>Free: 33-point Rec.709, the everyday color of phone video.</q></td>
+<td class="c-where" data-l="Where">Landing §04</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">The CapCut target wrote LUT_3D_SIZE 33 for Rec.709 input. The preview runs as Pro, so I couldn&#x27;t see the Free limit itself.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">13</span><q>Export → LUT for DaVinci Resolve → Color managed (DWG). One LUT fits every camera.</q></td>
+<td class="c-where" data-l="Where">Install LUTs guide</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">The Resolve target wrote a cube whose header names “DaVinci Wide Gamut / Intermediate to Rec.709 Gamma 2.4” and says it carries color only. <a class="shot-ref" href="#shot-export-sheet">See frame</a></td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">14</span><q>…then check how it reads on phones, laptops, TVs and print.</q></td>
+<td class="c-where" data-l="Where">Develop intro</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">The “Preview on a device” control is there. I didn&#x27;t exercise it in this audit.</td>
+<td class="c-fix" data-l="Fix">Test it before using the line in marketing.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">15</span><q>Video up to 15 s at 1080p · Your photos and your clips, one look.</q></td>
+<td class="c-where" data-l="Where">Free plan list; Landing §04</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">A 10 s 1280 × 534 MP4 imported and previewed with the look. Export video didn&#x27;t finish in 3 minutes in headless Chromium, which has no hardware H.264 encoder.</td>
+<td class="c-fix" data-l="Fix">Time a real export on an iPhone and a mid-range Android.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">16</span><q>No camera found. Connect one, or open Kinora on your phone.</q></td>
+<td class="c-where" data-l="Where">Shoot, #/shoot</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">With no camera, Shoot shows this line. You can still pick a look, a roll length and a lab time, and it doesn&#x27;t crash. <a class="shot-ref" href="#shot-shoot-nocam">See frame</a></td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">17</span><q>Check LUT · Find banding, clipping and broken points</q></td>
+<td class="c-where" data-l="Where">LUT tools</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">It flagged my two out-of-range values. But a LUT I posterized to 6 levels scored “Quality Analysis: Excellent” while the same panel said banding was detected. <a class="shot-ref" href="#shot-check-excellent">See frame</a></td>
+<td class="c-fix" data-l="Fix">Make banding lower the score.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">18</span><q>Repair LUT · Smooth rough gradients and fix bad points</q></td>
+<td class="c-where" data-l="Where">LUT tools</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">Fed in a 17³ LUT with one bad point (1.4, −0.2, 0.5). It reported “Fixed 1 invalid points out of 4913”. It ran locally, with no request.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">19</span><q>Convert LUT · Turn a .cube into .3dl, .look, .dctl and more</q></td>
+<td class="c-where" data-l="Where">LUT tools index</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The Convert page itself says “re-export it as .cube”, and .cube is the only output. My test conversion came back as a .cube.</td>
+<td class="c-fix" data-l="Fix">Ship the other writers (the .look and .xmp writers are already in the bundle) or change the copy.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">20</span><q>Match a look · builds a look you can try on your own photos and export</q></td>
+<td class="c-where" data-l="Where">Look Lab, #/looks/lab</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">Build look stopped with “n0(...).timeout is not a function” before any request went out. The server&#x27;s image code is bundled with a browser stand-in that lacks .timeout(). <a class="shot-ref" href="#shot-lab-error">See frame</a></td>
+<td class="c-fix" data-l="Fix">Fix the stand-in, or show a clear “Look Lab needs the live site” note.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">21</span><q>Look Lab is the one exception: it sends the reference pictures you pick.</q></td>
+<td class="c-where" data-l="Where">Privacy; Landing FAQ</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">This runs on the server (/api/look-lab, /api/generate-paired-lut). There is no server here.</td>
+<td class="c-fix" data-l="Fix">On live, confirm references are deleted after the job, as the policy says.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">22</span><q>Kinora in Japanese or English. Saved on this device.</q></td>
+<td class="c-where" data-l="Where">Settings</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">Switching sets html lang=“ja” and translates Home, Develop, Looks, Plans and the Help index. Install LUTs, Privacy, Terms, About, Technical and the editor guides stay in English. <a class="shot-ref" href="#shot-ja-mixed">See frame</a></td>
+<td class="c-fix" data-l="Fix">Translate the guides and legal pages before the Japanese launch.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">23</span><q>Pro: $9.99/mo or $79/yr</q></td>
+<td class="c-where" data-l="Where">Plan config, #/get/pro, #/plans, Terms §4, Landing FAQ</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The store config in the same bundle lists pro_yearly at $79.99 and the packs at $24.99 and $49.99. The web says $79, $24 and $49. “Save 34%” is only true at $79. <a class="shot-ref" href="#shot-pro-79">See frame</a></td>
+<td class="c-fix" data-l="Fix">Set one price per product per channel and print it from one source.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">24</span><q>年額 38%お得 · ¥5,800 / ¥11,800 a year · US$39.99で決済</q></td>
+<td class="c-where" data-l="Where">Plans, in Japanese</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The Japanese page shows yen prices and 38% savings. English shows 33 to 34%. Checkout charges USD, so the yen figure isn&#x27;t what the card is charged.</td>
+<td class="c-fix" data-l="Fix">Show the USD price as the price and yen as “about”, with the same % in both languages.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">25</span><q>Kinora looks as LUT files for every log camera</q></td>
+<td class="c-where" data-l="Where">LUT packs, #/looks/packs</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">Starter covers Blackmagic, Sony S-Log3, ARRI LogC3 and DJI. Cine Print covers Rec.709, Apple Log, D-Log M and Resolve inputs. Canon, Panasonic, Nikon and Fujifilm log only work through DWG in Resolve.</td>
+<td class="c-fix" data-l="Fix">“For the main log cameras, and any camera in Resolve through DWG.”</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">26</span><q>24 negative × print × process looks, 240 .cube files</q></td>
+<td class="c-where" data-l="Where">Cine Print pack</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">All 24 looks are listed, and 24 looks × 5 inputs × 2 sizes = 240 checks out. The zips sit on R2 behind accounts. The landing card lists 4 input folders; the pack lists 5 (it adds DWG).</td>
+<td class="c-fix" data-l="Fix">Run ci:packs, and list all five folders on the landing card.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">27</span><q>13 Kinora film looks as 65-point .cube LUTs</q></td>
+<td class="c-where" data-l="Where">Resolve &amp; DJI Starter pack</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">13 looks are listed. The files sit on R2.</td>
+<td class="c-fix" data-l="Fix">Run ci:packs before the first sale.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">28</span><q>A READ ME with … the measured accuracy of every cube · Exports are checked against the engine with a round-trip test.</q></td>
+<td class="c-where" data-l="Where">Packs; About</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">Help describes a validation kit (mean ΔE00 of 1 or less, no patch above 3), but says it “isn&#x27;t a public download yet”. I couldn&#x27;t check the claim.</td>
+<td class="c-fix" data-l="Fix">Publish the kit and one table of results.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">29</span><q>Coming soon · join the beta. Checkout opens soon.</q></td>
+<td class="c-where" data-l="Where">#/get/plus, #/get/starter, #/get/cine-print</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">Checkout needs Stripe and the server. The pages say so plainly.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">30</span><q>Join the list and we&#x27;ll email a TestFlight link when a spot opens.</q></td>
+<td class="c-where" data-l="Where">#/beta</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">The preview says it can&#x27;t take sign-ups and points to the live site.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">31</span><q>A plan lives on your Kinora account, so it works wherever you sign in.</q></td>
+<td class="c-where" data-l="Where">#/get/plus FAQ</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">Accounts and sync live on the server. The preview signs you in as a demo Pro user (you@kinora.app).</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">32</span><q>Founder Pro lifetime · $149 · 250 places · Pro for the life of Kinora</q></td>
+<td class="c-where" data-l="Where">Plans</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">Checkout and the 250 counter need the server. “Lifetime” is defined only in draft Terms.</td>
+<td class="c-fix" data-l="Fix">Get legal sign-off before selling it.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">33</span><q>Develop with 24 starter looks, 2K photo export, no watermark, 3 LUTs a month</q></td>
+<td class="c-where" data-l="Where">Free plan list</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">Limits are counted on the server, and the preview runs as Pro, so Free gating can&#x27;t be seen. On Pro, the export was a 4072 × 3064 JPEG with no watermark.</td>
+<td class="c-fix" data-l="Fix">Test with a real Free account.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">34</span><q>Real film looks for your photos and video</q></td>
+<td class="c-where" data-l="Where">Onboarding sheet</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">This contradicts the landing FAQ, which answers “Is this real film?” with “Neither. It&#x27;s a simulation of a film negative and print.”</td>
+<td class="c-fix" data-l="Fix">“Film looks built from real film data”.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">35</span><q>Is it AI? … No AI anywhere.</q></td>
+<td class="c-where" data-l="Where">Landing FAQ</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">The bundle has no ML runtime (no ONNX, TensorFlow or model calls). Look Lab is a least-squares solver, and the plan config has aiGrading set to false.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">36</span><q>In January I&#x27;m putting it next to rolls of film I shot, and I&#x27;ll post the comparison, scores and all.</q></td>
+<td class="c-where" data-l="Where">Landing, founder note</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">This is a dated public promise.</td>
+<td class="c-fix" data-l="Fix">Put it on the calendar, or drop “January”.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">37</span><q>Every curve and matrix was checked against colour-science 0.4.7</q></td>
+<td class="c-where" data-l="Where">Technical notes</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">The claim is specific and plausible, but the test suite isn&#x27;t in this build.</td>
+<td class="c-fix" data-l="Fix">Link to the test output.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">38</span><q>Guides for every editor · DJI D-Log M · Apple Log</q></td>
+<td class="c-where" data-l="Where">Help index</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The DJI D-Log M and Apple Log guide links bounce back to Help. The Resolve, Premiere, Final Cut and CapCut links all open the same generic page.</td>
+<td class="c-fix" data-l="Fix">Build the per-app guides (KEISUKE-TASKS P0 #2).</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">39</span><q>Take a Kinora look … with a step-by-step recipe for each.</q></td>
+<td class="c-where" data-l="Where">Editor guides, #/help/editors</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The first recipes are “UGC Ad Cut” and “Podcast Cleanup” (cut silences, Whisper captions), which aren&#x27;t about Kinora. The page also names a competitor (“like Filmbox”). <a class="shot-ref" href="#shot-editors-ugc">See frame</a></td>
+<td class="c-fix" data-l="Fix">Remove the leftover recipes and the competitor name.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">40</span><q>Free FX pack · Film transitions, light leaks, edge burns … Get it free →</q></td>
+<td class="c-where" data-l="Where">Landing §05</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The link opens #/get, which has no FX pack. It&#x27;s a dead end.</td>
+<td class="c-fix" data-l="Fix">Add the download, or remove the card.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">41</span><q>Questions? See Support.</q></td>
+<td class="c-where" data-l="Where">Privacy, Terms and Refunds banners</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">The link points to /help#contact, which the hash router shows as “Page not found”. <a class="shot-ref" href="#shot-help-404">See frame</a></td>
+<td class="c-fix" data-l="Fix">Link to #/help and scroll to Contact.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">42</span><q>.3dl · Fixed 33³ grid only · Creator+ … .lut · 1D · Pro</q></td>
+<td class="c-where" data-l="Where">Help → LUT formats</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">The page uses an old plan name (Creator+). It also disagrees with the plan lists (.3dl on Plus; Pro adds .xmp and .dctl) and with Help (“.cube, .3dl, .look and .dctl”).</td>
+<td class="c-fix" data-l="Fix">Generate the page from the plan config.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">43</span><q>Production Ready · Professional Toolkit · 8/10/12-bit precision · Extract authentic color grading</q></td>
+<td class="c-where" data-l="Where">How Kinora works</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">Generic template copy sits next to careful, honest text on the same page. I didn&#x27;t see an 8/10/12-bit option in export.</td>
+<td class="c-fix" data-l="Fix">Rewrite it in the voice of the Technical notes.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">44</span><q>We count visits with a random ID and no tracking cookies.</q></td>
+<td class="c-where" data-l="Where">Privacy</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">/api/events exists in the bundle. There is no server here, so no calls went out.</td>
+<td class="c-fix" data-l="Fix">Check Do Not Track and GPC handling on live.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">45</span><q>Photos … are never uploaded … unless you use a feature that says so (Look Lab references).</q></td>
+<td class="c-where" data-l="Where">Privacy, first paragraph</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">In this build, Check, Convert and Repair ran locally with no requests. The bundle also contains /api/lut/analyze, /api/lut/convert and /api/lut/optimize.</td>
+<td class="c-fix" data-l="Fix">Confirm the live tools stay local, or name LUT uploads in the policy.</td>
+</tr>
+<tr data-st="bad">
+<td class="c-claim" data-l="Claim"><span class="rid">46</span><q>Kinora is operated by [legal entity name], [address] … governed by the laws of [state or country]</q></td>
+<td class="c-where" data-l="Where">Terms, Privacy, Refunds</td>
+<td class="c-st" data-l="Status"><span class="st st-bad"><span aria-hidden="true">❌</span> Not true, broken or missing</span></td>
+<td class="c-ev" data-l="Evidence">All three legal pages say “Draft — pending legal review” and still contain placeholders, yet the site sells packs and a lifetime deal. <a class="shot-ref" href="#shot-refunds-draft">See frame</a></td>
+<td class="c-fix" data-l="Fix">Founder: form or name the entity, add an address and governing law, name a copyright agent, get counsel review.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">47</span><q>Email us: support@kinorafilm.com</q></td>
+<td class="c-where" data-l="Where">Help, About, Privacy</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">The demo account is you@kinora.app, so two domains are in play.</td>
+<td class="c-fix" data-l="Fix">Pick one domain. Set up the mailbox with SPF and DKIM.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">48</span><q>Shoot ProRAW … · All stocks and RAW in the iPhone app · Log capture in the iPhone app</q></td>
+<td class="c-where" data-l="Where">Landing §01; Plus and Pro lists</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">These are native iPhone app features (TestFlight beta). They aren&#x27;t in this build.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">49</span><q>Every look has a code, a tone strip and its measured DNA</q></td>
+<td class="c-where" data-l="Where">Landing §02</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">Each card shows a code (for example CF-01) and TEMP, CONTRAST, COLOR, GRAIN and GLOW bars. Looks can be sorted by warmest, most grain and so on.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="ok">
+<td class="c-claim" data-l="Claim"><span class="rid">50</span><q>Turn the look dial, set grain by ISO on a click wheel, wind on with the lever</q></td>
+<td class="c-where" data-l="Where">Landing §03</td>
+<td class="c-st" data-l="Status"><span class="st st-ok"><span aria-hidden="true">✅</span> Verified working</span></td>
+<td class="c-ev" data-l="Evidence">The controls render on the landing page. The look dial works in Develop and Shoot. Sounds and haptics settings are under You.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="warn">
+<td class="c-claim" data-l="Claim"><span class="rid">51</span><q>Look and stock names are Kinora&#x27;s own.</q></td>
+<td class="c-where" data-l="Where">Landing credits; Terms §2</td>
+<td class="c-st" data-l="Status"><span class="st st-warn"><span aria-hidden="true">🟡</span> Works with caveats</span></td>
+<td class="c-ev" data-l="Evidence">P-400 Portrait, E-100 Vivid, V-50 Saturated Slide, K-64 Vintage Slide and N-500T map closely onto Portra 400, Ektachrome E100, Velvia 50, Kodachrome 64 and Vision3 500T. The Technical notes cite Kodak datasheets by number. Exported LUT headers carry no brand names.</td>
+<td class="c-fix" data-l="Fix">Founder: trademark check with counsel before paid ads.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">52</span><q>Students and creator-program members get 40% off yearly plans.</q></td>
+<td class="c-where" data-l="Where">Plans; Help</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">This is handled by email, and there is no code path.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="plug">
+<td class="c-claim" data-l="Claim"><span class="rid">53</span><q>Cancel any time in Settings → Manage billing.</q></td>
+<td class="c-where" data-l="Where">Plans</td>
+<td class="c-st" data-l="Status"><span class="st st-plug"><span aria-hidden="true">🔌</span> Needs backend or native</span></td>
+<td class="c-ev" data-l="Evidence">This uses the Stripe customer portal.</td>
+<td class="c-fix" data-l="Fix">None needed.</td>
+</tr>
+<tr data-st="des">
+<td class="c-claim" data-l="Claim"><span class="rid">54</span><q>Borrow a look from the community, drop in your own photo and watch it develop.</q></td>
+<td class="c-where" data-l="Where">Prototype landing (Darkroom)</td>
+<td class="c-st" data-l="Status"><span class="st st-des"><span aria-hidden="true">📐</span> Designed only</span></td>
+<td class="c-ev" data-l="Evidence">The Darkroom feed (For you, Following, Looks), posts, creator profiles, “Use this look” and Remix exist only in the prototype. The v7 build has no community. <a class="shot-ref" href="#shot-prototype">See frame</a></td>
+<td class="c-fix" data-l="Fix">Build order step 5.</td>
+</tr>
+<tr data-st="des">
+<td class="c-claim" data-l="Claim"><span class="rid">55</span><q>A disposable camera for a group: shoot together, see nothing, develop together.</q></td>
+<td class="c-where" data-l="Where">Prototype (Shared Roll)</td>
+<td class="c-st" data-l="Status"><span class="st st-des"><span aria-hidden="true">📐</span> Designed only</span></td>
+<td class="c-ev" data-l="Evidence">Create, invite, lobby, a lab countdown and the contact-sheet reveal are designed only. Shoot → Roll in v7 is solo.</td>
+<td class="c-fix" data-l="Fix">Build order step 4.</td>
+</tr>
+<tr data-st="des">
+<td class="c-claim" data-l="Claim"><span class="rid">56</span><q>Built on this device from your photos&#x27; date, time and GPS. Nothing was uploaded.</q></td>
+<td class="c-where" data-l="Where">Prototype (Trips)</td>
+<td class="c-st" data-l="Status"><span class="st st-des"><span aria-hidden="true">📐</span> Designed only</span></td>
+<td class="c-ev" data-l="Evidence">The map, days, places, “Develop whole trip” and the “Who sees where?” sharing choice are designed only.</td>
+<td class="c-fix" data-l="Fix">Build order step 3.</td>
+</tr>
+<tr data-st="des">
+<td class="c-claim" data-l="Claim"><span class="rid">57</span><q>Home · Darkroom · Shoot · Library · Me, with onboarding: pick your vibe → try it on a photo → account → plan</q></td>
+<td class="c-where" data-l="Where">IA-SPEC; prototype</td>
+<td class="c-st" data-l="Status"><span class="st st-des"><span aria-hidden="true">📐</span> Designed only</span></td>
+<td class="c-ev" data-l="Evidence">v7 ships a different shell and a 3-step onboarding sheet. The prototype&#x27;s plan step repeats the $79 Pro price.</td>
+<td class="c-fix" data-l="Fix">Build order steps 1 and 2.</td>
+</tr>
+<tr data-st="des">
+<td class="c-claim" data-l="Claim"><span class="rid">58</span><q>Kinora Studio: templates, Brag and AI b-roll into one video library</q></td>
+<td class="c-where" data-l="Where">STUDIO-SPEC (/admin/studio)</td>
+<td class="c-st" data-l="Status"><span class="st st-des"><span aria-hidden="true">📐</span> Designed only</span></td>
+<td class="c-ev" data-l="Evidence">#/studio redirects to Look Lab, and #/admin/studio is a 404. Only the Admin growth shell exists.</td>
+<td class="c-fix" data-l="Fix">Build after launch (P2).</td>
+</tr>
+      </tbody>
+    </table>
+    <p class="empty" id="empty" hidden>No claims match. Clear the search or pick another status.</p>
+  </div>
+</section>
+
+<section id="evidence" aria-labelledby="h-ev">
+  <div class="sec-h"><span class="num">03b</span><h2 id="h-ev">Contact sheet</h2></div>
+  <p class="lede">Frames from the running build, taken on the iPhone 15 Pro profile. The &ldquo;See frame&rdquo; links in the table jump here.</p>
+  <div class="sheet"><figure id="shot-welcome-hero"><div class="edge"><span>KINORA</span><span>FR 01</span></div><img src="shots/welcome-hero.jpg" alt="Landing hero: “Free in your browser · no account · photos stay on your device”" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>01</b> Landing hero: “Free in your browser · no account · photos stay on your device”</figcaption></figure><figure id="shot-develop-look"><div class="edge"><span>KINORA</span><span>FR 02</span></div><img src="shots/develop-look.jpg" alt="Develop: N-500T Night Cine on an imported photo, with the 154-look strip" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>02</b> Develop: N-500T Night Cine on an imported photo, with the 154-look strip</figcaption></figure><figure id="shot-dng"><div class="edge"><span>KINORA</span><span>FR 03</span></div><img src="shots/dng.jpg" alt="A 45 MB Pixel 8 Pro DNG, developed in the browser" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>03</b> A 45 MB Pixel 8 Pro DNG, developed in the browser</figcaption></figure><figure id="shot-export-sheet"><div class="edge"><span>KINORA</span><span>FR 04</span></div><img src="shots/export-sheet.jpg" alt="Export sheet: targets for CapCut, Resolve, D-Log M, photo and share" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>04</b> Export sheet: targets for CapCut, Resolve, D-Log M, photo and share</figcaption></figure><figure id="shot-save-blocked"><div class="edge"><span>KINORA</span><span>FR 05</span></div><img src="shots/save-blocked.jpg" alt="Outside claude.ai, saving is blocked" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>05</b> Outside claude.ai, saving is blocked</figcaption></figure><figure id="shot-shoot-nocam"><div class="edge"><span>KINORA</span><span>FR 06</span></div><img src="shots/shoot-nocam.jpg" alt="Shoot with no camera handles it gracefully" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>06</b> Shoot with no camera handles it gracefully</figcaption></figure><figure id="shot-check-excellent"><div class="edge"><span>KINORA</span><span>FR 07</span></div><img src="shots/check-excellent.jpg" alt="Check LUT: banding detected, still scored “Excellent”" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>07</b> Check LUT: banding detected, still scored “Excellent”</figcaption></figure><figure id="shot-lab-error"><div class="edge"><span>KINORA</span><span>FR 08</span></div><img src="shots/lab-error.jpg" alt="Look Lab: Build look throws a timeout error" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>08</b> Look Lab: Build look throws a timeout error</figcaption></figure><figure id="shot-pro-79"><div class="edge"><span>KINORA</span><span>FR 09</span></div><img src="shots/pro-79.jpg" alt="Pro at $79 a year; the store config says $79.99" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>09</b> Pro at $79 a year; the store config says $79.99</figcaption></figure><figure id="shot-editors-ugc"><div class="edge"><span>KINORA</span><span>FR 10</span></div><img src="shots/editors-ugc.jpg" alt="Editor guides open on “UGC Ad Cut” and “Podcast Cleanup”" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>10</b> Editor guides open on “UGC Ad Cut” and “Podcast Cleanup”</figcaption></figure><figure id="shot-help-404"><div class="edge"><span>KINORA</span><span>FR 11</span></div><img src="shots/help-404.jpg" alt="The Support link on the legal pages opens a 404" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>11</b> The Support link on the legal pages opens a 404</figcaption></figure><figure id="shot-refunds-draft"><div class="edge"><span>KINORA</span><span>FR 12</span></div><img src="shots/refunds-draft.jpg" alt="Refund policy: “Draft — pending legal review”" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>12</b> Refund policy: “Draft — pending legal review”</figcaption></figure><figure id="shot-ja-mixed"><div class="edge"><span>KINORA</span><span>FR 13</span></div><img src="shots/ja-mixed.jpg" alt="Japanese mode: the install guide stays in English" width="480" height="804" loading="lazy" decoding="async"><figcaption><b>13</b> Japanese mode: the install guide stays in English</figcaption></figure></div>
+</section>
+
+<section id="strengths" aria-labelledby="h-str">
+  <div class="sec-h"><span class="num">04</span><h2 id="h-str">What we actually do, and don't advertise</h2></div>
+  <p class="lede">These work in the build today and appear in little or none of the marketing copy. Each one could carry a post or an App Store screenshot.</p>
+  <ul class="strengths"><li><h3>Full-size RAW, in a browser tab</h3><p>A 45 MB Pixel 8 Pro DNG developed in about 15 s and exported at 4072 × 3064, with no upload and no install.</p></li><li><h3>It keeps working offline</h3><p>Once the page has loaded, you can cut the network and still import, develop and apply looks.</p></li><li><h3>Exports drop location data</h3><p>The exported JPEG has no EXIF block (so no GPS) but keeps its ICC profile. That&#x27;s a privacy point for travel photos worth saying out loud.</p></li><li><h3>LUTs that explain themselves</h3><p>Every .cube header names its input, its output, the engine version and “colour only”. That makes support far easier.</p></li><li><h3>Real log coverage in Resolve</h3><p>The Technical notes list 14 log encodings: Canon Log 2/3, Panasonic V-Log, RED Log3G10, Nikon N-Log, F-Log2, Apple Log and more, each checked against colour-science. That&#x27;s more than the packs page claims.</p></li><li><h3>Private LUT doctor</h3><p>Check, Convert and Repair ran on the device in this build. A colorist can fix a client&#x27;s LUT without uploading it.</p></li><li><h3>Print Lab push and pull</h3><p>Push and pull are modelled on Kodak&#x27;s published ECN-2 developer times. It&#x27;s a story for film nerds that nobody else tells.</p></li><li><h3>Japanese seasonal looks</h3><p>桜 Sakura, 夏祈り Summer Festival and 紅葉 Maple, with an “in season until Nov 30” clock and a Japanese UI. That&#x27;s a ready-made angle for the note.com launch.</p></li><li><h3>Clip diary</h3><p>Shoot → Reel → Diary keeps one clip a day. That&#x27;s the “1-second series” from KEISUKE-TASKS, already built in.</p></li><li><h3>Looks you can steer</h3><p>Cooler, warmer, softer, punchier, less color and more color nudges jump to a neighbouring look. Pin a look for A/B, paste a recipe code, or import your own .cube.</p></li><li><h3>“Undo phone processing” and film white balance</h3><p>Two controls that explain why phone photos look wrong on film, and fix it. Strong for a short video.</p></li><li><h3>Honest copy where it counts</h3><p>The FAQ says it isn&#x27;t real film, isn&#x27;t AI and doesn&#x27;t read CR3 or NEF yet. Use that tone everywhere.</p></li></ul>
+</section>
+
+<section id="todo" aria-labelledby="h-todo">
+  <div class="sec-h"><span class="num">05</span><h2 id="h-todo">What we need to do</h2></div>
+  <p class="lede"><b>Founder</b> covers accounts, legal, Apple and the domain. <b>Build</b> covers code.</p>
+  <div class="prio prio-p0"><div class="prio-h"><span class="prio-tag">P0</span><span class="prio-l">Before posting or launch</span><span class="prio-n">7 items</span></div><ol class="todo"><li><div class="todo-h"><span class="owner o-both">Founder + Build</span><h3>Make every price agree</h3></div><p>Pro yearly is $79 on the web and $79.99 in the store config. The packs are $24 and $49 on the web and $24.99 and $49.99 in the store. Yen and the 38% saving show in Japanese while checkout charges USD. Decide the prices, set them in App Store Connect and Stripe, and print them from one source.</p></li><li><div class="todo-h"><span class="owner o-founder">Founder</span><h3>Take the legal pages out of draft</h3></div><p>Terms, Privacy and Refunds carry “Draft — pending legal review” plus [legal entity], [address] and [state or country] placeholders. Name the entity, the governing law and a copyright agent, and get counsel review before the Founder lifetime deal or any pack goes on sale.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Remove the claims that aren&#x27;t true</h3></div><p>“Real film looks” (onboarding), “every log camera” (packs), “Turn a .cube into .3dl, .look, .dctl” (tools index) and “up to six looks” (Home). Rewrite each line to match the FAQ&#x27;s honest tone.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Fix the dead ends on paid paths</h3></div><p>The Free FX pack card links to /get, which has no FX pack. Support on the legal pages opens a 404 (/help#contact). The DJI D-Log M and Apple Log guides bounce back to Help.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Fix Look Lab in the shareable build</h3></div><p>Build look throws “n0(...).timeout is not a function”. Look Lab is billed as the flagship, so any posted preview link shows a crash. Fix the shim, or show a clear “needs the live site” state.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Clean the editor guides</h3></div><p>Remove the “UGC Ad Cut” and “Podcast Cleanup” recipes and the “like Filmbox” line. Point each editor link to its own section.</p></li><li><div class="todo-h"><span class="owner o-founder">Founder</span><h3>Trademark check on look names</h3></div><p>Get counsel&#x27;s view on names that echo Kodak and Fuji stocks (P-400, E-100, V-50, K-64, N-500T) before any paid ads or the App Store listing.</p></li></ol></div><div class="prio prio-p1"><div class="prio-h"><span class="prio-tag">P1</span><span class="prio-l">Before beta</span><span class="prio-n">14 items</span></div><ol class="todo"><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Make LUT check scores honest</h3></div><p>Detected banding should pull the score below “Excellent”.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Use one picks list</h3></div><p>48 on Looks against 36 in Develop and Shoot, and Cinematic 20 against 8.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Fix stale page titles</h3></div><p>Privacy, Settings, About and the help pages keep the title “Cine Print pack · Kinora” after you visit that pack. That&#x27;s bad for tabs, history and SEO.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Check the admin gate on the server</h3></div><p>#/admin opens in the preview for the demo user. Confirm the live API refuses non-admins, and drop server-only code (pair solver, admin) from the public bundle.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Deliver a bare .cube, not a .zip</h3></div><p>CapCut on a phone can&#x27;t unzip easily. Keep the zip only for multi-file packs.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Translate the guides and legal pages to Japanese</h3></div><p>Install LUTs, Privacy, Terms, About and Technical are in English under 日本語. This matters before the note.com launch.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Split the first load</h3></div><p>index.html is 3.6 MB (1.05 MB gzipped), all inline. First paint is 1.2 s on localhost and 5.8 s on simulated 4G with a 4× slower CPU. Ship the landing page on its own and lazy-load the engine.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Accessibility pass</h3></div><p>16 icon-only links on Help have no accessible name. Store-page footer links (Help, Refunds, Terms, Privacy, Try free) are under 24 px tall. App pages stay light when the phone is in dark mode.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Time video export on real phones</h3></div><p>Free promises 15 s at 1080p and Plus promises 4K. Measure both on an iPhone and a mid-range Android, and put the results in Help.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Check the LUT tools&#x27; privacy on live</h3></div><p>If /api/lut/* is ever called, the privacy policy must say that LUT files leave the device.</p></li><li><div class="todo-h"><span class="owner o-founder">Founder</span><h3>Use one domain and a working support inbox</h3></div><p>kinorafilm.com against kinora.app. Set up SPF and DKIM so pack and receipt emails arrive.</p></li><li><div class="todo-h"><span class="owner o-founder">Founder</span><h3>Apple and store setup</h3></div><p>Apple Developer account, IAP products that match the web prices, RevenueCat keys, TestFlight group, and an App Store privacy label that matches “no photo upload”.</p></li><li><div class="todo-h"><span class="owner o-founder">Founder</span><h3>Shoot the Blackmagic Camera test</h3></div><p>Three Apple Log clips with the Kinora LUT as the monitoring LUT (KEISUKE P0 #3). They become guide screenshots and an honest before/after.</p></li><li><div class="todo-h"><span class="owner o-both">Founder + Build</span><h3>Publish the validation kit</h3></div><p>“Measured accuracy” appears on every pack. Make the kit downloadable and post one results table.</p></li></ol></div><div class="prio prio-p2"><div class="prio-h"><span class="prio-tag">P2</span><span class="prio-l">Later</span><span class="prio-n">4 items</span></div><ol class="todo"><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Regenerate the LUT formats and How it works pages</h3></div><p>Generate both from the plan config and the Technical notes, and drop the template phrases (“Production Ready”, “8/10/12-bit”).</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Look of the month and season shelves</h3></div><p>KEISUKE P1 #4 and #5. Most of the seasonal looks already exist.</p></li><li><div class="todo-h"><span class="owner o-founder">Founder</span><h3>Keep the January film comparison</h3></div><p>It&#x27;s a dated public promise on the landing page. Do it, or soften the date.</p></li><li><div class="todo-h"><span class="owner o-build">Build</span><h3>Studio library, then templates</h3></div><p>STUDIO-SPEC steps 1 and 2: the upload library first, then the before/after wipe template.</p></li></ol></div>
+</section>
+
+<section id="designed" aria-labelledby="h-des">
+  <div class="sec-h"><span class="num">06</span><h2 id="h-des">Designed, not built</h2></div>
+  <p class="lede">The community prototype and IA-SPEC describe a bigger Kinora: Make &rarr; Keep &rarr; Share. None of it is in the v7 build. The order below starts with what runs on the device and saves the server-heavy, moderated parts for last.</p>
+  <div class="build">
+    <ol class="steps"><li><div class="b-n">1</div><div class="b-b"><h3>New shell and onboarding</h3><p>Five tabs (Home, Darkroom, Shoot, Library, Me), the “pick your vibe → try on a photo → lazy account → plan” flow, and Search. Mostly front-end: accounts already exist.</p><span class="needs">Front-end only</span></div></li><li><div class="b-n">2</div><div class="b-b"><h3>Library</h3><p>Photos, Rolls, Looks and Exports stored on the device, with multi-select to batch-apply a look. Trips and rolls build on it.</p><span class="needs">On device</span></div></li><li><div class="b-n">3</div><div class="b-b"><h3>Trips</h3><p>Read EXIF date and GPS on the device, cluster into days and places, draw the map, “Develop whole trip”, and share at city level by default. Only the share link needs the server.</p><span class="needs">On device + share link</span></div></li><li><div class="b-n">4</div><div class="b-b"><h3>Shared Roll</h3><p>Create, invite, lobby, a timed develop and a contact-sheet reveal. Needs rooms, invite codes, storage and push notifications.</p><span class="needs">Server + push</span></div></li><li><div class="b-n">5</div><div class="b-b"><h3>Darkroom community</h3><p>Feed, posts, creator profiles, “Use this look” and Remix. Needs moderation, reporting, UGC terms and a DMCA agent, so the legal P0 must be done first.</p><span class="needs">Server + moderation + legal</span></div></li><li><div class="b-n">6</div><div class="b-b"><h3>Creator stats and earnings</h3><p>Uses of my looks, creator codes and payouts. Comes last, because money to creators needs tax and payout setup.</p><span class="needs">Server + payouts</span></div></li></ol>
+    <figure class="proto"><img src="shots/prototype.jpg" alt="Prototype screens: Darkroom feed, a post, a creator profile, a look page, Shared Roll creation, lobby, countdown and contact sheet" width="1000" height="614" loading="lazy" decoding="async"><figcaption>Prototype (community/index.html): Darkroom feed, post, creator profile, look page, then Shared Roll from load to contact sheet. The prototype's Trips screens follow the same style.</figcaption>
+    <p class="also"><b>Also designed, smaller:</b> &ldquo;Guess the stock&rdquo; quiz, Look of the month (Plus), season shelves, Kinora Studio video portal (STUDIO-SPEC), and input-labelled pack folders with a README per input (KEISUKE P0 #1).</p></figure>
+  </div>
+</section>
+
+<footer>
+  <span>Sources: kinora-web v7 build, community prototype (index.html and tools.js), IA-SPEC.md, STUDIO-SPEC.md, KEISUKE-TASKS.md.</span>
+  <span>Method: static server, Playwright with Chromium as an iPhone 15 Pro, network logging on every step. Exports were captured by standing in for the host's save bridge, and the files were inspected byte by byte.</span>
+</footer>
+</div>
+
+<script>
+(function(){
+  var rows=[].slice.call(document.querySelectorAll('#rows tr'));
+  var chips=[].slice.call(document.querySelectorAll('.fchip'));
+  var q=document.getElementById('q'), count=document.getElementById('count'), empty=document.getElementById('empty');
+  var f='all';
+  function apply(){
+    var term=(q.value||'').trim().toLowerCase(), n=0;
+    rows.forEach(function(r){
+      var ok=(f==='all'||r.getAttribute('data-st')===f)&&(!term||r.textContent.toLowerCase().indexOf(term)>-1);
+      r.hidden=!ok; if(ok)n++;
+    });
+    empty.hidden=n!==0;
+    count.textContent=(n===rows.length?'Showing all ':'Showing '+n+' of ')+rows.length+' claims';
+  }
+  chips.forEach(function(c){c.addEventListener('click',function(){
+    f=c.getAttribute('data-f');
+    chips.forEach(function(x){var on=x===c;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on?'true':'false');});
+    apply();
+  });});
+  q.addEventListener('input',apply);
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a.shot-ref'); if(!a)return;
+    var el=document.querySelector(a.getAttribute('href')); if(!el)return;
+    e.preventDefault(); el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
+    el.querySelectorAll('img')[0].style.outline='3px solid var(--lcd-ink)';
+    setTimeout(function(){el.querySelectorAll('img')[0].style.outline='';},1800);
+  });
+})();
+</script>
+
+</body></html>

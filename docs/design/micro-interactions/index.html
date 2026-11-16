@@ -1,0 +1,923 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
+<title>Kinora Micro-interactions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Inter:wght@200;300;400;500;600&display=swap">
+<style>
+/* Layout: a bench of instrument cards grouped by app screen; paper page, dark editor stages, one amber accent. */
+:root {
+  --paper: #F4F3EF;
+  --surface: #FAF9F6;
+  --ink: #111110;
+  --fg: #111110;
+  --muted: #5C5A53;
+  --line: #DAD7CE;
+  --lcd: #D4D0C4;
+  --lcd-ink: #26251F;
+  --amber: #FF9A3C;
+  --on-amber: #1A1007;
+  --amber-text: #A0460C;
+  --amber-soft: rgba(255, 154, 60, .38);
+  --editor: #161614;
+  --editor-2: #22211E;
+  --editor-fg: #ECEAE4;
+  --editor-mute: #9A968B;
+  --editor-line: #34332E;
+  --flash: #FFF8EE;
+  --glare: rgba(255, 255, 255, .55);
+  --engrave: 0 1px 0 rgba(255, 255, 255, .7);
+  --focus: #A0460C;
+  --code-bg: #ECEAE4;
+  --solid: #111110;
+  --on-solid: #F4F3EF;
+
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-label: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", ui-sans-serif, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Motion tokens: short, physical, camera-like */
+  --k-detent: 90ms;
+  --k-shutter: 160ms;
+  --k-morph: 220ms;
+  --k-advance: 240ms;
+  --k-ring: 600ms;
+  --k-glare: 700ms;
+  --ease-out: cubic-bezier(.2, 0, 0, 1);
+  --ease-detent: cubic-bezier(.3, 1.5, .5, 1);
+  --radius-pill: 28px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0E0E0D; --surface: #161614; --fg: #ECEAE4; --muted: #A19D92; --line: #2C2B27;
+    --lcd: #2A2924; --lcd-ink: #D4D0C4; --amber-text: #FFB066; --amber-soft: rgba(255, 154, 60, .3);
+    --editor: #050505; --editor-2: #1C1B19; --editor-line: #302F2A;
+    --engrave: 0 -1px 0 rgba(0, 0, 0, .7); --focus: #FF9A3C; --code-bg: #1C1B19; --glare: rgba(255, 255, 255, .4); --solid: #ECEAE4; --on-solid: #111110;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0E0E0D; --surface: #161614; --fg: #ECEAE4; --muted: #A19D92; --line: #2C2B27;
+  --lcd: #2A2924; --lcd-ink: #D4D0C4; --amber-text: #FFB066; --amber-soft: rgba(255, 154, 60, .3);
+  --editor: #050505; --editor-2: #1C1B19; --editor-line: #302F2A;
+  --engrave: 0 -1px 0 rgba(0, 0, 0, .7); --focus: #FF9A3C; --code-bg: #1C1B19; --glare: rgba(255, 255, 255, .4); --solid: #ECEAE4; --on-solid: #111110;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--fg);
+  font: 400 15px/1.55 var(--font-ui);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 200ms, color 200ms;
+}
+.wrap { max-width: 1160px; margin: 0 auto; display: grid; gap: 56px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.stage.dark :focus-visible { outline-color: var(--amber); }
+
+.eng { font: 600 12px/1 var(--font-label); text-transform: uppercase; letter-spacing: .14em; color: var(--muted); text-shadow: var(--engrave); }
+
+/* Header */
+header.top { display: grid; gap: 18px; }
+header.top h1 { margin: 0; font-weight: 200; font-size: clamp(34px, 6vw, 56px); line-height: 1.04; letter-spacing: -.02em; text-wrap: balance; }
+header.top p { margin: 0; max-width: 64ch; color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--surface); font: 500 13px var(--font-ui); color: var(--fg); }
+button.chip { cursor: pointer; }
+button.chip[aria-pressed="true"] { background: var(--solid); color: var(--on-solid); border-color: var(--solid); }
+:root[data-theme="dark"] button.chip[aria-pressed="true"] { background: var(--amber); color: var(--on-amber); border-color: var(--amber); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.chip[aria-pressed="true"] { background: var(--amber); color: var(--on-amber); border-color: var(--amber); } }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.dot.ok { background: var(--amber); }
+
+/* Sections + grid */
+section.screen { display: grid; gap: 18px; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.sec-head h2 { margin: 0; font-weight: 300; font-size: 28px; letter-spacing: -.01em; }
+.sec-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 60ch; }
+.grid { display: grid; grid-template-columns: 1fr; gap: 14px; grid-auto-flow: row dense; }
+@media (min-width: 640px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wide, .full { grid-column: span 2; } }
+@media (min-width: 980px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .full { grid-column: 1 / -1; } }
+
+.card { min-width: 0; display: grid; gap: 12px; align-content: start; padding: 14px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card h3 { margin: 0; font: 600 13px/1.2 var(--font-label); letter-spacing: .14em; text-transform: uppercase; color: var(--fg); text-shadow: var(--engrave); }
+.replay { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 12px var(--font-label); letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+.replay:hover { color: var(--fg); border-color: var(--muted); }
+.replay svg { width: 14px; height: 14px; }
+.act { margin: 0; font-weight: 500; font-size: 15px; }
+.note { margin: 0; font-size: 13.5px; color: var(--muted); max-width: 62ch; }
+.note b { color: var(--amber-text); font-weight: 600; }
+.readout { justify-self: start; max-width: 100%; padding: 5px 10px; border-radius: 8px; background: var(--lcd); color: var(--lcd-ink); font: 300 12.5px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; letter-spacing: .01em; min-height: 26px; overflow-wrap: anywhere; }
+
+.stage { position: relative; min-height: 140px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 22px 16px; border-radius: 18px; overflow: hidden; background: var(--paper); border: 1px solid var(--line); }
+.stage.dark { background: var(--editor); color: var(--editor-fg); border-color: var(--editor-line); }
+
+/* Buttons */
+.kb { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--radius-pill); border: 1px solid transparent; font: 500 15px/1 var(--font-ui); cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; transition: background-color 160ms, color 160ms, border-color 160ms, transform var(--k-detent) var(--ease-out), translate 220ms var(--ease-detent); touch-action: manipulation; }
+.kb:active { transform: scale(.97); }
+.kb.ghost { background: var(--editor-2); color: var(--editor-fg); border-color: var(--editor-line); }
+.kb.ghost:hover { border-color: var(--editor-mute); }
+.kb.amber { background: var(--amber); color: var(--on-amber); }
+.kb.ink { background: var(--solid); color: var(--on-solid); }
+.kb.outline { background: transparent; color: var(--fg); border-color: var(--fg); }
+.kb.icon { width: 44px; padding: 0; }
+.kb .lbl { display: inline-block; white-space: nowrap; }
+.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.i * { transform-box: fill-box; transform-origin: center; }
+
+/* Morph: two stacked icons */
+.sw { display: inline-grid; width: 20px; height: 20px; flex: none; }
+.sw > svg { grid-area: 1 / 1; transition: opacity var(--k-morph) var(--ease-out), transform var(--k-morph) var(--ease-detent); }
+.sw > .b { opacity: 0; transform: scale(.4) rotate(-40deg); }
+.on .sw > .a { opacity: 0; transform: scale(.4) rotate(40deg); }
+.on .sw > .b { opacity: 1; transform: none; }
+.draw { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 260ms var(--ease-out) 90ms; }
+.on .draw { stroke-dashoffset: 0; }
+[data-ix="export"].on .sw > .a { transform: translateY(10px) scale(.8); }
+[data-ix="share"].on .sw > .a { transform: translate(10px, -10px) scale(.7); }
+.kb.on[data-ix="export"], .kb.on[data-ix="share"], .kb.on[data-ix="copy"] { border-color: var(--amber); }
+.pulse { animation: kpulse 700ms ease-in-out infinite; }
+@keyframes kpulse { 0% { box-shadow: 0 0 0 0 var(--amber-soft); } 100% { box-shadow: 0 0 0 10px transparent; } }
+
+/* Fill toggles */
+.fillable path { fill: transparent; transition: fill 200ms var(--ease-out), stroke 200ms; }
+[aria-pressed="true"] .fillable path { fill: var(--amber); stroke: var(--amber); }
+.kb[aria-pressed="true"].ghost { border-color: var(--amber); }
+
+.ring { position: absolute; inset: -1px; border-radius: inherit; border: 2px solid var(--amber); pointer-events: none; }
+
+/* Hold to compare photo */
+.photo { width: 120px; aspect-ratio: 4 / 3; max-width: 100%; border-radius: 10px; background: linear-gradient(165deg, #2B3542 0%, #6E5A4A 38%, #D98C45 58%, #F2D3A2 72%, #3A2A20 100%); transition: filter 160ms var(--ease-out); filter: contrast(1.12) saturate(1.25); position: relative; }
+.photo.before { filter: contrast(.85) saturate(.45) brightness(1.04); }
+.photo span { position: absolute; left: 6px; bottom: 6px; padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #F4F3EF; font: 600 10px var(--font-label); letter-spacing: .12em; text-transform: uppercase; }
+
+/* Shoot */
+.vf { position: absolute; inset: 12px; pointer-events: none; }
+.vf i { position: absolute; width: 14px; height: 14px; border: 0 solid var(--editor-mute); }
+.vf i:nth-child(1) { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; }
+.vf i:nth-child(2) { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; }
+.vf i:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+.vf i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+.flash { position: absolute; inset: 0; background: var(--flash); opacity: 0; pointer-events: none; }
+.shutter { position: relative; width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--editor-fg); background: transparent; padding: 5px; cursor: pointer; }
+.shutter .core { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--editor-fg); }
+.lcd { display: grid; gap: 2px; padding: 6px 10px; border-radius: 8px; background: var(--lcd); color: var(--lcd-ink); text-align: center; min-width: 58px; }
+.lcd b { font: 200 26px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.lcd small { font: 600 10px var(--font-label); letter-spacing: .14em; text-transform: uppercase; }
+.ticks { display: inline-flex; gap: 6px; }
+.ticks i { width: 4px; height: 16px; border-radius: 2px; background: var(--editor-line); transition: background-color var(--k-detent); }
+.ticks i.lit { background: var(--amber); }
+.arr-w { display: inline-flex; overflow: hidden; width: 30px; height: 20px; }
+.bell { transform-origin: 50% 12%; }
+
+/* Looks */
+.code { font: 400 13px var(--font-mono); padding: 8px 12px; border-radius: 10px; background: var(--editor-2); border: 1px dashed var(--editor-line); color: var(--editor-fg); letter-spacing: .04em; user-select: all; }
+.look { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: var(--radius-pill); background: var(--editor-2); border: 1px solid var(--editor-line); font-size: 13px; }
+.look i { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #D98C45, #6E5A4A); }
+.kb.armed { background: var(--editor-fg); color: var(--editor); border-color: var(--amber); }
+.search { display: inline-flex; align-items: center; height: 44px; width: 44px; max-width: 100%; border-radius: var(--radius-pill); border: 1px solid var(--editor-line); background: var(--editor-2); transition: width 260ms var(--ease-detent), border-color 160ms; overflow: hidden; }
+.search.open { width: 260px; border-color: var(--amber); }
+.search .kb { flex: none; border: 0; background: transparent; color: var(--editor-fg); }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--editor-fg); font: 400 15px var(--font-ui); outline: none; padding: 0 14px 0 2px; opacity: 0; transition: opacity 160ms 80ms; }
+.search.open input { opacity: 1; }
+.search input::placeholder { color: var(--editor-mute); }
+.search:focus-within { outline: 2px solid var(--amber); outline-offset: 3px; }
+.search .kb:focus-visible { outline: none; }
+.lock .body { transition: fill 200ms; fill: transparent; }
+.lock .shackle { transition: transform var(--k-morph) var(--ease-detent); }
+.on .lock .shackle { transform: translateY(-3.5px); }
+.on .lock .body { fill: var(--amber); stroke: var(--amber); }
+
+/* CTAs */
+.clip { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.glare { position: absolute; top: -10%; bottom: -10%; left: 0; width: 38%; background: linear-gradient(100deg, transparent, var(--glare) 50%, transparent); transform: translateX(-140%) skewX(-20deg); }
+.kb.amber .glare { --glare: rgba(255, 255, 255, .6); }
+.spk { position: absolute; width: 12px; height: 12px; fill: var(--amber); stroke: none; pointer-events: none; transform: scale(0); }
+.kb.amber .spk { fill: var(--amber-text); }
+.cta-stage { gap: 14px; }
+.hl { margin: 0; font-weight: 200; font-size: clamp(32px, 6vw, 60px); line-height: 1.08; letter-spacing: -.025em; text-wrap: balance; }
+.hl .w { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .06em; }
+.hl .w > span { display: inline-block; }
+.hl em { font-style: normal; color: var(--amber-text); }
+
+/* Settings */
+.gear-c { stroke-linecap: butt; }
+.setpanel { margin: 0; padding: 8px 12px; list-style: none; border-radius: 12px; background: var(--editor-2); border: 1px solid var(--editor-line); font-size: 13px; display: grid; gap: 4px; }
+.tm .bite { transition: transform 300ms var(--ease-detent); transform: translate(9px, -9px); }
+.tm .sun { transition: transform 300ms var(--ease-detent); }
+.tm .rays { transition: transform 260ms var(--ease-out), opacity 200ms; }
+[aria-pressed="true"] .tm .bite { transform: none; }
+[aria-pressed="true"] .tm .sun { transform: scale(1.5); }
+[aria-pressed="true"] .tm .rays { transform: scale(.3) rotate(45deg); opacity: 0; }
+.vol .waves path { transition: opacity 180ms, transform 220ms var(--ease-out); }
+.vol .waves path:nth-child(2) { transition-delay: 40ms; }
+[aria-pressed="false"] .vol .waves path { opacity: 0; transform: translateX(-4px) scale(.5); }
+.vol .mute { opacity: 0; transform: scale(.3); transition: opacity 180ms, transform 220ms var(--ease-detent); }
+[aria-pressed="false"] .vol .mute { opacity: 1; transform: none; }
+
+/* Integration section */
+.howto { display: grid; gap: 18px; }
+@media (min-width: 980px) { .howto { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+.howto > div { min-width: 0; display: grid; gap: 14px; }
+.howto p, .howto li { max-width: 64ch; }
+.howto p { margin: 0; }
+.howto ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.howto code { font: 400 13px var(--font-mono); background: var(--code-bg); padding: 1px 5px; border-radius: 5px; }
+pre { margin: 0; overflow-x: auto; padding: 16px; border-radius: 16px; background: var(--editor); color: var(--editor-fg); border: 1px solid var(--editor-line); font: 400 12.5px/1.6 var(--font-mono); }
+pre code { background: none !important; padding: 0 !important; color: inherit; }
+pre .c { color: var(--editor-mute); }
+pre .k { color: var(--amber); }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th { font: 600 12px var(--font-label); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+td:nth-child(2) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+td code { white-space: nowrap; }
+footer { color: var(--muted); font-size: 13px; }
+
+/* Reduced motion: motion becomes a quick opacity/colour change */
+.rm *, .rm *::before, .rm *::after { transition-property: opacity, color, background-color, border-color, fill, stroke, filter !important; transition-duration: 120ms !important; transition-delay: 0ms !important; animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-property: opacity, color, background-color, border-color, fill, stroke, filter !important; transition-duration: 120ms !important; transition-delay: 0ms !important; animation: none !important; }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <span class="eng">Kinora · Safelight Instrument</span>
+    <h1>Button micro-interactions</h1>
+    <p>Twenty-three real Kinora controls, grouped by the screen they live on. Each one moves the way a camera part moves: a detent, a shutter, a lever. Press anything, or use Replay on a card. Everything works from the keyboard.</p>
+    <div class="bar">
+      <button class="chip" id="rm-toggle" type="button" aria-pressed="false">Preview reduced motion</button>
+      <span class="chip"><span class="dot" id="hap-dot"></span><span id="hap-status">Checking vibration support…</span></span>
+    </div>
+    <p style="font-size:13px">Haptics on this page use <code style="font:13px var(--font-mono)">navigator.vibrate</code>, a web stand-in for native iOS haptics (UIImpactFeedbackGenerator). iOS Safari ignores it; Android Chrome supports it.</p>
+  </header>
+
+  <div id="live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- ========== DEVELOP ========== -->
+  <section class="screen" aria-labelledby="h-develop">
+    <div class="sec-head"><h2 id="h-develop">Develop</h2><p>The editor. Dark surface, the photo is the hero, controls stay quiet until touched.</p></div>
+    <div class="grid">
+
+      <article class="card" data-replay="click">
+        <div class="card-head"><h3>Morph + pulse</h3><button class="replay" type="button" aria-label="Replay Export interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="export" aria-label="Export photo">
+            <span class="sw" aria-hidden="true">
+              <svg class="i a" viewBox="0 0 24 24"><path d="M12 4v10"/><path d="M7.5 9.5 12 14l4.5-4.5"/><path d="M5 19h14"/></svg>
+              <svg class="i b" viewBox="0 0 24 24"><path class="draw" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </span><span class="lbl">Export</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Ready · JPEG 4032 × 3024</div>
+        <p class="act">Export</p>
+        <p class="note"><b>Develop › top-right action.</b> Pulses while the full-res frame develops, then the arrow drops into the tray and a check draws, so nobody taps twice.</p>
+      </article>
+
+      <article class="card" data-replay="click">
+        <div class="card-head"><h3>Morph to sent</h3><button class="replay" type="button" aria-label="Replay Share interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="share" aria-label="Share photo">
+            <span class="sw" aria-hidden="true">
+              <svg class="i a" viewBox="0 0 24 24"><path d="M4.5 11.5 20 4l-5.5 16-3.2-6.3z"/><path d="M11.3 13.7 20 4"/></svg>
+              <svg class="i b" viewBox="0 0 24 24"><path class="draw" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </span><span class="lbl">Share</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Roll 07 · frame 12</div>
+        <p class="act">Share</p>
+        <p class="note"><b>Develop › share button.</b> The plane leaves the frame up and to the right, then a check: the link is ready to paste.</p>
+      </article>
+
+      <article class="card" data-replay="twice">
+        <div class="card-head"><h3>Color morph · fill</h3><button class="replay" type="button" aria-label="Replay Favorite look interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <span class="look"><i></i>Portra Warm</span>
+          <button class="kb ghost icon" type="button" data-ix="fill" data-ring="1" aria-label="Favorite look" aria-pressed="false" data-on="Portra Warm added to favorites" data-off="Removed from favorites">
+            <svg class="i fillable" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Not a favorite</div>
+        <p class="act">Favorite look</p>
+        <p class="note"><b>Develop › look strip.</b> The star fills amber with a small pop, so favorites stand out when you scroll the strip.</p>
+      </article>
+
+      <article class="card wide" data-replay="hold">
+        <div class="card-head"><h3>Morph · eye, press and hold</h3><button class="replay" type="button" aria-label="Replay Hold to compare interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <div class="photo" id="photo" role="img" aria-label="Sample photo, sunset over a harbour"><span id="photo-tag">Edit</span></div>
+          <button class="kb ghost" type="button" data-ix="hold" aria-label="Hold to compare with original" aria-pressed="false">
+            <span class="sw" aria-hidden="true">
+              <svg class="i a" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="i b" viewBox="0 0 24 24"><path d="M3 10c2.5 3 5.5 4.5 9 4.5s6.5-1.5 9-4.5"/><path d="M6.5 13.4 5 15.8M12 14.5v2.8M17.5 13.4l1.5 2.4"/></svg>
+            </span><span class="lbl">Hold to compare</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Showing your edit</div>
+        <p class="act">Hold to compare</p>
+        <p class="note"><b>Develop › over the photo, bottom left.</b> Press and hold (or hold Space) to see the original; let go to return. The eye closes while you look at the unedited frame.</p>
+      </article>
+
+      <article class="card" data-replay="twice">
+        <div class="card-head"><h3>Magnetic + expand ring</h3><button class="replay" type="button" aria-label="Replay Pin for A/B interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="pin" aria-label="Pin this edit as A" aria-pressed="false" data-lon="Pinned A" data-loff="Pin as A" data-on="Edit pinned as A. Make a change, then compare." data-off="Pin removed">
+            <svg class="i fillable" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg><span class="lbl">Pin as A</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">A: none · B: live edit</div>
+        <p class="act">Pin for A/B</p>
+        <p class="note"><b>Develop › compare mode.</b> Leans toward the pointer on desktop so the target feels bigger; the ring confirms the pin.</p>
+      </article>
+
+      <article class="card wide" data-replay="undo">
+        <div class="card-head"><h3>Rotate arc · detent</h3><button class="replay" type="button" aria-label="Replay Undo and Redo interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost icon" type="button" data-ix="undo" aria-label="Undo">
+            <svg class="i arc" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+          </button>
+          <div class="lcd" aria-hidden="true"><b id="hist">09</b><small>of 12</small></div>
+          <button class="kb ghost icon" type="button" data-ix="redo" aria-label="Redo">
+            <svg class="i arc" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Step 9 of 12 · Grain +18</div>
+        <p class="act">Undo / Redo</p>
+        <p class="note"><b>Develop › toolbar.</b> The arc nudges one detent in the direction of travel and springs back; the LCD shows where you are in history. At either end it shakes instead.</p>
+      </article>
+
+      <article class="card" data-replay="click">
+        <div class="card-head"><h3>Rotate · full turn back</h3><button class="replay" type="button" aria-label="Replay Reset interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="reset" aria-label="Reset all adjustments">
+            <svg class="i rot" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg><span class="lbl">Reset</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true" id="adj">EXP +0.7 · CON +12 · GRAIN 18</div>
+        <p class="act">Reset adjustments</p>
+        <p class="note"><b>Develop › adjustments panel header.</b> One counter-clockwise turn reads as "back to zero"; the values zero out as it lands.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========== SHOOT ========== -->
+  <section class="screen" aria-labelledby="h-shoot">
+    <div class="sec-head"><h2 id="h-shoot">Shoot</h2><p>The camera. The fastest, most physical feedback in the app.</p></div>
+    <div class="grid">
+
+      <article class="card wide" data-replay="click">
+        <div class="card-head"><h3>Expand ring + flash</h3><button class="replay" type="button" aria-label="Replay Shutter interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark" style="min-height:170px">
+          <div class="vf" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <button class="shutter" type="button" data-ix="shutter" aria-label="Take photo"><span class="core"></span></button>
+          <div class="lcd" aria-hidden="true"><b id="exp">24</b><small>Exp left</small></div>
+          <div class="flash" aria-hidden="true"></div>
+        </div>
+        <div class="readout" aria-hidden="true">Kodak Gold 200 · 24 exposures</div>
+        <p class="act">Shutter</p>
+        <p class="note"><b>Shoot › bottom centre.</b> The leaf closes, a ring expands and a 160 ms flash fills the viewfinder; the counter counts down like a real roll.</p>
+      </article>
+
+      <article class="card" data-replay="twice">
+        <div class="card-head"><h3>Ring · bell</h3><button class="replay" type="button" aria-label="Replay Lab time notification interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="bell" aria-label="Tell me when it's ready" aria-pressed="false" data-lon="We'll tell you" data-loff="Tell me when it's ready" data-on="Notification set for Roll 07" data-off="Notification off">
+            <svg class="i bell fillable" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="lbl">Tell me when it's ready</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Lab time · 02:40 left</div>
+        <p class="act">Lab-time bell</p>
+        <p class="note"><b>Shoot › Lab time sheet.</b> While a roll develops, the bell swings once when you opt in to a ready notification.</p>
+      </article>
+
+      <article class="card wide" data-replay="click">
+        <div class="card-head"><h3>Slide arrow · 3-detent ratchet</h3><button class="replay" type="button" aria-label="Replay Film advance interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="advance" aria-label="Advance film">
+            <span class="lbl">Advance</span><span class="arr-w" aria-hidden="true"><svg class="i arr" viewBox="0 0 24 24"><path d="M3 12h13"/><path d="m11 7 5 5-5 5"/></svg></span>
+          </button>
+          <span class="ticks" aria-hidden="true"><i></i><i></i><i></i></span>
+          <div class="lcd" aria-hidden="true"><b id="frame">07</b><small>Frame</small></div>
+        </div>
+        <div class="readout" aria-hidden="true">Lever ready</div>
+        <p class="act">Film advance</p>
+        <p class="note"><b>Shoot › after each frame on manual-advance stocks.</b> Three detents, three lit ticks and three haptic taps, like a thumb lever winding on.</p>
+      </article>
+
+      <article class="card" data-replay="click">
+        <div class="card-head"><h3>Rotate morph · flip</h3><button class="replay" type="button" aria-label="Replay Camera flip interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="flip" aria-label="Use front camera" aria-pressed="false">
+            <svg class="i flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><path d="M9 13.5a3 3 0 0 1 5.3-1.9"/><path d="M15 13.5a3 3 0 0 1-5.3 1.9"/><path d="M14.6 9.8v1.9h-1.9M9.4 17.2v-1.9h1.9"/></svg><span class="lbl">Rear</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Rear camera · 26 mm</div>
+        <p class="act">Camera flip</p>
+        <p class="note"><b>Shoot › top right.</b> The icon flips on its vertical axis and the label changes at the midpoint, when the icon is edge-on.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========== LOOKS ========== -->
+  <section class="screen" aria-labelledby="h-looks">
+    <div class="sec-head"><h2 id="h-looks">Looks</h2><p>The library of film looks: browse, save, share recipe codes, unlock Plus looks.</p></div>
+    <div class="grid">
+
+      <article class="card" data-replay="click">
+        <div class="card-head"><h3>Morph · copy to check</h3><button class="replay" type="button" aria-label="Replay Copy recipe code interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <code class="code" id="recipe">KNR-P400-W2G18</code>
+          <button class="kb ghost" type="button" data-ix="copy" aria-label="Copy recipe code">
+            <span class="sw" aria-hidden="true">
+              <svg class="i a" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
+              <svg class="i b" viewBox="0 0 24 24"><path class="draw" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </span><span class="lbl">Copy</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Recipe code</div>
+        <p class="act">Copy recipe code</p>
+        <p class="note"><b>Looks › look detail.</b> Recipe codes are how people share looks; the check appears only after the clipboard write succeeds.</p>
+      </article>
+
+      <article class="card" data-replay="twice">
+        <div class="card-head"><h3>Color morph · bookmark</h3><button class="replay" type="button" aria-label="Replay Save for later interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <span class="look"><i></i>Tri-X Push</span>
+          <button class="kb ghost icon" type="button" data-ix="fill" aria-label="Save look for later" aria-pressed="false" data-on="Tri-X Push saved for later" data-off="Removed from saved">
+            <svg class="i fillable" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Not saved</div>
+        <p class="act">Save for later</p>
+        <p class="note"><b>Looks › every look card.</b> The bookmark fills amber; the Saved tab picks it up without a toast.</p>
+      </article>
+
+      <article class="card" data-replay="click">
+        <div class="card-head"><h3>Shake + confirm</h3><button class="replay" type="button" aria-label="Replay Delete look interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <span class="look" id="del-look"><i></i>My Cine 2</span>
+          <button class="kb ghost" type="button" data-ix="del" aria-label="Delete look My Cine 2">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/></svg><span class="lbl">Delete look</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Your look · 3 photos use it</div>
+        <p class="act">Delete look</p>
+        <p class="note"><b>Looks › look detail, overflow.</b> First press shakes and asks; a second press within 3 s deletes. Escape cancels.</p>
+      </article>
+
+      <article class="card wide" data-replay="search">
+        <div class="card-head"><h3>Morph · magnifier to field</h3><button class="replay" type="button" aria-label="Replay Search interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <div class="search">
+            <button class="kb icon" type="button" data-ix="search" aria-label="Search looks" aria-expanded="false" aria-controls="look-q">
+              <span class="sw" aria-hidden="true">
+                <svg class="i a" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
+                <svg class="i b" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </span>
+            </button>
+            <label class="sr-only" for="look-q">Search looks</label>
+            <input id="look-q" type="search" placeholder="Portra, Cinestill, B&amp;W…" tabindex="-1" autocomplete="off">
+          </div>
+        </div>
+        <div class="readout" aria-hidden="true">148 looks</div>
+        <p class="act">Search looks</p>
+        <p class="note"><b>Looks › header.</b> The magnifier opens into a field in place instead of pushing a new screen; it turns into the close mark. Escape closes and returns focus.</p>
+      </article>
+
+      <article class="card" data-replay="twice">
+        <div class="card-head"><h3>Morph · lock to unlock</h3><button class="replay" type="button" aria-label="Replay Plus lock interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <span class="look"><i></i>Ektar Vivid</span>
+          <button class="kb ghost" type="button" data-ix="lock" aria-label="Plus look, unlock" aria-pressed="false" data-lon="Unlocked" data-loff="Plus" data-on="Ektar Vivid unlocked" data-off="Ektar Vivid locked again (demo)">
+            <svg class="i lock" viewBox="0 0 24 24" aria-hidden="true"><path class="shackle" d="M8 11V8a4 4 0 0 1 8 0v3"/><rect class="body" x="5" y="11" width="14" height="9" rx="2"/></svg><span class="lbl">Plus</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Plus look · locked</div>
+        <p class="act">Plus lock / unlock</p>
+        <p class="note"><b>Looks › Plus-only looks.</b> The shackle lifts and the body fills amber once a trial or purchase unlocks it.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========== PRIMARY CTAs ========== -->
+  <section class="screen" aria-labelledby="h-cta">
+    <div class="sec-head"><h2 id="h-cta">Primary CTAs</h2><p>Landing page and pricing. Paper surface instead of the editor; the only place Kinora gets a little showy.</p></div>
+    <div class="grid">
+
+      <article class="card full" data-replay="reveal">
+        <div class="card-head"><h3>Text reveal · on load</h3><button class="replay" type="button" aria-label="Replay headline reveal"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage" style="justify-content:flex-start">
+          <p class="hl" id="hl" aria-label="A film lab in your phone."><span class="w"><span>A</span></span> <span class="w"><span><em>film</em></span></span> <span class="w"><span>lab</span></span> <span class="w"><span>in</span></span> <span class="w"><span>your</span></span> <span class="w"><span>phone.</span></span></p>
+        </div>
+        <p class="act">Landing headline</p>
+        <p class="note"><b>Landing › hero.</b> Words rise and sharpen one by one, like a print coming up in the developer tray. Runs once on load; the text is in the HTML at rest.</p>
+      </article>
+
+      <article class="card" data-replay="glare">
+        <div class="card-head"><h3>Glare shine</h3><button class="replay" type="button" aria-label="Replay Try it free interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage cta-stage">
+          <button class="kb ink" type="button" data-ix="try" data-hover="glare"><span class="clip" aria-hidden="true"><span class="glare"></span></span><span class="lbl">Try it free on the web</span></button>
+        </div>
+        <div class="readout" aria-hidden="true">No account needed</div>
+        <p class="act">Try it free on the web</p>
+        <p class="note"><b>Landing › hero, primary.</b> A light sweep crosses the pill on hover and focus, like light catching a lens element.</p>
+      </article>
+
+      <article class="card" data-replay="slide">
+        <div class="card-head"><h3>Slide arrow</h3><button class="replay" type="button" aria-label="Replay Join the iPhone beta interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage cta-stage">
+          <button class="kb outline" type="button" data-ix="beta" data-hover="slide"><span class="lbl">Join the iPhone beta</span><span class="arr-w" aria-hidden="true"><svg class="i arr" viewBox="0 0 24 24"><path d="M3 12h13"/><path d="m11 7 5 5-5 5"/></svg></span></button>
+        </div>
+        <div class="readout" aria-hidden="true">TestFlight · iOS 17+</div>
+        <p class="act">Join the iPhone beta</p>
+        <p class="note"><b>Landing › hero, secondary.</b> The arrow slides out and back in from the left: this button goes somewhere.</p>
+      </article>
+
+      <article class="card" data-replay="sparkle">
+        <div class="card-head"><h3>Sparkle + glare</h3><button class="replay" type="button" aria-label="Replay Start Plus interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage cta-stage">
+          <button class="kb amber" type="button" data-ix="plus" data-hover="sparkle"><span class="clip" aria-hidden="true"><span class="glare"></span></span><span class="lbl">Start Plus</span></button>
+        </div>
+        <div class="readout" aria-hidden="true">Plus · $4.99/mo or $39.99/yr</div>
+        <p class="act">Start Plus</p>
+        <p class="note"><b>Pricing card and paywall.</b> Sparkles and a glare on hover. Reserved for the one upgrade button so it stays special.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========== SETTINGS ========== -->
+  <section class="screen" aria-labelledby="h-settings">
+    <div class="sec-head"><h2 id="h-settings">Settings</h2><p>Two of these are live: the theme toggle changes this page, and the sound toggle switches this page's vibration on or off.</p></div>
+    <div class="grid">
+
+      <article class="card" data-replay="twice">
+        <div class="card-head"><h3>Rotate · one tooth</h3><button class="replay" type="button" aria-label="Replay Settings gear interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost icon" type="button" data-ix="gear" aria-label="Settings" aria-expanded="false" aria-controls="setpanel">
+            <svg class="i gear" viewBox="0 0 24 24" aria-hidden="true"><circle class="gear-c" cx="12" cy="12" r="7.6" stroke-width="3" stroke-dasharray="3.98 3.98"/><circle cx="12" cy="12" r="5.4"/><circle cx="12" cy="12" r="2"/></svg>
+          </button>
+          <ul class="setpanel" id="setpanel" hidden><li>Appearance</li><li>Sounds &amp; haptics</li><li>Lab notifications</li></ul>
+        </div>
+        <div class="readout" aria-hidden="true">Closed</div>
+        <p class="act">Settings</p>
+        <p class="note"><b>Global header.</b> Turns exactly one tooth (60°) per press with a detent overshoot, so the gear always lands looking the same.</p>
+      </article>
+
+      <article class="card" data-replay="twice">
+        <div class="card-head"><h3>Morph · sun to moon</h3><button class="replay" type="button" aria-label="Replay Theme toggle interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="theme" aria-label="Dark theme" aria-pressed="false">
+            <svg class="i tm" viewBox="0 0 24 24" aria-hidden="true">
+              <mask id="moonmask"><rect width="24" height="24" fill="#fff"/><circle class="bite" cx="16" cy="8" r="4.2" fill="#000"/></mask>
+              <g mask="url(#moonmask)"><circle class="sun" cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></g>
+              <g class="rays"><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g>
+            </svg><span class="lbl">Light</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Follows system</div>
+        <p class="act">Theme</p>
+        <p class="note"><b>Settings › Appearance.</b> Rays retract and a shadow bites the sun. Live: this one switches this page's theme.</p>
+      </article>
+
+      <article class="card" data-replay="twice">
+        <div class="card-head"><h3>Morph · volume</h3><button class="replay" type="button" aria-label="Replay Sounds and haptics interaction"><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+        <div class="stage dark">
+          <button class="kb ghost" type="button" data-ix="sound" aria-label="Sounds and haptics" aria-pressed="true">
+            <svg class="i vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><g class="waves"><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18 7a7 7 0 0 1 0 10"/></g><g class="mute"><path d="M16 9.5l5 5M21 9.5l-5 5"/></g></svg><span class="lbl">On</span>
+          </button>
+        </div>
+        <div class="readout" aria-hidden="true">Shutter sound · haptic ticks</div>
+        <p class="act">Sounds &amp; haptics</p>
+        <p class="note"><b>Settings › Feedback.</b> The waves collapse into a mute mark. Live: this one switches this page's vibration stand-in.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========== INTEGRATION ========== -->
+  <section class="screen" aria-labelledby="h-how">
+    <div class="sec-head"><h2 id="h-how">How this goes into the app</h2><p>One small component, CSS keyframes plus the Web Animations API, no animation library.</p></div>
+    <div class="howto">
+      <div>
+        <p>Add <code>KButton.tsx</code> and <code>kbutton.css</code> to <code>client/src/components/instrument/</code>, beside the existing instrument controls. Every demo on this page maps to one <code>interaction</code> value; a button can combine several.</p>
+        <ul>
+          <li><b>Haptics:</b> the <code>haptic</code> prop calls <code>feedback(kind)</code> from <code>client/src/lib/haptics.ts</code>. The native iOS shell maps it to UIImpactFeedbackGenerator; on the web it falls back to <code>navigator.vibrate</code> where supported, as on this page.</li>
+          <li><b>State:</b> toggles render <code>aria-pressed</code>; disclosure buttons render <code>aria-expanded</code>. <code>announce</code> writes to one shared polite live region mounted at the app root.</li>
+          <li><b>Reduced motion:</b> a <code>useReducedMotion()</code> check swaps every transform for a 120 ms opacity or colour change. Nothing is skipped, only flattened.</li>
+          <li><b>Cost:</b> about 2–4 kB gzipped (CSS keyframes plus a ~1.5 kB hook). Ripple, sparkle and glare nodes are created on demand. It must stay inside the 200 kB first-load budget, so no framer-motion or Lottie.</li>
+        </ul>
+      </div>
+      <div>
+<pre><code><span class="c">// client/src/components/instrument/KButton.tsx</span>
+<span class="k">type</span> Interaction =
+  | 'morph' | 'pulse' | 'rotate' | 'shake' | 'ring' | 'fill'
+  | 'glare' | 'slide' | 'ratchet' | 'sparkle' | 'magnetic'
+  | 'ripple' | 'reveal';
+
+<span class="k">interface</span> KButtonProps <span class="k">extends</span> ButtonHTMLAttributes&lt;HTMLButtonElement&gt; {
+  interaction: Interaction | Interaction[];
+  variant?: 'amber' | 'ink' | 'ghost' | 'outline' | 'icon';
+  icon?: ReactNode;
+  doneIcon?: ReactNode;      <span class="c">// morph target (check, sent, moon…)</span>
+  doneLabel?: string;        <span class="c">// "Saved", "Copied"</span>
+  pressed?: boolean;         <span class="c">// renders aria-pressed</span>
+  onPressedChange?: (v: boolean) =&gt; void;
+  haptic?: HapticKind;       <span class="c">// → feedback() in lib/haptics.ts</span>
+  announce?: string | ((pressed: boolean) =&gt; string);
+  onPress?: () =&gt; void | Promise&lt;unknown&gt;; <span class="c">// morph waits for it</span>
+}
+
+<span class="c">// Develop › Export</span>
+&lt;KButton interaction={['pulse', 'morph']} variant="ghost"
+  icon={&lt;IconDownload /&gt;} doneIcon={&lt;IconCheck /&gt;}
+  doneLabel="Saved" haptic="success"
+  announce="Saved to Photos" onPress={exportFrame}&gt;
+  Export
+&lt;/KButton&gt;
+
+<span class="c">// Develop › Favorite look</span>
+&lt;KButton interaction={['fill', 'ring']} variant="icon"
+  icon={&lt;IconStar /&gt;} aria-label="Favorite look"
+  pressed={fav} onPressedChange={setFav} haptic="select" /&gt;</code></pre>
+        <div class="tbl">
+          <table>
+            <thead><tr><th>Token</th><th>Value</th><th>Used by</th></tr></thead>
+            <tbody>
+              <tr><td><code>--k-detent</code></td><td>90 ms</td><td>Undo arc, gear, ratchet step</td></tr>
+              <tr><td><code>--k-shutter</code></td><td>160 ms</td><td>Shutter leaf, flash</td></tr>
+              <tr><td><code>--k-morph</code></td><td>220 ms</td><td>Icon swaps, label swaps</td></tr>
+              <tr><td><code>--k-advance</code></td><td>240 ms</td><td>Film advance (×3 detents)</td></tr>
+              <tr><td><code>--k-ring</code></td><td>600 ms</td><td>Expand ring, bell swing</td></tr>
+              <tr><td><code>--k-glare</code></td><td>700 ms</td><td>Glare sweep</td></tr>
+              <tr><td><code>--ease-out</code></td><td>cubic-bezier(.2,0,0,1)</td><td>Everything that settles</td></tr>
+              <tr><td><code>--ease-detent</code></td><td>cubic-bezier(.3,1.5,.5,1)</td><td>Anything that clicks into place</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>Prototype. Original code, no libraries. Controls are demos; nothing is exported, shared or purchased.</footer>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const root = document.documentElement, live = $('#live'), NS = 'http://www.w3.org/2000/svg';
+  const mqRM = matchMedia('(prefers-reduced-motion: reduce)'), mqDark = matchMedia('(prefers-color-scheme: dark)');
+  const T = { detent: 90, shutter: 160, morph: 220, advance: 240, ring: 600, glare: 700, out: 'cubic-bezier(.2,0,0,1)', spring: 'cubic-bezier(.3,1.5,.5,1)' };
+  let forceRM = false, hapticsOn = true;
+  const RM = () => mqRM.matches || forceRM;
+  const syncRM = () => root.classList.toggle('rm', RM());
+  const later = (fn, ms) => setTimeout(fn, ms);
+
+  /* Haptics: stand-in for lib/haptics.ts feedback() */
+  const canVibrate = typeof navigator.vibrate === 'function';
+  const PAT = { select: 6, tick: 8, impact: 14, success: [10, 60, 18], warning: [24, 40, 24] };
+  function feedback(kind) { if (hapticsOn && canVibrate) { try { navigator.vibrate(PAT[kind] || 8); } catch (e) {} } }
+
+  /* Helpers */
+  function anim(el, frames, o = {}) {
+    if (!el || !el.animate) return null;
+    if (RM()) return el.animate([{ opacity: .45 }, { opacity: 1 }], { duration: 120 });
+    return el.animate(frames, { duration: T.morph, easing: T.out, ...o });
+  }
+  function say(el, msg) {
+    const r = el && el.closest('.card') && $('.readout', el.closest('.card'));
+    if (r) r.textContent = msg;
+    live.textContent = ''; later(() => { live.textContent = msg; }, 40);
+  }
+  function label(btn, text) {
+    const l = $('.lbl', btn); if (!l || l.textContent === text) return;
+    l.textContent = text; anim(l, [{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 180 });
+  }
+  function ring(btn) {
+    if (RM()) return;
+    const s = document.createElement('span'); s.className = 'ring'; s.setAttribute('aria-hidden', 'true'); btn.append(s);
+    s.animate([{ transform: 'scale(.8)', opacity: .8 }, { transform: 'scale(1.7)', opacity: 0 }], { duration: T.ring, easing: T.out }).onfinish = () => s.remove();
+  }
+  function toggle(btn) { const on = btn.getAttribute('aria-pressed') !== 'true'; btn.setAttribute('aria-pressed', on); btn.classList.toggle('on', on); return on; }
+  function tg(btn) { const on = toggle(btn), d = btn.dataset; if (d.lon) label(btn, on ? d.lon : d.loff); say(btn, on ? d.on : d.off); return on; }
+  function spin(el, from, to, dur, easing) { el.style.transform = `rotate(${to}deg)`; anim(el, [{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }], { duration: dur, easing }); }
+  const shakeFrames = [0, -6, 6, -4, 4, -2, 0].map(x => ({ transform: `translateX(${x}px)` }));
+
+  /* Shared effects (also used by Replay) */
+  const FX = {
+    glare(btn) { if (RM()) return anim(btn, []); $('.glare', btn).animate([{ transform: 'translateX(-140%) skewX(-20deg)' }, { transform: 'translateX(320%) skewX(-20deg)' }], { duration: T.glare, easing: T.out }); },
+    slide(btn) {
+      anim($('.arr', btn), [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(130%)', opacity: 0, offset: .45 },
+        { transform: 'translateX(-130%)', opacity: 0, offset: .46 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 460 });
+    },
+    sparkle(btn, n = 4) {
+      if (RM()) return anim(btn, []);
+      for (let i = 0; i < n; i++) {
+        const s = document.createElementNS(NS, 'svg'), size = 8 + Math.random() * 7, top = i % 2 === 0;
+        s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'spk'); s.setAttribute('aria-hidden', 'true');
+        s.innerHTML = '<path d="M12 1l2.4 8.6L23 12l-8.6 2.4L12 23l-2.4-8.6L1 12l8.6-2.4z"/>';
+        Object.assign(s.style, { width: size + 'px', height: size + 'px', left: (8 + Math.random() * 80) + '%', top: top ? (-size * .6) + 'px' : `calc(100% - ${size * .4}px)` });
+        btn.append(s);
+        s.animate([{ transform: 'scale(0) rotate(0)', opacity: 0 }, { transform: 'scale(1) rotate(45deg)', opacity: 1, offset: .4 }, { transform: 'scale(0) rotate(90deg)', opacity: 0 }],
+          { duration: 640, delay: i * 70, easing: T.out, fill: 'backwards' }).onfinish = () => s.remove();
+      }
+      FX.glare(btn);
+    },
+    reveal() {
+      $$('#hl .w > span').forEach((s, i) => anim(s, [{ transform: 'translateY(105%)', filter: 'blur(6px)', opacity: 0 }, { transform: 'none', filter: 'blur(0)', opacity: 1 }],
+        { duration: 560, delay: 120 + i * 85, fill: 'backwards' }));
+    }
+  };
+
+  /* Interactions, keyed by data-ix */
+  let hist = 9, frames = 24, frame = 7, gearAngle = 0;
+  const IX = {
+    export(btn) {
+      if (btn.dataset.busy) return; btn.dataset.busy = 1;
+      btn.classList.add('pulse'); label(btn, 'Developing…'); say(btn, 'Developing full-res JPEG…');
+      later(() => { btn.classList.remove('pulse'); btn.classList.add('on'); label(btn, 'Saved'); feedback('success'); say(btn, 'Saved to Photos · 4032 × 3024'); }, 700);
+      later(() => { btn.classList.remove('on'); label(btn, 'Export'); delete btn.dataset.busy; }, 2600);
+    },
+    share(btn) {
+      if (btn.dataset.busy) return; btn.dataset.busy = 1;
+      btn.classList.add('on'); label(btn, 'Sent'); feedback('success'); say(btn, 'Sent. Share link is ready to paste');
+      later(() => { btn.classList.remove('on'); label(btn, 'Share'); delete btn.dataset.busy; }, 2000);
+    },
+    fill(btn) {
+      const on = tg(btn);
+      anim($('svg', btn), [{ transform: 'scale(.7)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 280, easing: T.spring });
+      if (on && btn.dataset.ring) ring(btn);
+      feedback(on ? 'success' : 'select');
+    },
+    pin(btn) { const on = tg(btn); if (on) ring(btn); feedback(on ? 'impact' : 'select'); },
+    hold() {}, // handled by press-and-hold listeners below
+    undo(btn) { step(btn, -1); },
+    redo(btn) { step(btn, 1); },
+    reset(btn) {
+      spin($('.rot', btn), 0, -360, 480, T.out); feedback('impact');
+      later(() => say(btn, 'EXP 0.0 · CON 0 · GRAIN 0'), RM() ? 0 : 380);
+      live.textContent = ''; later(() => { live.textContent = 'All adjustments reset'; }, 400);
+      later(() => { const a = $('#adj'); if (a.textContent.startsWith('EXP 0')) a.textContent = 'EXP +0.7 · CON +12 · GRAIN 18'; }, 3000);
+    },
+    shutter(btn) {
+      const card = btn.closest('.card'), fl = $('.flash', card);
+      anim($('.core', btn), [{ transform: 'scale(1)' }, { transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: T.shutter * 2 });
+      ring(btn); feedback('impact');
+      fl.animate([{ opacity: RM() ? .2 : .85 }, { opacity: 0 }], { duration: RM() ? 120 : T.shutter * 2, easing: 'ease-out' });
+      frames = frames > 1 ? frames - 1 : 24; $('#exp').textContent = String(frames).padStart(2, '0');
+      say(btn, `Frame captured · ${frames} exposures left`);
+    },
+    advance(btn) {
+      if (btn.dataset.busy) return; btn.dataset.busy = 1;
+      const ar = $('.arr', btn), ticks = $$('.ticks i', btn.closest('.card')), gap = 150;
+      ticks.forEach(t => t.classList.remove('lit'));
+      ticks.forEach((t, i) => later(() => {
+        t.classList.add('lit'); feedback('tick');
+        if (!RM()) ar.animate([{ transform: `translateX(${i * 5}px)` }, { transform: `translateX(${(i + 1) * 5}px)` }], { duration: T.detent, easing: T.spring, fill: 'forwards' });
+      }, i * gap));
+      later(() => {
+        ar.getAnimations().forEach(a => a.cancel());
+        if (!RM()) ar.animate([{ transform: 'translateX(15px)', opacity: 1 }, { transform: 'translateX(15px)', opacity: 0, offset: .35 }, { transform: 'translateX(-8px)', opacity: 0, offset: .36 }, { transform: 'none', opacity: 1 }], { duration: T.advance, easing: T.out });
+        frame = frame < 36 ? frame + 1 : 1; $('#frame').textContent = String(frame).padStart(2, '0');
+        say(btn, `Advanced to frame ${frame}`); delete btn.dataset.busy;
+        later(() => ticks.forEach(t => t.classList.remove('lit')), 700);
+      }, 3 * gap + 40);
+    },
+    bell(btn) {
+      const on = tg(btn); feedback(on ? 'success' : 'select');
+      if (on) anim($('.bell', btn), [0, 16, -13, 9, -6, 3, 0].map(r => ({ transform: `rotate(${r}deg)` })), { duration: T.ring, easing: 'ease-out' });
+    },
+    flip(btn) {
+      const on = toggle(btn); feedback('select');
+      anim($('.flip', btn), [{ transform: 'rotateY(0)' }, { transform: 'rotateY(180deg)' }], { duration: 320 });
+      later(() => label(btn, on ? 'Front' : 'Rear'), RM() ? 0 : 160);
+      btn.setAttribute('aria-label', 'Use front camera');
+      say(btn, on ? 'Front camera · 24 mm' : 'Rear camera · 26 mm');
+    },
+    copy(btn) {
+      const code = $('#recipe').textContent.trim();
+      const done = () => { btn.classList.add('on'); label(btn, 'Copied'); feedback('success'); say(btn, `Recipe code ${code} copied`); later(() => { btn.classList.remove('on'); label(btn, 'Copy'); }, 1600); };
+      const fallback = () => { const r = document.createRange(); r.selectNodeContents($('#recipe')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); anim(btn, shakeFrames, { duration: 300 }); say(btn, 'Code selected. Press Ctrl+C or Cmd+C to copy'); };
+      try { navigator.clipboard.writeText(code).then(done, fallback); } catch (e) { fallback(); }
+    },
+    del(btn) {
+      const chip = $('#del-look');
+      if (!btn.classList.contains('armed')) {
+        btn.classList.add('armed'); label(btn, 'Tap again to delete'); anim(btn, shakeFrames, { duration: 320, easing: 'linear' });
+        feedback('warning'); say(btn, 'Press again to delete My Cine 2'); btn._t = later(() => disarm(btn), 3000); return;
+      }
+      clearTimeout(btn._t); btn.classList.remove('armed'); label(btn, 'Deleted'); feedback('success'); say(btn, 'Look deleted');
+      anim(chip, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.85)' }], { duration: 220, fill: 'forwards' });
+      later(() => { chip.getAnimations().forEach(a => a.cancel()); label(btn, 'Delete look'); say(btn, 'Restored for the demo'); }, 1800);
+    },
+    search(btn) {
+      const box = btn.closest('.search'), inp = $('input', box), open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', open); btn.classList.toggle('on', open); box.classList.toggle('open', open);
+      btn.setAttribute('aria-label', open ? 'Close search' : 'Search looks'); inp.tabIndex = open ? 0 : -1;
+      if (open) later(() => inp.focus({ preventScroll: true }), RM() ? 0 : T.morph); else inp.value = '';
+      feedback('select'); say(btn, open ? 'Search open. Type a film name' : 'Search closed');
+    },
+    lock(btn) { const on = tg(btn); feedback(on ? 'success' : 'select'); btn.setAttribute('aria-label', 'Plus look, unlock'); },
+    try(btn) { FX.glare(btn); feedback('impact'); say(btn, 'Demo: this would open the web editor'); },
+    beta(btn) { FX.slide(btn); feedback('impact'); say(btn, 'Demo: this would open the TestFlight invite'); },
+    plus(btn) { FX.sparkle(btn, 7); feedback('success'); say(btn, 'Demo: this would start the 7-day Plus trial'); },
+    gear(btn) {
+      const open = btn.getAttribute('aria-expanded') !== 'true'; btn.setAttribute('aria-expanded', open);
+      spin($('.gear', btn), gearAngle, gearAngle + 60, 320, T.spring); gearAngle += 60;
+      $('#setpanel').hidden = !open; feedback('tick'); say(btn, open ? 'Settings open' : 'Settings closed');
+    },
+    theme(btn) {
+      const dark = toggle(btn); root.dataset.theme = dark ? 'dark' : 'light'; label(btn, dark ? 'Dark' : 'Light');
+      feedback('select'); say(btn, dark ? 'Dark theme on' : 'Light theme on');
+    },
+    sound(btn) {
+      const on = toggle(btn); hapticsOn = on; label(btn, on ? 'On' : 'Off');
+      if (on) feedback('success'); say(btn, on ? 'Sounds and haptics on' : 'Sounds and haptics off');
+    }
+  };
+
+  function step(btn, dir) {
+    const arc = $('.arc', btn), next = hist + dir;
+    if (next < 0 || next > 12) { anim(btn, shakeFrames, { duration: 280, easing: 'linear' }); feedback('warning'); return say(btn, dir < 0 ? 'Nothing to undo' : 'Nothing to redo'); }
+    hist = next; $('#hist').textContent = String(hist).padStart(2, '0');
+    anim(arc, [{ transform: 'rotate(0)' }, { transform: `rotate(${dir * 50}deg)` }, { transform: 'rotate(0)' }], { duration: 300, easing: T.spring });
+    feedback('tick'); say(btn, `${dir < 0 ? 'Undo' : 'Redo'} · step ${hist} of 12`);
+  }
+  function disarm(btn) { if (!btn.classList.contains('armed')) return; btn.classList.remove('armed'); label(btn, 'Delete look'); say(btn, 'Delete cancelled'); }
+  function holdSet(btn, on) {
+    if (btn.classList.contains('on') === on) return;
+    btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on);
+    $('#photo').classList.toggle('before', on); $('#photo-tag').textContent = on ? 'Original' : 'Edit';
+    label(btn, on ? 'Showing original' : 'Hold to compare'); if (on) feedback('select');
+    say(btn, on ? 'Showing original' : 'Showing your edit');
+  }
+
+  /* Wiring */
+  $$('[data-ix]').forEach(btn => {
+    const ix = btn.dataset.ix;
+    btn.addEventListener('click', () => IX[ix](btn));
+    const hov = btn.dataset.hover;
+    if (hov) {
+      let last = 0;
+      const run = () => { const now = Date.now(); if (now - last > 700) { last = now; FX[hov](btn); } };
+      btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') run(); });
+      btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) run(); });
+    }
+  });
+
+  const holdBtn = $('[data-ix="hold"]');
+  holdBtn.addEventListener('pointerdown', e => { holdBtn.setPointerCapture && holdBtn.setPointerCapture(e.pointerId); holdSet(holdBtn, true); });
+  ['pointerup', 'pointercancel', 'lostpointercapture', 'blur'].forEach(ev => holdBtn.addEventListener(ev, () => holdSet(holdBtn, false)));
+  holdBtn.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); holdSet(holdBtn, true); } });
+  holdBtn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') holdSet(holdBtn, false); });
+
+  const delBtn = $('[data-ix="del"]');
+  delBtn.addEventListener('keydown', e => { if (e.key === 'Escape') disarm(delBtn); });
+  $('#look-q').addEventListener('keydown', e => { if (e.key === 'Escape') { const b = $('[data-ix="search"]'); IX.search(b); b.focus(); } });
+
+  const pinBtn = $('[data-ix="pin"]'), pinStage = pinBtn.closest('.stage');
+  pinStage.addEventListener('pointermove', e => {
+    if (RM() || e.pointerType !== 'mouse') return;
+    const r = pinBtn.getBoundingClientRect(), cl = v => Math.max(-8, Math.min(8, v * .2));
+    pinBtn.style.translate = `${cl(e.clientX - r.left - r.width / 2)}px ${cl(e.clientY - r.top - r.height / 2)}px`;
+  });
+  pinStage.addEventListener('pointerleave', () => { pinBtn.style.translate = '0px 0px'; });
+
+  /* Replay */
+  $$('.card').forEach(card => {
+    const rb = $('.replay', card), btn = $('[data-ix]', card), mode = card.dataset.replay;
+    rb.addEventListener('click', () => {
+      if (mode === 'twice') { btn.click(); later(() => btn.click(), 1100); }
+      else if (mode === 'hold') { holdSet(btn, true); later(() => holdSet(btn, false), 900); }
+      else if (mode === 'undo') { btn.click(); later(() => $('[data-ix="redo"]', card).click(), 500); }
+      else if (mode === 'search') { btn.click(); later(() => { if (btn.getAttribute('aria-expanded') === 'true') { btn.click(); rb.focus(); } }, 1400); }
+      else if (mode === 'reveal') FX.reveal();
+      else if (FX[mode]) FX[mode](btn);
+      else btn.click();
+    });
+  });
+
+  /* Header controls */
+  const rmBtn = $('#rm-toggle');
+  rmBtn.addEventListener('click', () => { forceRM = !forceRM; rmBtn.setAttribute('aria-pressed', forceRM); syncRM(); say(null, forceRM ? 'Reduced motion preview on' : 'Reduced motion preview off'); });
+  (mqRM.addEventListener ? mqRM.addEventListener('change', syncRM) : mqRM.addListener(syncRM));
+  if (mqRM.matches) { rmBtn.setAttribute('aria-pressed', 'true'); rmBtn.disabled = true; rmBtn.textContent = 'Reduced motion is on (system)'; }
+  $('#hap-status').textContent = canVibrate ? 'Vibration supported in this browser' : 'Vibration not supported here (silent)';
+  $('#hap-dot').classList.toggle('ok', canVibrate);
+
+  const themeBtn = $('[data-ix="theme"]');
+  const isDark = root.dataset.theme ? root.dataset.theme === 'dark' : mqDark.matches;
+  themeBtn.setAttribute('aria-pressed', isDark); label(themeBtn, isDark ? 'Dark' : 'Light');
+
+  syncRM();
+  FX.reveal();
+})();
+</script>
+
+</body></html>

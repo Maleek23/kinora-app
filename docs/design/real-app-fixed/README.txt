@@ -1,0 +1,1 @@
+The audited and fixed v7 web build (single file). It is a reference for what the real app does today. The source of truth is the repo; apply specs/REMEDIATION.md there. To view it, serve this folder together with media/ and assets/ from Kinora-website-fixed.zip.
