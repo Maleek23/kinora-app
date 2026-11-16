@@ -5,11 +5,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { isPreviewBuild, track } from "@/lib/analytics";
 import { hideWebPurchases } from "@/lib/native/platform";
 import { installOnboarding, syncLocalProgress } from "@/lib/onboarding";
-import { TIER_CONFIG, annualSavingPercent, normalizeTier } from "@shared/tiers";
+import { TIER_CONFIG, annualSavingPercent, formatUsd, normalizeTier } from "@shared/tiers";
 
 const GAP_MS = 14 * 86400000;
 const LOCAL_KEY = "kinora.plansSheetAt";
-const money = (v: number) => (Number.isInteger(v) ? `$${v}` : `$${v.toFixed(2)}`);
+const money = formatUsd;
 
 function localDue(): boolean {
   try { const t = Number(localStorage.getItem(LOCAL_KEY) || 0); return !t || Date.now() - t >= GAP_MS; } catch { return true; }

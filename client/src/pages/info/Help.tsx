@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Footer } from "@/components/layout/Footer";
 import { useSupportEmail } from "@/hooks/use-support-email";
-import { TIER_CONFIG, annualSavingPercent } from "@shared/tiers";
+import { TIER_CONFIG, annualSavingPercent, formatUsd } from "@shared/tiers";
 import { ManageBilling } from "@/components/shared/ManageBilling";
 import { hideWebPurchases } from "@/lib/native/platform";
 
@@ -18,7 +18,7 @@ interface Entry { id: string; q: string; keywords: string; a: (ctx: Ctx) => Reac
 interface Topic { id: string; title: string; entries: Entry[] }
 interface Ctx { email: string }
 
-const money = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
+const money = formatUsd;
 const plus = TIER_CONFIG.plus, pro = TIER_CONFIG.pro, free = TIER_CONFIG.free;
 
 const Mail = ({ email, subject }: { email: string; subject?: string }) => (
@@ -269,12 +269,11 @@ export default function Help() {
   const [hash, setHash] = useState(() => (typeof window !== "undefined" ? window.location.hash.slice(1) : ""));
 
   useEffect(() => {
-    const prev = document.title;
     document.title = "Help centre · Kinora";
     const onHash = () => setHash(window.location.hash.slice(1));
     window.addEventListener("hashchange", onHash);
     if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: "start" }));
-    return () => { document.title = prev; window.removeEventListener("hashchange", onHash); };
+    return () => { document.title = "Kinora"; window.removeEventListener("hashchange", onHash); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = useMemo(() => TOPICS.filter(t => !(hideWebPurchases() && WEB_PURCHASE_TOPICS.has(t.id))).map(t => ({ ...t, entries: t.entries.filter(e => matches(e, query)) })).filter(t => t.entries.length), [query]);

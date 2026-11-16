@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import { LegalDraftNotice } from "@/components/legal/LegalDraftNotice";
 import { LegalSection } from "@/components/legal/LegalSection";
-import { TIER_CONFIG } from "@shared/tiers";
+import { TIER_CONFIG, formatUsd } from "@shared/tiers";
 
 const plus = TIER_CONFIG.plus;
 const pro = TIER_CONFIG.pro;
@@ -31,7 +31,7 @@ export default function Terms() {
         <LegalSection id="plans" title="4. Plans, packs and payment">
           <ul>
             <li><strong>Free</strong> costs nothing and may change.</li>
-            <li><strong>Plus</strong> (${plus.priceMonthly}/month or ${plus.priceYearly}/year) and <strong>Pro</strong> (${pro.priceMonthly}/month or ${pro.priceYearly}/year) are subscriptions in US dollars. They renew automatically until you cancel. Prices in other currencies are shown at checkout.</li>
+            <li><strong>Plus</strong> ({formatUsd(plus.priceMonthly)}/month or {formatUsd(plus.priceYearly)}/year) and <strong>Pro</strong> ({formatUsd(pro.priceMonthly)}/month or {formatUsd(pro.priceYearly)}/year) are subscriptions in US dollars. They renew automatically until you cancel. Prices in other currencies are shown at checkout.</li>
             <li><strong>Packs</strong> and the <strong>Founder lifetime</strong> offer are one-time purchases. "Lifetime" means for the life of the Kinora product. If Kinora shuts down, we will give at least 90 days' notice and let you download your packs and saved LUTs.</li>
             <li>Web payments are processed by Stripe. Purchases in the iPhone app are processed by Apple, and Apple's terms govern their billing, renewals and refunds.</li>
             <li>Taxes such as VAT, GST or sales tax are added where required.</li>

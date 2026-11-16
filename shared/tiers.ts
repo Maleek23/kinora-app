@@ -169,8 +169,8 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     displayName: "Pro",
     tagline: "For Resolve and log workflows",
     priceMonthly: 9.99,
-    priceYearly: 79,
-    price: "$9.99/mo or $79/yr",
+    priceYearly: 79.99,
+    price: "$9.99/mo or $79.99/yr",
     gridSizes: [17, 33, 65],
     formats: ["cube", "3dl", "lut", "look", "xmp", "dctl"],
     monthlyLuts: -1,
@@ -209,11 +209,28 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
   },
 };
 
-/** Annual saving vs 12 monthly payments, as a whole percent. */
+/**
+ * The one USD price formatter: whole dollars without cents ("$149"), anything
+ * else with two decimals ("$79.99"). Every displayed price goes through this.
+ */
+export function formatUsd(amount: number): string {
+  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+}
+
+/** "$4.99/mo or $39.99/yr", derived from the numbers so it can't drift. */
+export function tierPriceLabel(t: Pick<TierLimits, "priceMonthly" | "priceYearly">): string {
+  return t.priceMonthly ? `${formatUsd(t.priceMonthly)}/mo or ${formatUsd(t.priceYearly)}/yr` : "Free";
+}
+
+/**
+ * Annual saving vs 12 monthly payments, as a whole percent, rounded down so
+ * the copy never overstates it (Plus 33, Pro 33). Always computed from USD.
+ */
 export function annualSavingPercent(tier: TierType): number {
   const t = TIER_CONFIG[tier];
   if (!t.priceMonthly) return 0;
-  return Math.round((1 - t.priceYearly / (t.priceMonthly * 12)) * 100);
+  const m = t.priceMonthly;
+  return Math.floor(((12 * m - t.priceYearly) / (12 * m)) * 100 + 1e-9);
 }
 
 // ---------------------------------------------------------------- billing plans
@@ -282,7 +299,7 @@ export const ONE_TIME: Record<ProductId, OneTimeProduct> = {
     id: "pack_starter",
     name: "Resolve & DJI Starter pack",
     short: "Starter pack",
-    price: 24,
+    price: 24.99,
     envVar: "STRIPE_PRICE_PACK_STARTER",
     legacyEnvVars: [],
     kind: "pack",
@@ -302,7 +319,7 @@ export const ONE_TIME: Record<ProductId, OneTimeProduct> = {
     id: "pack_cineprint",
     name: "Cine Print pack",
     short: "Cine Print pack",
-    price: 49,
+    price: 49.99,
     envVar: "STRIPE_PRICE_PACK_CINEPRINT",
     legacyEnvVars: ["STRIPE_PRICE_PACK_CINE"],
     kind: "pack",

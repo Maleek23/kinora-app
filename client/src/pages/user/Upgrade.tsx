@@ -9,6 +9,7 @@ import { PackCards } from "@/components/shop/PackCards";
 import {
   TIER_CONFIG,
   annualSavingPercent,
+  formatUsd,
   billingPlanFor,
   normalizeTier,
   type BillingInterval,
@@ -17,9 +18,7 @@ import {
 
 const ORDER: TierType[] = ["free", "plus", "pro"];
 
-function money(v: number): string {
-  return Number.isInteger(v) ? `$${v}` : `$${v.toFixed(2)}`;
-}
+const money = formatUsd;
 
 /**
  * Plans. Public: signed-out visitors see prices and are sent to log in when
