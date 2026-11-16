@@ -101,7 +101,7 @@ export function GradePanel({ params, setParams, lightNotes, skin }: {
  * Print Lab: any negative through any print, with the lab's processing options.
  * Everything here is colour, so it is baked into LUT and log exports.
  */
-function PrintSection({ params, setParams: setRaw }: { params: LabParams; setParams: (p: Partial<LabParams>) => void }) {
+export function PrintSection({ params, setParams: setRaw }: { params: LabParams; setParams: (p: Partial<LabParams>) => void }) {
   // Any Print Lab change ticks "Try Print Lab" on a beta tester's first-run checklist.
   const setParams = (p: Partial<LabParams>) => { betaStep("print_lab"); setRaw(p); };
   const st = printLabState(params);

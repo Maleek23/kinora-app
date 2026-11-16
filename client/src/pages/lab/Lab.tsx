@@ -1,11 +1,14 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { goBack } from "@/lib/nav-history";
-import { SectionChips, looksFor, surpriseStyle, type LookFilter } from "./SectionChips";
+import { FILM_SECTIONS, SectionChips, looksFor, surpriseStyle, type LookFilter } from "./SectionChips";
+import { TickWheel, signed, type WheelSpec } from "./develop/TickWheel";
+import { FilmShelf } from "./develop/FilmShelf";
+import { familyOf, lookCode, lookTitle } from "./develop/film";
 import {
-  ArrowLeft, Undo2, Redo2, MonitorSmartphone, Share, Plus, Camera, Trash2, Sparkles,
-  SlidersHorizontal, Palette, Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch, SplitSquareHorizontal,
-  BookOpen, ClipboardPaste,
+  ArrowLeft, Undo2, Redo2, Share, Plus, Camera, Trash2,
+  Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch,
+  BookOpen, ClipboardPaste, Aperture, Sun, Droplet, Eye, MoreHorizontal, ChevronLeft, ChevronRight, type LucideIcon,
 } from "lucide-react";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, maxEdgeFor, HDR_VIDEO_NOTE, type VideoChoice } from "@/lib/lab/video";
 import { FORMAT_INFO, exportPhoto, fileSuffix, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
@@ -14,7 +17,7 @@ import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, RESOLVE_PROJECTS, bakeLogLut, dwgCubeFileName, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, shortName, writeLogCube, type ResolveProject } from "@/lib/lab/logexport";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, PRINT_LAB_KEYS, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
+  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOK_SECTIONS, PRINT_LAB_KEYS, printLabState, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer, cropFor } from "@/lib/lab/renderer";
@@ -30,7 +33,8 @@ import { RollView } from "./RollView";
 import { DiaryView } from "./DiaryView";
 import { DIARY_ID, developNow, labCountdown, rollHidden, rollStage, rolls as currentRoll, type LabRoll } from "@/lib/lab/shoot";
 import { Chip, Group, More, Slider } from "./controls";
-import { GradePanel } from "./GradePanel";
+import { GradePanel, PrintSection } from "./GradePanel";
+import type { Grade } from "@/lib/lab/grade";
 import { BeforeAfterExport, CompareBadge, SplitOverlay, runBeforeAfter, useCrossfade, type BAKind } from "./BeforeAfter";
 import type { BAOptions } from "@/lib/lab/beforeafter";
 import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
@@ -45,8 +49,8 @@ import { FilmStripProgress, useDonePulse } from "@/components/motion/Film";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
-type Tab = "looks" | "grade" | "texture" | "crop";
-type SourcePixels = { data: Uint8ClampedArray; width: number; height: number };
+type Tab = "look" | "light" | "color" | "film" | "crop";
+import { useLookThumbs, type SourcePixels, type ThumbJob } from "./develop/thumbs";
 
 /* Kinora's own design tokens, so Lab follows the platform palette and its light/dark mode */
 const theme = {
@@ -468,6 +472,198 @@ function Gallery({ inShell, items, allItems, lab, labNow, loaded, notice, onOpen
 
 // ---------------------------------------------------------------- editor
 
+/** Develop's tool tabs (Export opens the export sheet). */
+const DEV_TABS: [Tab | "export", string, LucideIcon][] = [
+  ["look", "Look", Aperture], ["light", "Light", Sun], ["color", "Color", Droplet],
+  ["film", "Film", Film], ["crop", "Crop", Crop], ["export", "Export", Share],
+];
+/** A ±100 scrub wheel (contrast, highlights, saturation...). */
+const PM100: WheelSpec = { min: -100, max: 100, step: 1, minor: 5, majorEvery: 50, def: 0, fmt: v => signed(v), lab: v => signed(v) };
+
+/**
+ * The LOOK strip: section chips, then this photo through every look in the
+ * section, rendered by Kinora's engine (17³ LUT per look over a small copy).
+ */
+function DevLookStrip({ params, setParams, custom, thumbSrc }: {
+  params: LabParams; setParams: (p: Partial<LabParams>) => void; custom: CustomLut | null; thumbSrc: SourcePixels | null;
+}) {
+  const currentLook = LOOKS.find(l => l.id === params.look);
+  const [section, setSection] = useState<LookFilter>(currentLook && sectionOf(currentLook) !== "Signature" ? sectionOf(currentLook) : "All");
+  const lookPrefs = useLookPrefs();
+  const looks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
+  const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
+  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
+  const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
+  const customKey = custom ? `custom:${custom.title}:${custom.size}:${custom.data.length}${bk}` : "";
+  const jobs = useMemo<ThumbJob[]>(() => [
+    { key: "neutral" + bk, params: { ...DEFAULT_PARAMS, ...base, look: "neutral" }, custom: null },
+    ...(custom ? [{ key: customKey, params: { ...DEFAULT_PARAMS, ...base, look: "custom" }, custom }] : []),
+    ...looks.map(l => ({ key: l.id + bk, params: { ...DEFAULT_PARAMS, ...base, look: l.id }, custom: null })),
+  ], [section, bk, customKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const thumbs = useLookThumbs(thumbSrc, jobs);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [section]);
+  const sections: { id: LookFilter; label: string; n: number }[] = [
+    { id: "All" as LookFilter, label: "All", n: LOOKS.length },
+    { id: "Film" as LookFilter, label: "Film", n: looksFor("Film").length },
+    ...LOOK_SECTIONS.filter(s => !FILM_SECTIONS.includes(s)).map(s => ({ id: s as LookFilter, label: s, n: looksFor(s).length })),
+    { id: "Seasonal" as LookFilter, label: "Seasonal", n: looksFor("Seasonal").length },
+  ].filter(s => s.n > 0);
+  const pick = (id: string) => { navigator.vibrate?.(4); setParams(pickLook(params, id)); };
+  const Tile = ({ id, k, code, title, on, onClick }: { id: string; k: string; code: string; title: string; on: boolean; onClick: () => void }) => (
+    <button type="button" className="dk-th" role="radio" aria-checked={on} aria-label={`${code} ${title}`} onClick={onClick} data-testid={`look-${id}`}>
+      <span>{thumbs[k] ? <img src={thumbs[k]} alt="" draggable={false} /> : <span className="dk-sw">{(swatches[id] ?? ["#222", "#333", "#444"]).map((c, i) => <i key={i} style={{ background: c }} />)}</span>}</span>
+      <b>{code}</b><small>{title}</small>
+    </button>
+  );
+  return (
+    <>
+      <div className="dk-chips" role="radiogroup" aria-label="Look sections">
+        {sections.map(s => (
+          <button key={s.id} type="button" role="radio" className="dk-chip" aria-checked={section === s.id} onClick={() => setSection(s.id)}>
+            {s.label} <small>{s.n}</small>
+          </button>
+        ))}
+      </div>
+      <div ref={strip} className="dk-thumbs" role="radiogroup" aria-label="Look" data-testid="look-strip">
+        <Tile id="neutral" k={"neutral" + bk} code="RAW" title="Original" on={params.look === "neutral"} onClick={() => pick("neutral")} />
+        {custom && <Tile id="custom" k={customKey} code="YOURS" title={custom.title} on={params.look === "custom"} onClick={() => setParams({ look: "custom" })} />}
+        {looks.filter(l => l.id !== "neutral").map(l => (
+          <Tile key={l.id} id={l.id} k={l.id + bk} code={lookCode(l.name)} title={lookTitle(l.name)} on={params.look === l.id} onClick={() => pick(l.id)} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Develop's full texture controls (body, grain, scatter, sharpness, ageing, motion). */
+function TexturePanel({ params, setParams, video }: { params: LabParams; setParams: (p: Partial<LabParams>) => void; video: boolean }) {
+  return (
+    <div className="grid gap-5" data-testid="lab-texture">
+      <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+        <span>Bypass texture</span>
+        <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.textureBypass} onChange={e => setParams({ textureBypass: e.target.checked })} data-testid="lab-texture-bypass" />
+      </label>
+      <Group title="Body">
+        <Slider label="Corner softness" min={0} max={1} value={params.cornerSoft ?? 0} onChange={v => setParams({ cornerSoft: v })} />
+        <Slider label="Lens falloff" min={0} max={1} value={params.lensFalloff ?? 0} onChange={v => setParams({ lensFalloff: v })} />
+        <Slider label="Diffusion filter" min={0} max={1} value={params.mist ?? 0} onChange={v => setParams({ mist: v })} />
+        {(params.mist ?? 0) > 0 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Diffusion filter family">
+            {([["mist", "Mist"], ["black", "Black Mist"], ["glimmer", "Glimmer"], ["bloom", "Bloom"]] as const).map(([id, name]) => (
+              <Chip key={id} on={(params.mistType ?? "black") === id} onClick={() => setParams({ mistType: id })}>{name}</Chip>
+            ))}
+          </div>
+        )}
+        <Slider label="Flash" min={0} max={1} value={params.flash ?? 0} onChange={v => setParams({ flash: v })} />
+        <More label="More lens & filter">
+          <Slider label="Barrel distortion" min={0} max={1} value={params.distortion ?? 0} onChange={v => setParams({ distortion: v })} />
+          <Slider label="Lens flare" min={0} max={1} value={params.flare ?? 0} onChange={v => setParams({ flare: v })} />
+          <Slider label="Diffusion spread" min={0} max={1} value={params.mistSpread ?? 0.5} defaultValue={0.5} onChange={v => setParams({ mistSpread: v })} />
+          <Slider label="Soft glow filter" min={0} max={1} value={params.glow ?? 0} onChange={v => setParams({ glow: v })} />
+          <Slider label="Sensor noise" min={0} max={1} value={params.noise ?? 0} onChange={v => setParams({ noise: v })} />
+          <Slider label="Highlight streaks" min={0} max={1} value={params.smear ?? 0} onChange={v => setParams({ smear: v })} />
+        </More>
+        <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+          <span>Date stamp</span>
+          <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.dateStamp} onChange={e => setParams({ dateStamp: e.target.checked })} data-testid="lab-date-stamp" />
+        </label>
+        {params.dateStamp && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Date stamp corner">
+            {([["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"]] as const).map(([id, name]) => (
+              <Chip key={id} on={(params.dateCorner ?? "br") === id} onClick={() => setParams({ dateCorner: id })}>{name}</Chip>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Frame">
+          {([["none", "No frame"], ["film", "Film border"], ["print", "Print border"], ["instant", "Instant frame"]] as const).map(([id, name]) => (
+            <Chip key={id} on={(params.frame ?? "none") === id} onClick={() => setParams({ frame: id })}>{name}</Chip>
+          ))}
+        </div>
+      </Group>
+      <Group title="Grain">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Film gauge">
+          {GAUGES.map(g => <Chip key={g.id} on={(params.gauge ?? "35") === g.id} onClick={() => setParams({ gauge: g.id as Gauge })}>{g.name}</Chip>)}
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Grain structure">
+          <Chip on={(params.grainType ?? "smooth") === "smooth"} onClick={() => setParams({ grainType: "smooth" })}>Smooth</Chip>
+          <Chip on={params.grainType === "crystal"} onClick={() => setParams({ grainType: "crystal" })}>Crystal</Chip>
+        </div>
+        <Slider label="Amount" min={0} max={1} value={params.grain} onChange={v => setParams({ grain: v })} />
+        <More label="More grain">
+          <Slider label="Size fine-tune" min={0.5} max={3} value={params.grainSize} defaultValue={1} onChange={v => setParams({ grainSize: v })} />
+          {params.grainType === "crystal" && <Slider label="Clumping" min={0} max={1} value={params.clump ?? 0} onChange={v => setParams({ clump: v })} />}
+          <Slider label="In shadows" min={0} max={2} value={params.grainShadows ?? 1} defaultValue={1} onChange={v => setParams({ grainShadows: v })} />
+          <Slider label="In mid-tones" min={0} max={2} value={params.grainMids ?? 1} defaultValue={1} onChange={v => setParams({ grainMids: v })} />
+          <Slider label="In highlights" min={0} max={2} value={params.grainHighs ?? 1} defaultValue={1} onChange={v => setParams({ grainHighs: v })} />
+          <Slider label="Print grain" min={0} max={1} value={params.printGrain ?? 0} onChange={v => setParams({ printGrain: v })} />
+        </More>
+      </Group>
+      <Group title="Scatter">
+        <Slider label="Halation" min={0} max={1} value={params.halation} onChange={v => setParams({ halation: v })} />
+        <Slider label="Bloom" min={0} max={1} value={params.bloom ?? 0} onChange={v => setParams({ bloom: v })} />
+        <More label="More scatter">
+          <Slider label="Halation spread" min={0.2} max={1} value={params.halationRadius} defaultValue={0.5} onChange={v => setParams({ halationRadius: v })} />
+          <Slider label="Halation colour" min={0} max={1} value={params.halationHue ?? 0.35} defaultValue={0.35} onChange={v => setParams({ halationHue: v })} track="linear-gradient(90deg,#d23a1e,#e9781f,#e6a52c)" />
+          <Slider label="Irradiation" min={0} max={1} value={params.irradiation ?? 0} onChange={v => setParams({ irradiation: v })} />
+        </More>
+      </Group>
+      <Group title="Sharpness">
+        <Slider label="Softness" min={0} max={1} value={params.softness ?? 0} onChange={v => setParams({ softness: v })} />
+        <Slider label="Edge contrast" min={0} max={1} value={params.acutance ?? 0} onChange={v => setParams({ acutance: v })} />
+        <More label="More sharpness">
+          <Slider label="Colour fringing" min={0} max={1} value={params.aberration ?? 0} onChange={v => setParams({ aberration: v })} />
+          <Slider label="Tape colour bleed" min={0} max={1} value={params.chromaBleed ?? 0} onChange={v => setParams({ chromaBleed: v })} />
+          <Slider label="Edge colour" min={0} max={1} value={params.edgeColor ?? 0} onChange={v => setParams({ edgeColor: v })} />
+          <Slider label="Layer interaction" min={0} max={1} value={params.layerInteraction ?? 0} onChange={v => setParams({ layerInteraction: v })} />
+        </More>
+      </Group>
+      <Group title="Ageing">
+        <Slider label="Vignette" min={0} max={1} value={params.vignette ?? 0} onChange={v => setParams({ vignette: v })} />
+        <Slider label="Crossover" min={0} max={1} value={params.crossover ?? 0} onChange={v => setParams({ crossover: v })} />
+        <More label="More ageing">
+          <Slider label="Crossover direction" unit="°" min={0} max={360} step={1} value={params.crossoverHue ?? 220} defaultValue={220} onChange={v => setParams({ crossoverHue: v })} track="linear-gradient(90deg,#d33,#dd3,#3d3,#3dd,#33d,#d3d,#d33)" />
+          <Slider label="Fog" min={0} max={1} value={params.fog ?? 0} onChange={v => setParams({ fog: v })} />
+          <Slider label="Light leak" min={0} max={1} value={params.leak ?? 0} onChange={v => setParams({ leak: v })} />
+          {(params.leak ?? 0) > 0 && (<>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Light leak kind">
+              <Chip on={(params.leakType ?? "glow") === "glow"} onClick={() => setParams({ leakType: "glow" })}>Glow</Chip>
+              <Chip on={params.leakType === "burn"} onClick={() => setParams({ leakType: "burn", leakEdge: params.leakEdge ?? "bottom" })}>Edge burn</Chip>
+              <Chip on={params.leakType === "lip"} onClick={() => setParams({ leakType: "lip", leakEdge: params.leakEdge ?? "left" })}>Canister lip</Chip>
+              <Chip on={false} onClick={() => setParams({ leakSeed: 1 + Math.floor(Math.random() * 9999) })}>New roll</Chip>
+            </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Light leak edge">
+              {([["bottom", "Bottom"], ["top", "Top"], ["left", "Left"], ["right", "Right"]] as const).map(([id, name]) => (
+                <Chip key={id} on={params.leakEdge === id || (!params.leakEdge && params.leakType === "burn" && id === "bottom") || (!params.leakEdge && params.leakType === "lip" && id === "left")} onClick={() => setParams({ leakEdge: id })}>{name}</Chip>
+              ))}
+            </div>
+            {(params.leakType === "burn" || params.leakType === "lip") && <Slider label="Burn depth" min={0} max={1} value={params.leakSize ?? 0.4} defaultValue={0.4} onChange={v => setParams({ leakSize: v })} />}
+            {(params.leakType === "burn" || params.leakType === "lip") && <Slider label="Sprocket holes" min={0} max={1} value={params.leakSprocket ?? 0} onChange={v => setParams({ leakSprocket: v })} />}
+            <Slider label="Along the edge" min={0} max={1} value={params.leakPos ?? 0.35} defaultValue={0.35} onChange={v => setParams({ leakPos: v })} />
+            {video && (params.leakType === "burn" || params.leakType === "lip") && <Slider label="Burn drift" min={0} max={1} value={params.leakDrift ?? 0} onChange={v => setParams({ leakDrift: v })} />}
+          </>)}
+          <Slider label="Mottle" min={0} max={1} value={params.mottle ?? 0} onChange={v => setParams({ mottle: v })} />
+          {video && (
+            <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+              <span>Hold mottle still</span>
+              <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.mottleFreeze} onChange={e => setParams({ mottleFreeze: e.target.checked })} />
+            </label>
+          )}
+        </More>
+      </Group>
+      {video && (
+        <Group title="Motion">
+          <Slider label="Gate weave" min={0} max={1} value={params.weave ?? 0} onChange={v => setParams({ weave: v })} />
+          <Slider label="Flicker" min={0} max={1} value={params.flicker ?? 0} onChange={v => setParams({ flicker: v })} />
+        </Group>
+      )}
+      <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Body and texture run in the order they happen in a camera and on film, sized to the frame, so they look the same at any resolution. They're applied to exported photos and videos; LUT files carry colour only.</p>
+    </div>
+  );
+}
+
 function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, openRecipe }: {
   item: GalleryItem; onSave: (i: GalleryItem) => void; onClose: () => void; openRecipe?: boolean;
   /** A saved look (My looks) to apply as the photo opens. */
@@ -480,7 +676,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // Anonymous count of the first time a look goes on a photo in this browser (see lib/analytics)
   useEffect(() => { if (params.look !== item.params.look) { track("first_look_applied", { once: true }); betaStep("develop_photo"); } }, [params.look, item.params.look]);
   const lastEdit = useRef<{ key: string; at: number }>({ key: "", at: 0 });
-  const [tab, setTab] = useState<Tab>("looks");
+  const [tab, setTab] = useState<Tab>("look");
   const [device, setDevice] = useState<DeviceProfile>(DEVICES[0]);
   const [sheet, setSheet] = useState<"device" | "export" | null>(null);
   const [recipeName, setRecipeName] = useState<string | null>(null);
@@ -551,7 +747,9 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
 
   // Debounced save, plus a final save on close so an edit made just before "Done" isn't lost
   const latest = useRef({ params, custom });
-  latest.current = { params, custom };
+  // After Cancel → Discard, the last render before unmount must not put the discarded edit back
+  const discarded = useRef(false);
+  if (!discarded.current) latest.current = { params, custom };
   useEffect(() => {
     const t = setTimeout(() => onSave({ ...item, ...latest.current }), 400);
     return () => clearTimeout(t);
@@ -683,7 +881,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // Fit the displayed image into the stage (inside the device frame, when one is on)
   const pad = device.frame === "none" ? 0 : 28;
   // Floating bars sit over the stage; the photo is fitted between them
-  const insetTop = 68, insetBottom = video && !error ? 132 : 80;
+  const insetTop = 14, insetBottom = video && !error ? 64 : 14;
   const availW = Math.max(1, stage.w - 24 - pad * 2), availH = Math.max(1, stage.h - insetTop - insetBottom - pad * 2);
   const dispW = Math.min(availW, availH * outAspect), dispH = dispW / outAspect;
 
@@ -838,259 +1036,253 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     return () => clearTimeout(t);
   }, [applyCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tabs = [["looks", "Looks", Sparkles], ["grade", "Grade", SlidersHorizontal], ["texture", "Texture", Film], ["crop", "Crop", Crop]] as const;
-  const tabLabel = tabs.find(t => t[0] === tab)?.[1];
-  const sheetDrag = useRef<number | null>(null);
+  // ---- Darkroom Develop (docs/design/prototype: Develop) ----
+  const [adv, setAdv] = useState<null | "looks" | "grade" | "texture">(null);
+  const [shelfOpen, setShelfOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [cancelArm, setCancelArm] = useState(false);
+  const [swap, setSwap] = useState(0);
+  const initial = useRef({ params: item.params, custom: item.custom ?? null });
+  const curName = params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.name;
+  const grade = params.grade ?? {};
+  const setGrade = (patch: Partial<Grade>) => setParams({ grade: { ...(params.grade ?? {}), ...patch } });
+  const pl = printLabState(params);
+  const showTab = (t: Tab) => { setTab(t); setAdv(null); setSwap(s => s + 1); };
+  const openAdv = (a: "looks" | "grade" | "texture") => { setAdv(a); setSwap(s => s + 1); };
+  const tabIndex = DEV_TABS.findIndex(t => t[0] === tab);
+  const thumbBase = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
+  // Cancel: close as-is when nothing changed; otherwise a second tap discards this session's edits
+  const cancel = () => {
+    const changed = hist.past.length > 0 || custom !== initial.current.custom;
+    if (!changed) { onClose(); return; }
+    if (!cancelArm) { setCancelArm(true); window.setTimeout(() => setCancelArm(false), 3000); return; }
+    discarded.current = true;
+    latest.current = { params: initial.current.params, custom: initial.current.custom };
+    setHist({ params: initial.current.params, past: [], future: [] });
+    setCustom(initial.current.custom);
+    onSave({ ...item, ...latest.current });
+    onClose();
+  };
+  const holdKeys = {
+    onKeyDown: (e: React.KeyboardEvent) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); setShowOriginal(true); } },
+    onKeyUp: (e: React.KeyboardEvent) => { if (e.key === " " || e.key === "Enter") setShowOriginal(false); },
+  };
+  const pct = (v: number | undefined) => Math.round((v ?? 0) * 100);
+  const stepNow = hist.past.length + 1, stepAll = hist.past.length + hist.future.length + 1;
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-[var(--lab-bg)] lg:flex-row">
-      {/* stage: the photo, full-bleed on dark neutral, with frosted bars floating over it */}
-      <div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden bg-[var(--lab-bg)]">
-        {error ? <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-[var(--lab-muted)]">{error}</p> : (
-          <div className="absolute inset-x-0 flex items-center justify-center" style={{ top: insetTop, bottom: insetBottom }}>
-            <DeviceFrame frame={device.frame} w={dispW} h={dispH}>
-              <div className="relative" style={{ width: dispW, height: dispH }}>
-              <canvas
-                ref={canvasRef}
-                style={{ width: dispW, height: dispH }}
-                className="block touch-none"
-                {...holdOriginal}
-                aria-label={`${video ? "Video" : "Photo"} preview. Press and hold to see the original.`}
-              />
-              <span ref={developRef} className="k-develop" aria-hidden data-testid="lab-develop" />
-              {split !== null && <SplitOverlay value={split} onChange={setSplit} />}
-              </div>
-            </DeviceFrame>
-          </div>
-        )}
-        {showOriginal && <span className="glass pointer-events-none absolute left-1/2 top-[76px] -translate-x-1/2 rounded-full px-3 py-1 text-xs">Original</span>}
-        {badge && !showOriginal && <CompareBadge before={badge === "before"} />}
-        {device.id !== "screen" && !showOriginal && !badge && (
-          <span className="glass pointer-events-none absolute left-1/2 top-[76px] -translate-x-1/2 rounded-full px-3 py-1 text-xs">Simulating {device.name}</span>
-        )}
-
+    <div className="dk-dev" data-tab={tab} data-testid="develop">
+      <div className="dk-dev-main">
         {/* top bar */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
-          <div className="glass pointer-events-auto flex items-center gap-1 rounded-full p-1">
-            <button type="button" onClick={onClose} className="min-h-[44px] rounded-full bg-[var(--lab-accent)] px-5 text-sm font-medium text-[var(--lab-accent-fg)] transition-opacity duration-150 hover:opacity-90">Done</button>
-            <IconButton glass label="Undo" onClick={undo} disabled={!hist.past.length}><Undo2 className="h-4 w-4" /></IconButton>
-            <IconButton glass label="Redo" onClick={redo} disabled={!hist.future.length}><Redo2 className="h-4 w-4" /></IconButton>
-          </div>
-          <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1">
-            <button type="button" onClick={() => setLatched(l => !l)} aria-pressed={latched} aria-label="Compare with the original (tap to switch)" title="Tap to switch between before and after" data-testid="lab-compare"
-              className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150 ${latched || showOriginal ? "bg-white/15" : "hover:bg-white/10"}`}>
-              <SplitSquareHorizontal className="h-4 w-4" />
-            </button>
-            <button type="button" onClick={() => setSplit(v => (v === null ? 0.5 : null))} aria-pressed={split !== null} aria-label="Before/after split" title="Drag a split line between before and after" data-testid="lab-split"
-              className={`flex min-h-[44px] items-center rounded-full px-3 text-xs font-medium transition-colors duration-150 ${split !== null ? "bg-white/15" : "hover:bg-white/10"}`}>
-              Split
-            </button>
-            <button type="button" onClick={() => setSheet("device")} className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-sm hover:bg-white/10" data-testid="lab-device">
-              <MonitorSmartphone className="h-4 w-4" /><span className="hidden max-w-[9rem] truncate sm:inline">{device.name}</span>
-            </button>
-            <IconButton glass label="Export" onClick={() => setSheet("export")} testId="lab-export"><Share className="h-4 w-4" /></IconButton>
-          </div>
+        <header className="dk-dtop">
+          <span className="flex gap-1.5">
+            <button type="button" className={`dk-pill${cancelArm ? " is-warn" : ""}`} onClick={cancel} data-testid="lab-cancel">{cancelArm ? "Discard edits?" : "Cancel"}</button>
+            <button type="button" className="dk-pill is-sq" onClick={() => setMenuOpen(true)} aria-label="More: compare, split, device preview, recipe card" data-testid="lab-more"><MoreHorizontal /></button>
+          </span>
+          <button type="button" className="dk-pill dk-hold" aria-pressed={showOriginal} aria-label="Hold to compare with the original" data-testid="lab-hold"
+            {...holdOriginal} {...holdKeys} onContextMenu={e => e.preventDefault()}>
+            <Eye /><span>Hold to compare</span>
+          </button>
+          <button type="button" className="dk-pill is-amber" onClick={onClose} data-testid="lab-done">Done</button>
+        </header>
+
+        {/* the photo */}
+        <div ref={stageRef} className="dk-stage">
+          {error ? <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-[var(--lab-muted)]">{error}</p> : (
+            <div className="absolute inset-x-0 flex items-center justify-center" style={{ top: insetTop, bottom: insetBottom }}>
+              <DeviceFrame frame={device.frame} w={dispW} h={dispH}>
+                <div className="dk-fwrap" style={{ width: dispW, height: dispH }}>
+                  <canvas
+                    ref={canvasRef}
+                    style={{ width: dispW, height: dispH }}
+                    className="block touch-none"
+                    {...holdOriginal}
+                    aria-label={`${video ? "Video" : "Photo"} preview, ${curName ?? "no look"}. Press and hold to see the original.`}
+                  />
+                  <span ref={developRef} className="k-develop" aria-hidden data-testid="lab-develop" />
+                  {split !== null && <SplitOverlay value={split} onChange={setSplit} />}
+                  {showOriginal && <span className="dk-code dk-otag">Original</span>}
+                  {device.frame === "none" && <><span className="dk-corner a" /><span className="dk-corner b" /><span className="dk-corner c" /><span className="dk-corner d" /></>}
+                </div>
+              </DeviceFrame>
+            </div>
+          )}
+          {badge && !showOriginal && <CompareBadge before={badge === "before"} />}
+          {device.id !== "screen" && !showOriginal && !badge && (
+            <span className="dk-code pointer-events-none absolute left-1/2 top-2 -translate-x-1/2">Simulating {device.name}</span>
+          )}
+          {codeNote && <p role="status" data-testid="lab-code-note" className="dk-note whitespace-pre-line">{codeNote}</p>}
+          {hdrClip && (
+            <p role="status" data-testid="lab-hdr-note" className="dk-note text-left">
+              <strong className="font-medium">{hdrClip}.</strong> {HDR_VIDEO_NOTE.replace(/^This is an HDR clip \(iPhone records HDR by default\)\. /, "")}
+            </p>
+          )}
+          {video && !error && (
+            <div className="glass absolute inset-x-3 bottom-2 mx-auto flex max-w-xl items-center gap-2 rounded-full px-2 py-1">
+              <IconButton glass label={playing ? "Pause" : "Play"} onClick={togglePlay} testId="lab-play">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</IconButton>
+              <span className="w-10 text-right font-mono text-xs tabular-nums text-[#d4d4d8]">{fmtTime(time.t)}</span>
+              <input type="range" aria-label="Seek" min={0} max={time.d || 0} step={0.01} value={time.t} onChange={e => seek(Number(e.target.value))}
+                className="lab-range min-w-0 flex-1" style={{ "--to": `${time.d ? (time.t / time.d) * 100 : 0}%` } as React.CSSProperties} />
+              <span className="w-10 font-mono text-xs tabular-nums text-[#d4d4d8]">{fmtTime(time.d)}</span>
+              <IconButton glass label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</IconButton>
+            </div>
+          )}
         </div>
 
-        {codeNote && (
-          <p role="status" data-testid="lab-code-note" className="glass whitespace-pre-line absolute inset-x-3 top-[68px] z-10 mx-auto max-w-md rounded-2xl px-4 py-2 text-center text-xs leading-relaxed text-[#e4e4e7]">{codeNote}</p>
-        )}
-        {hdrClip && (
-          <p role="status" data-testid="lab-hdr-note" className="glass absolute inset-x-3 top-[68px] mx-auto max-w-xl rounded-2xl px-4 py-2 text-xs leading-relaxed text-[#e4e4e7]">
-            <strong className="font-medium">{hdrClip}.</strong> {HDR_VIDEO_NOTE.replace(/^This is an HDR clip \(iPhone records HDR by default\)\. /, "")}
-          </p>
-        )}
-
-        {/* video transport */}
-        {video && !error && (
-          <div className="glass absolute inset-x-3 bottom-[76px] mx-auto flex max-w-xl items-center gap-2 rounded-full px-2 py-1">
-            <IconButton glass label={playing ? "Pause" : "Play"} onClick={togglePlay} testId="lab-play">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</IconButton>
-            <span className="w-10 text-right font-mono text-xs tabular-nums text-[#d4d4d8]">{fmtTime(time.t)}</span>
-            <input type="range" aria-label="Seek" min={0} max={time.d || 0} step={0.01} value={time.t} onChange={e => seek(Number(e.target.value))}
-              className="lab-range min-w-0 flex-1" style={{ "--to": `${time.d ? (time.t / time.d) * 100 : 0}%` } as React.CSSProperties} />
-            <span className="w-10 font-mono text-xs tabular-nums text-[#d4d4d8]">{fmtTime(time.d)}</span>
-            <IconButton glass label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</IconButton>
-          </div>
-        )}
-
-        {/* tool tabs */}
-        <nav className="glass absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full p-1" aria-label="Edit tools">
-          {tabs.map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => { setTab(id); setPanelOpen(true); }}
-              aria-pressed={tab === id}
-              className={`flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-full px-2.5 text-xs font-medium transition-colors duration-150 ${tab === id ? "bg-white/15 text-[var(--lab-fg)]" : "text-[#d4d4d8] hover:text-[var(--lab-fg)]"}`}
-            >
-              <Icon className="h-[18px] w-[18px]" /><span className="leading-none">{label}</span>
-            </button>
-          ))}
-        </nav>
+        {/* LCD, undo / redo, step */}
+        <div className="dk-tools">
+          <span className="dk-lcd" data-testid="lab-look-code"><i>LOOK</i><b>{lookCode(curName)}</b></span>
+          <span className="dk-sp" />
+          <button type="button" className="dk-arc" onClick={undo} disabled={!hist.past.length} aria-label="Undo" data-testid="lab-undo"><Undo2 /></button>
+          <button type="button" className="dk-arc" onClick={redo} disabled={!hist.future.length} aria-label="Redo" data-testid="lab-redo"><Redo2 /></button>
+          <span className="dk-lcd" aria-live="polite"><i>STEP</i><b key={stepNow} className="dk-flash">{stepNow}/{stepAll}</b></span>
+        </div>
       </div>
 
-      {/* controls: a bottom sheet on phones, a dark side panel on desktop */}
-      <section aria-label={`${tabLabel} controls`}
-        className="relative z-10 flex flex-col rounded-t-[16px] border-t border-[var(--lab-line)] bg-[var(--lab-panel)] lg:w-[340px] lg:rounded-none lg:border-l lg:border-t-0">
-        <button type="button" aria-expanded={panelOpen} aria-label={panelOpen ? "Show less of the controls" : "Show more of the controls"}
-          onClick={() => setPanelOpen(o => !o)}
-          onPointerDown={e => { sheetDrag.current = e.clientY; }}
-          onPointerUp={e => { const y0 = sheetDrag.current; sheetDrag.current = null; if (y0 === null) return; const dy = e.clientY - y0; if (dy < -24) { e.preventDefault(); setPanelOpen(true); } else if (dy > 24) { e.preventDefault(); setPanelOpen(false); } }}
-          className="flex h-6 w-full shrink-0 items-center justify-center lg:hidden">
-          <span className="h-1 w-10 rounded-full bg-[var(--lab-line)]" />
-        </button>
-        <h2 className="hidden px-5 pb-1 pt-5 text-sm font-medium lg:block">{tabLabel}</h2>
-        <div className={`overflow-y-auto overscroll-contain px-[max(16px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))] pt-1 transition-[max-height] duration-200 ease-out lg:max-h-none lg:flex-1 lg:px-5 ${panelOpen ? "max-h-[60dvh]" : "max-h-[32dvh]"}`}>
-          {tab === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} thumbSrc={thumbSrc} />}
-          {tab === "grade" && (
-            <GradePanel params={params} setParams={setParams} skin={{ mask: skinMask, setMask: setSkinMask, measure: skinMeasure }} lightNotes={<>
-              <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-film-balance-note">{
-                LOOKS.find(l => l.id === params.look)?.sim
-                  ? `Film white balance: film can't white-balance, so tungsten stocks shot in daylight go teal and daylight stocks under lamps go orange. 100% renders it as the film and a lab scan would${eff.sceneKelvin ? ` (light here: about ${Math.round(eff.sceneKelvin / 100) * 100} K${params.sceneKelvin ? ", from the photo's metadata" : ", estimated"})` : ""}.`
-                  : "Film white balance works with the Film looks."
-              }</p>
-              <Slider label="Undo phone processing" min={0} max={1} value={params.unbake ?? 0} onChange={v => setParams({ unbake: v })} percent />
-              <p className="text-xs leading-relaxed text-[var(--lab-muted)]">{sourceNote(item.blob)}</p>
-              {item.info && describeSource(item.info) && (
-                <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-source-info">
-                  <span className="text-[var(--lab-fg)]">Info</span> · {describeSource(item.info)}
-                  {item.info.gamut === "p3" && " · wide colour kept for the film"}
-                  {item.info.gainMap && ". The HDR highlight data in this photo isn't used on the web yet (the iPhone app will)."}
-                </p>
-              )}
-            </>} />
-          )}
-          {tab === "texture" && (
-            <div className="grid gap-5" data-testid="lab-texture">
-              <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-                <span>Bypass texture</span>
-                <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.textureBypass} onChange={e => setParams({ textureBypass: e.target.checked })} data-testid="lab-texture-bypass" />
-              </label>
-              <Group title="Body">
-                <Slider label="Corner softness" min={0} max={1} value={params.cornerSoft ?? 0} onChange={v => setParams({ cornerSoft: v })} />
-                <Slider label="Lens falloff" min={0} max={1} value={params.lensFalloff ?? 0} onChange={v => setParams({ lensFalloff: v })} />
-                <Slider label="Diffusion filter" min={0} max={1} value={params.mist ?? 0} onChange={v => setParams({ mist: v })} />
-                {(params.mist ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Diffusion filter family">
-                    {([["mist", "Mist"], ["black", "Black Mist"], ["glimmer", "Glimmer"], ["bloom", "Bloom"]] as const).map(([id, name]) => (
-                      <Chip key={id} on={(params.mistType ?? "black") === id} onClick={() => setParams({ mistType: id })}>{name}</Chip>
-                    ))}
-                  </div>
-                )}
-                <Slider label="Flash" min={0} max={1} value={params.flash ?? 0} onChange={v => setParams({ flash: v })} />
-                <More label="More lens & filter">
-                  <Slider label="Barrel distortion" min={0} max={1} value={params.distortion ?? 0} onChange={v => setParams({ distortion: v })} />
-                  <Slider label="Lens flare" min={0} max={1} value={params.flare ?? 0} onChange={v => setParams({ flare: v })} />
-                  <Slider label="Diffusion spread" min={0} max={1} value={params.mistSpread ?? 0.5} defaultValue={0.5} onChange={v => setParams({ mistSpread: v })} />
-                  <Slider label="Soft glow filter" min={0} max={1} value={params.glow ?? 0} onChange={v => setParams({ glow: v })} />
-                  <Slider label="Sensor noise" min={0} max={1} value={params.noise ?? 0} onChange={v => setParams({ noise: v })} />
-                  <Slider label="Highlight streaks" min={0} max={1} value={params.smear ?? 0} onChange={v => setParams({ smear: v })} />
-                </More>
-                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-                  <span>Date stamp</span>
-                  <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.dateStamp} onChange={e => setParams({ dateStamp: e.target.checked })} data-testid="lab-date-stamp" />
-                </label>
-                {params.dateStamp && (
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Date stamp corner">
-                    {([["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"]] as const).map(([id, name]) => (
-                      <Chip key={id} on={(params.dateCorner ?? "br") === id} onClick={() => setParams({ dateCorner: id })}>{name}</Chip>
-                    ))}
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Frame">
-                  {([["none", "No frame"], ["film", "Film border"], ["print", "Print border"], ["instant", "Instant frame"]] as const).map(([id, name]) => (
-                    <Chip key={id} on={(params.frame ?? "none") === id} onClick={() => setParams({ frame: id })}>{name}</Chip>
-                  ))}
-                </div>
-              </Group>
-              <Group title="Grain">
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Film gauge">
-                  {GAUGES.map(g => <Chip key={g.id} on={(params.gauge ?? "35") === g.id} onClick={() => setParams({ gauge: g.id as Gauge })}>{g.name}</Chip>)}
-                </div>
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Grain structure">
-                  <Chip on={(params.grainType ?? "smooth") === "smooth"} onClick={() => setParams({ grainType: "smooth" })}>Smooth</Chip>
-                  <Chip on={params.grainType === "crystal"} onClick={() => setParams({ grainType: "crystal" })}>Crystal</Chip>
-                </div>
-                <Slider label="Amount" min={0} max={1} value={params.grain} onChange={v => setParams({ grain: v })} />
-                <More label="More grain">
-                  <Slider label="Size fine-tune" min={0.5} max={3} value={params.grainSize} defaultValue={1} onChange={v => setParams({ grainSize: v })} />
-                  {params.grainType === "crystal" && <Slider label="Clumping" min={0} max={1} value={params.clump ?? 0} onChange={v => setParams({ clump: v })} />}
-                  <Slider label="In shadows" min={0} max={2} value={params.grainShadows ?? 1} defaultValue={1} onChange={v => setParams({ grainShadows: v })} />
-                  <Slider label="In mid-tones" min={0} max={2} value={params.grainMids ?? 1} defaultValue={1} onChange={v => setParams({ grainMids: v })} />
-                  <Slider label="In highlights" min={0} max={2} value={params.grainHighs ?? 1} defaultValue={1} onChange={v => setParams({ grainHighs: v })} />
-                  <Slider label="Print grain" min={0} max={1} value={params.printGrain ?? 0} onChange={v => setParams({ printGrain: v })} />
-                </More>
-              </Group>
-              <Group title="Scatter">
-                <Slider label="Halation" min={0} max={1} value={params.halation} onChange={v => setParams({ halation: v })} />
-                <Slider label="Bloom" min={0} max={1} value={params.bloom ?? 0} onChange={v => setParams({ bloom: v })} />
-                <More label="More scatter">
-                  <Slider label="Halation spread" min={0.2} max={1} value={params.halationRadius} defaultValue={0.5} onChange={v => setParams({ halationRadius: v })} />
-                  <Slider label="Halation colour" min={0} max={1} value={params.halationHue ?? 0.35} defaultValue={0.35} onChange={v => setParams({ halationHue: v })} track="linear-gradient(90deg,#d23a1e,#e9781f,#e6a52c)" />
-                  <Slider label="Irradiation" min={0} max={1} value={params.irradiation ?? 0} onChange={v => setParams({ irradiation: v })} />
-                </More>
-              </Group>
-              <Group title="Sharpness">
-                <Slider label="Softness" min={0} max={1} value={params.softness ?? 0} onChange={v => setParams({ softness: v })} />
-                <Slider label="Edge contrast" min={0} max={1} value={params.acutance ?? 0} onChange={v => setParams({ acutance: v })} />
-                <More label="More sharpness">
-                  <Slider label="Colour fringing" min={0} max={1} value={params.aberration ?? 0} onChange={v => setParams({ aberration: v })} />
-                  <Slider label="Tape colour bleed" min={0} max={1} value={params.chromaBleed ?? 0} onChange={v => setParams({ chromaBleed: v })} />
-                  <Slider label="Edge colour" min={0} max={1} value={params.edgeColor ?? 0} onChange={v => setParams({ edgeColor: v })} />
-                  <Slider label="Layer interaction" min={0} max={1} value={params.layerInteraction ?? 0} onChange={v => setParams({ layerInteraction: v })} />
-                </More>
-              </Group>
-              <Group title="Ageing">
-                <Slider label="Vignette" min={0} max={1} value={params.vignette ?? 0} onChange={v => setParams({ vignette: v })} />
-                <Slider label="Crossover" min={0} max={1} value={params.crossover ?? 0} onChange={v => setParams({ crossover: v })} />
-                <More label="More ageing">
-                  <Slider label="Crossover direction" unit="°" min={0} max={360} step={1} value={params.crossoverHue ?? 220} defaultValue={220} onChange={v => setParams({ crossoverHue: v })} track="linear-gradient(90deg,#d33,#dd3,#3d3,#3dd,#33d,#d3d,#d33)" />
-                  <Slider label="Fog" min={0} max={1} value={params.fog ?? 0} onChange={v => setParams({ fog: v })} />
-                  <Slider label="Light leak" min={0} max={1} value={params.leak ?? 0} onChange={v => setParams({ leak: v })} />
-                  {(params.leak ?? 0) > 0 && (<>
-                    <div className="flex flex-wrap gap-2" role="group" aria-label="Light leak kind">
-                      <Chip on={(params.leakType ?? "glow") === "glow"} onClick={() => setParams({ leakType: "glow" })}>Glow</Chip>
-                      <Chip on={params.leakType === "burn"} onClick={() => setParams({ leakType: "burn", leakEdge: params.leakEdge ?? "bottom" })}>Edge burn</Chip>
-                      <Chip on={params.leakType === "lip"} onClick={() => setParams({ leakType: "lip", leakEdge: params.leakEdge ?? "left" })}>Canister lip</Chip>
-                      <Chip on={false} onClick={() => setParams({ leakSeed: 1 + Math.floor(Math.random() * 9999) })}>New roll</Chip>
-                    </div>
-                    <div className="flex flex-wrap gap-2" role="group" aria-label="Light leak edge">
-                      {([["bottom", "Bottom"], ["top", "Top"], ["left", "Left"], ["right", "Right"]] as const).map(([id, name]) => (
-                        <Chip key={id} on={params.leakEdge === id || (!params.leakEdge && params.leakType === "burn" && id === "bottom") || (!params.leakEdge && params.leakType === "lip" && id === "left")} onClick={() => setParams({ leakEdge: id })}>{name}</Chip>
-                      ))}
-                    </div>
-                    {(params.leakType === "burn" || params.leakType === "lip") && <Slider label="Burn depth" min={0} max={1} value={params.leakSize ?? 0.4} defaultValue={0.4} onChange={v => setParams({ leakSize: v })} />}
-                    {(params.leakType === "burn" || params.leakType === "lip") && <Slider label="Sprocket holes" min={0} max={1} value={params.leakSprocket ?? 0} onChange={v => setParams({ leakSprocket: v })} />}
-                    <Slider label="Along the edge" min={0} max={1} value={params.leakPos ?? 0.35} defaultValue={0.35} onChange={v => setParams({ leakPos: v })} />
-                    {video && (params.leakType === "burn" || params.leakType === "lip") && <Slider label="Burn drift" min={0} max={1} value={params.leakDrift ?? 0} onChange={v => setParams({ leakDrift: v })} />}
-                  </>)}
-                  <Slider label="Mottle" min={0} max={1} value={params.mottle ?? 0} onChange={v => setParams({ mottle: v })} />
-                  {video && (
-                    <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-                      <span>Hold mottle still</span>
-                      <input type="checkbox" className="h-5 w-5 accent-[var(--lab-accent)]" checked={!!params.mottleFreeze} onChange={e => setParams({ mottleFreeze: e.target.checked })} />
-                    </label>
+      {/* controls */}
+      <section className={`dk-panel${panelOpen || adv ? " is-tall" : ""}`} aria-label="Develop controls">
+        <button type="button" className="dk-grabber" aria-expanded={panelOpen || !!adv} aria-label={panelOpen ? "Show less of the controls" : "Show more of the controls"}
+          onClick={() => { if (adv) setAdv(null); else setPanelOpen(o => !o); }}><span /></button>
+        <div key={swap} className={`dk-pbody${swap ? " is-swap" : ""}`} role="tabpanel">
+          {adv ? (
+            <div className="dk-adv">
+              <div className="dk-phead">
+                <button type="button" className="dk-back" onClick={() => { setAdv(null); setSwap(s => s + 1); }} data-testid="lab-adv-back"><ChevronLeft /> Back</button>
+                <span className="dk-ln">{adv === "looks" ? "Look tools" : adv === "grade" ? "Full grade" : "Film & texture"}</span>
+              </div>
+              {adv === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} thumbSrc={thumbSrc} />}
+              {adv === "grade" && (
+                <GradePanel params={params} setParams={setParams} skin={{ mask: skinMask, setMask: setSkinMask, measure: skinMeasure }} lightNotes={<>
+                  <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-film-balance-note">{
+                    LOOKS.find(l => l.id === params.look)?.sim
+                      ? `Film white balance: film can't white-balance, so tungsten stocks shot in daylight go teal and daylight stocks under lamps go orange. 100% renders it as the film and a lab scan would${eff.sceneKelvin ? ` (light here: about ${Math.round(eff.sceneKelvin / 100) * 100} K${params.sceneKelvin ? ", from the photo's metadata" : ", estimated"})` : ""}.`
+                      : "Film white balance works with the Film looks."
+                  }</p>
+                  <Slider label="Undo phone processing" min={0} max={1} value={params.unbake ?? 0} onChange={v => setParams({ unbake: v })} percent />
+                  <p className="text-xs leading-relaxed text-[var(--lab-muted)]">{sourceNote(item.blob)}</p>
+                  {item.info && describeSource(item.info) && (
+                    <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-source-info">
+                      <span className="text-[var(--lab-fg)]">Info</span> · {describeSource(item.info)}
+                      {item.info.gamut === "p3" && " · wide colour kept for the film"}
+                      {item.info.gainMap && ". The HDR highlight data in this photo isn't used on the web yet (the iPhone app will)."}
+                    </p>
                   )}
-                </More>
-              </Group>
-              {video && (
-                <Group title="Motion">
-                  <Slider label="Gate weave" min={0} max={1} value={params.weave ?? 0} onChange={v => setParams({ weave: v })} />
-                  <Slider label="Flicker" min={0} max={1} value={params.flicker ?? 0} onChange={v => setParams({ flicker: v })} />
-                </Group>
+                </>} />
               )}
-              <p className="text-xs leading-relaxed text-[var(--lab-muted)]">Body and texture run in the order they happen in a camera and on film, sized to the frame, so they look the same at any resolution. They're applied to exported photos and videos; LUT files carry colour only.</p>
+              {adv === "texture" && <>
+                <PrintSection params={params} setParams={setParams} />
+                <TexturePanel params={params} setParams={setParams} video={video} />
+              </>}
             </div>
-          )}
-          {tab === "crop" && (
-            <div className="flex flex-wrap gap-2">
-              {ASPECTS.map(a => (
-                <Chip key={a.id} on={params.aspect === a.id} onClick={() => setParams({ aspect: a.id })}>{a.name}</Chip>
-              ))}
-            </div>
-          )}
+          ) : <>
+            {tab === "look" && <>
+              <div className="dk-phead">
+                <span className="dk-eb">Look</span>
+                <button type="button" className="dk-reset is-amber" onClick={() => setShelfOpen(true)} data-testid="lab-film-view">Film view</button>
+                <span className="dk-ln">{curName ?? "Original"}</span>
+              </div>
+              <DevLookStrip params={params} setParams={setParams} custom={custom} thumbSrc={thumbSrc} />
+              <TickWheel label="Strength" unit="%" testId="wheel-strength" value={pct(params.lookStrength)}
+                spec={{ min: 0, max: 100, step: 1, minor: 2, majorEvery: 25, def: 100, unitText: "percent" }}
+                onChange={v => setParams({ lookStrength: v / 100 })} />
+              <p className="dk-foot">Strength blends the look's render over the original. Every thumbnail is your photo through Kinora's engine.</p>
+              <button type="button" className="dk-more" onClick={() => openAdv("looks")} data-testid="lab-more-looks">
+                <span>More look tools<small>Boldness, save to My looks, match from photos, import a .cube, recipe codes</small></span><ChevronRight />
+              </button>
+            </>}
+            {tab === "light" && <>
+              <div className="dk-phead">
+                <span className="dk-eb">Light</span>
+                <button type="button" className="dk-reset" style={{ marginLeft: "auto" }} onClick={() => setParams({ exposure: 0, contrast: 0, highlights: 0, shadows: 0 })}>Reset</button>
+              </div>
+              <TickWheel label="Exposure" unit="EV" testId="wheel-exposure" value={params.exposure}
+                spec={{ min: -2, max: 2, step: 0.05, minor: 0.1, majorEvery: 1, def: 0, fmt: v => signed(v, 2), lab: v => signed(v), unitText: "stops" }}
+                onChange={v => setParams({ exposure: v })} />
+              <TickWheel label="Contrast" value={pct(params.contrast)} spec={{ ...PM100 }} onChange={v => setParams({ contrast: v / 100 })} />
+              <TickWheel label="Highlights" value={pct(params.highlights)} spec={{ ...PM100 }} onChange={v => setParams({ highlights: v / 100 })} />
+              <TickWheel label="Shadows" value={pct(params.shadows)} spec={{ ...PM100 }} onChange={v => setParams({ shadows: v / 100 })} />
+              <button type="button" className="dk-more" onClick={() => openAdv("grade")} data-testid="lab-more-grade">
+                <span>Full grade<small>Wheels, tone, HSL, curves, skin, Print Lab, finish</small></span><ChevronRight />
+              </button>
+            </>}
+            {tab === "color" && <>
+              <div className="dk-phead">
+                <span className="dk-eb">Color</span>
+                <button type="button" className="dk-reset" style={{ marginLeft: "auto" }} onClick={() => { setParams({ saturation: 0, tint: 0 }); setGrade({ fade: 0 }); }}>Reset</button>
+              </div>
+              <TickWheel label="Saturation" value={pct(params.saturation)} spec={{ ...PM100 }} onChange={v => setParams({ saturation: v / 100 })} />
+              <TickWheel label="Tint · G / M" value={pct(params.tint)} spec={{ ...PM100, lab: v => (v < 0 ? `G${-v}` : v > 0 ? `M${v}` : "0") }} onChange={v => setParams({ tint: v / 100 })} />
+              <TickWheel label="Fade · matte blacks" unit="%" value={pct(grade.fade)} spec={{ min: 0, max: 100, step: 1, minor: 2, majorEvery: 25, def: 0, unitText: "percent" }} onChange={v => setGrade({ fade: v / 100 })} />
+              <button type="button" className="dk-more" onClick={() => openAdv("grade")}>
+                <span>Full grade<small>Wheels, vibrance, HSL, split toning, curves, skin</small></span><ChevronRight />
+              </button>
+            </>}
+            {tab === "film" && <>
+              <div className="dk-phead">
+                <span className="dk-eb">Film</span>
+                <span className="dk-ln">{lookCode(curName)} · grain {pct(params.grain)}% · halation {pct(params.halation)}%</span>
+              </div>
+              <button type="button" className="dk-more" onClick={() => setShelfOpen(true)} data-testid="lab-load-film">
+                <span>Load film<small>{familyOf(params.look) ? `${lookCode(curName)} ${lookTitle(curName)} is loaded. Pick another stock.` : "Pick a film stock from the shelf"}</small></span><ChevronRight />
+              </button>
+              <TickWheel label="Grain" unit="%" value={pct(params.grain)} spec={{ min: 0, max: 100, step: 1, minor: 2, majorEvery: 25, def: 0, unitText: "percent" }} onChange={v => setParams({ grain: v / 100 })} />
+              <TickWheel label="Halation" unit="%" value={pct(params.halation)} spec={{ min: 0, max: 100, step: 1, minor: 2, majorEvery: 25, def: 0, unitText: "percent" }} onChange={v => setParams({ halation: v / 100 })} />
+              <TickWheel label="Push / pull" unit="EV" disabled={!pl} value={pl?.push ?? 0}
+                spec={{ min: -1, max: 2, step: 1, values: [-1, 0, 1, 2], def: 0, fmt: v => signed(v), lab: v => (v === 0 ? "Normal" : signed(v)), len: 300, unitText: "stops" }}
+                onChange={v => setParams({ push: v })} />
+              {!pl && <p className="dk-foot">Push and pull develop a film stock: load one from the shelf to use them.</p>}
+              <TickWheel label="Temp" value={pct(params.temperature)} spec={{ ...PM100, lab: v => (v < 0 ? `Cool ${-v}` : v > 0 ? `Warm ${v}` : "0") }} onChange={v => setParams({ temperature: v / 100 })} />
+              <button type="button" className="dk-more" onClick={() => openAdv("texture")} data-testid="lab-more-film">
+                <span>Film &amp; texture<small>Negative and print, bleach bypass, grain structure, bloom, leaks, frames</small></span><ChevronRight />
+              </button>
+              <p className="dk-foot">Grain and halation render in the film engine on photos and video; LUT files carry colour only.</p>
+            </>}
+            {tab === "crop" && <>
+              <div className="dk-phead">
+                <span className="dk-eb">Crop</span>
+                <button type="button" className="dk-reset" style={{ marginLeft: "auto" }} onClick={() => setParams({ aspect: "original" })}>Reset</button>
+              </div>
+              <div className="dk-asp" role="radiogroup" aria-label="Aspect ratio">
+                {ASPECTS.map(a => (
+                  <button key={a.id} type="button" role="radio" className="dk-chip" aria-checked={(params.aspect ?? "original") === a.id} onClick={() => setParams({ aspect: a.id })}>{a.name}</button>
+                ))}
+              </div>
+              <p className="dk-foot">The crop applies to exported photos and video.</p>
+            </>}
+          </>}
+        </div>
+        <div className="dk-dtabs" role="tablist" aria-label="Develop tools" style={{ "--i": Math.max(0, tabIndex) } as React.CSSProperties}>
+          <span className="dk-dtabi" aria-hidden="true" />
+          {DEV_TABS.map(([id, label, Icon]) => (
+            <button key={id} type="button" role="tab" className="dk-dtab" aria-selected={id === tab && !adv} data-testid={id === "export" ? "lab-export" : `dtab-${id}`}
+              onClick={() => { if (id === "export") setSheet("export"); else showTab(id); }}>
+              <Icon /><span>{label}</span>
+            </button>
+          ))}
         </div>
       </section>
+
+      <FilmShelf open={shelfOpen} onOpenChange={setShelfOpen} current={params.look} currentId={item.id} thumbSrc={thumbSrc} base={thumbBase}
+        onLoad={id => { setCustom(null); setParams(pickLook(params, id)); }} />
+
+      {menuOpen && (
+        <Sheet title="Compare and preview" onClose={() => setMenuOpen(false)}>
+          <div className="grid gap-1.5">
+            <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" onClick={() => { setLatched(l => !l); setMenuOpen(false); }} data-testid="lab-compare">
+              <div className="text-sm font-medium">{latched ? "Show the edit" : "Show the original"}</div><div className="text-xs text-[var(--lab-muted)]">Switch between before and after</div>
+            </button>
+            <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" onClick={() => { setSplit(v => (v === null ? 0.5 : null)); setMenuOpen(false); }} data-testid="lab-split">
+              <div className="text-sm font-medium">{split === null ? "Split view" : "End split view"}</div><div className="text-xs text-[var(--lab-muted)]">Drag a line between before and after</div>
+            </button>
+            <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" onClick={() => { setMenuOpen(false); setSheet("device"); }} data-testid="lab-device">
+              <div className="text-sm font-medium">Preview on a device</div><div className="text-xs text-[var(--lab-muted)]">{device.name}</div>
+            </button>
+            <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" onClick={() => { setMenuOpen(false); setRecipeName(`${curName || "Kinora"} look`); }} data-testid="lab-recipe">
+              <div className="text-sm font-medium">Recipe card</div><div className="text-xs text-[var(--lab-muted)]">What's inside this edit, as a picture to share</div>
+            </button>
+          </div>
+        </Sheet>
+      )}
 
       {sheet === "device" && (
         <Sheet title="Preview on a device" onClose={() => setSheet(null)}>
@@ -1118,52 +1310,6 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
 }
 
 // ---------------------------------------------------------------- panels
-
-/**
- * Thumbnails of this photo in each look, rendered off the main path one at a
- * time (a 17³ LUT per look over a ~112px copy) and cached for the session.
- * Until a thumbnail is ready the look shows its colour swatch.
- */
-type ThumbJob = { key: string; params: LabParams; custom: CustomLut | null };
-const thumbCache = new WeakMap<SourcePixels, Map<string, string>>();
-function useLookThumbs(src: SourcePixels | null, jobs: ThumbJob[]): Record<string, string> {
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const sig = jobs.map(j => j.key).join("|");
-  useEffect(() => {
-    if (!src) return;
-    let cache = thumbCache.get(src);
-    if (!cache) { cache = new Map(); thumbCache.set(src, cache); }
-    const done = cache;
-    setThumbs(Object.fromEntries(jobs.filter(j => done.has(j.key)).map(j => [j.key, done.get(j.key)!])));
-    const queue = jobs.filter(j => !done.has(j.key));
-    let alive = true, handle = 0;
-    const canvas = document.createElement("canvas"); canvas.width = src.width; canvas.height = src.height;
-    const ctx = canvas.getContext("2d")!;
-    type IdleWin = Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
-    const w = window as IdleWin;
-    const later = (cb: () => void) => (w.requestIdleCallback ? w.requestIdleCallback(cb, { timeout: 120 }) : window.setTimeout(cb, 16));
-    const step = () => {
-      if (!alive) return;
-      const job = queue.shift(); if (!job) return;
-      try {
-        const lut: CustomLut = { size: 17, data: bakeLut(job.params, job.custom, 17), title: job.key };
-        const out = ctx.createImageData(src.width, src.height), d = src.data;
-        for (let i = 0; i < d.length; i += 4) {
-          const v = sampleCustom(lut, [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255]);
-          out.data[i] = v[0] * 255 + 0.5; out.data[i + 1] = v[1] * 255 + 0.5; out.data[i + 2] = v[2] * 255 + 0.5; out.data[i + 3] = 255;
-        }
-        ctx.putImageData(out, 0, 0);
-        const url = canvas.toDataURL("image/jpeg", 0.82);
-        done.set(job.key, url);
-        setThumbs(t => ({ ...t, [job.key]: url }));
-      } catch { /* leave the swatch */ }
-      handle = later(step);
-    };
-    handle = later(step);
-    return () => { alive = false; (w.cancelIdleCallback ?? clearTimeout)(handle); };
-  }, [src, sig]); // eslint-disable-line react-hooks/exhaustive-deps
-  return thumbs;
-}
 
 function LookTile({ name, sub, thumb, swatch, on, onClick, title }: { name: string; sub?: string; thumb?: string; swatch: string[]; on: boolean; onClick: () => void; title?: string }) {
   return (
