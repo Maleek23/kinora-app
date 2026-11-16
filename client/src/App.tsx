@@ -12,10 +12,14 @@ import { AppShell } from "@/components/layout/AppShell";
 import { TabBar } from "@/components/shell/TabBar";
 import { NAV } from "@/components/layout/nav-items";
 import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { CinemaBackground } from "@/components/visual/CinemaBackground";
 import { ColorParticles3D } from "@/components/visual/ColorParticles3D";
-import Home from "@/pages/Home";
+import HomeDesk from "@/pages/user/HomeDesk";
+import Onboarding from "@/pages/onboarding/Onboarding";
+import { DarkroomLanding } from "@/pages/onboarding/DarkroomLanding";
+import { FIRSTRUN_EVENT, onboarded, writeFirstRun } from "@/lib/firstrun";
+import { isNativeApp } from "@/lib/native/platform";
 import Convert from "@/pages/tools/Convert";
 import Analyze from "@/pages/tools/Analyze";
 import Optimize from "@/pages/tools/Optimize";
@@ -73,7 +77,11 @@ import NotFound from "@/pages/not-found";
 function Router() {
   const [location] = useLocation();
   const { user } = useAuth();
-  const showTabs = (!!user && isAppRoute(location)) || isPublicAppRoute(location);
+  const [, navigate] = useLocation();
+  const done = useOnboarded();
+  const showTabs = (!!user && isAppRoute(location)) || isPublicAppRoute(location) || (location === "/" && done);
+  // The iPhone app opens on onboarding the first time
+  useEffect(() => { if (isNativeApp() && !done && location === "/") navigate("/start", { replace: true }); }, [done, location]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Lets CSS pad page content above the phone tab bar only while it is shown.
   useEffect(() => {
@@ -85,7 +93,8 @@ function Router() {
     <>
       <NavBar />
       <Switch>
-        <ShellRoute path="/" component={Home} title="Home" description="Your photos, looks and LUTs" />
+        <Route path="/" component={HomeRoute} />
+        <Route path="/start" component={Onboarding} />
         <Route path="/lab" component={LabRoute} />
         {/* Shareable names for the four places; the app keeps /lab and /studio as canonical paths */}
         <Route path="/develop">
@@ -223,6 +232,31 @@ function Router() {
  * Develop (/lab). Signed in, its gallery and My looks sit inside the app shell;
  * signed out it stands alone. Either way the editor and camera go full-screen.
  */
+/** Re-renders when onboarding finishes (in this tab or another). */
+function useOnboarded() {
+  const [done, setDone] = useState(onboarded);
+  useEffect(() => {
+    const on = () => setDone(onboarded());
+    window.addEventListener(FIRSTRUN_EVENT, on); window.addEventListener("storage", on);
+    return () => { window.removeEventListener(FIRSTRUN_EVENT, on); window.removeEventListener("storage", on); };
+  }, []);
+  return done;
+}
+
+/**
+ * Home (/): signed in or onboarded, the Darkroom Home in the app shell; otherwise
+ * the Darkroom landing, the same design on phones and desktops. The long-form
+ * page stays at /welcome.
+ */
+function HomeRoute() {
+  const { user, isLoading } = useAuth();
+  const [, navigate] = useLocation();
+  const done = useOnboarded();
+  if (isLoading) return null;
+  if (user || done) return <AppShell title="Home" description="Your photos, looks and LUTs"><HomeDesk /></AppShell>;
+  return <DarkroomLanding onStart={() => navigate("/start?s=splash")} onOpenApp={() => writeFirstRun({ done: true })} />;
+}
+
 function LabRoute() {
   const { user, isLoading } = useAuth();
   if (isLoading) return null;

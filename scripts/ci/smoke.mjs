@@ -91,7 +91,7 @@ try {
   await step("landing loads", async () => {
     const r = await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 60000 });
     if (!r || r.status() !== 200) throw new Error(`status ${r?.status()}`);
-    await page.getByTestId("landing-open").first().waitFor({ timeout: 30000 });
+    await page.getByTestId("landing-start").first().waitFor({ timeout: 30000 });
     const title = await page.title();
     if (!/Kinora/i.test(title)) throw new Error(`title is "${title}"`);
     await page.screenshot({ path: path.join(OUT, "landing.png") });

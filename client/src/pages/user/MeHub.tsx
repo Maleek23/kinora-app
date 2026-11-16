@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { BookOpen, Crown, FileText, HelpCircle, Info, LogIn, LogOut, Settings, Shield, Clapperboard, Download, FlaskConical } from "lucide-react";
+import { BookOpen, Crown, FileText, HelpCircle, Info, LogIn, LogOut, Settings, Shield, Clapperboard, Download, FlaskConical, RotateCcw } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme, type ThemeMode } from "@/components/layout/ThemeProvider";
 import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
@@ -67,6 +67,7 @@ export default function MeHub() {
         { href: "/resources/install-luts", icon: Download, title: "Install LUTs", sub: "Where each editor keeps them" },
         { href: "/guides?tab=learn", icon: BookOpen, title: "How Kinora works", sub: "The colour science, in plain words" },
         { href: "/technical", icon: FlaskConical, title: "Technical notes", sub: "Measurements and validation" },
+        { href: "/start", icon: RotateCcw, title: "Restart onboarding", sub: "See the welcome flow and pick your vibe again" },
       ]} />
 
       <Group id="me-about" title="About & legal" rows={[

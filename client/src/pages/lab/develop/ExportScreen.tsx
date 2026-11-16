@@ -8,6 +8,7 @@ import { DEFAULT_PARAMS, type CustomLut, type LabParams } from "@/lib/lab/pipeli
 import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexport";
 import { useLookThumbs, type SourcePixels } from "./thumbs";
 import { TARGETS, jobFor, lutBytes, type Target } from "./exportTargets";
+import { defaultExportTarget } from "@/lib/firstrun";
 export { TARGETS, jobFor, lutBytes };
 
 /**
@@ -37,8 +38,8 @@ export function ExportScreen({
 }) {
   const { user } = useAuth();
   const tier = normalizeTier(user?.tier);
-  const [t, setT] = useState(0);
-  const [foot, setFoot] = useState<"normal" | "log">("normal");
+  const [t, setT] = useState(() => defaultExportTarget());
+  const [foot, setFoot] = useState<"normal" | "log">(() => (TARGETS[defaultExportTarget()].log === true ? "log" : "normal"));
   const [grid, setGrid] = useState(33);
   const [format, setFormat] = useState<"cube" | "3dl">("cube");
   const [logSpace, setLogSpace] = useState(() => {

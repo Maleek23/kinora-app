@@ -30,6 +30,9 @@ export function NavBar() {
   // tab bar. Auth is a focused page and carries its own wordmark.
   if (
     location === "/auth" ||
+    // The Darkroom landing (/) and onboarding (/start) carry their own header
+    location === "/" ||
+    location === "/start" ||
     isPublicAppRoute(location) ||
     ((user || isLoading) && isAppRoute(location))
   ) {
