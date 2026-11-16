@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
     
     <!-- Primary Meta Tags -->
     <title>Kinora - Film looks and LUTs for photo and video</title>
@@ -95,6 +95,16 @@
          every theme change. -->
     <meta name="theme-color" content="#efede8" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Theme before first paint: the saved choice, else the device's light/dark setting (ThemeProvider takes over). -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('kinora.theme.v2');
+          if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          document.documentElement.classList.add(t);
+        } catch (e) {}
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Kinora" />
@@ -103,7 +113,7 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Barlow+Condensed:wght@500;600;700&family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   </head>
   <body>
     <div id="root"></div>
@@ -112,7 +122,10 @@
     <!-- Service Worker Registration (production only; never in local dev) -->
     <script>
       (function () {
-        const isLocal = ['localhost', '127.0.0.1', '0.0.0.0'].includes(location.hostname);
+        // Dev servers reached over the LAN (an iPhone on the same Wi-Fi) count as local too,
+        // so a phone never caches a stale dev build.
+        const h = location.hostname;
+        const isLocal = ['localhost', '127.0.0.1', '0.0.0.0'].includes(h) || /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.endsWith('.local');
         if (isLocal) {
           // Clean up any previously installed SW that is caching stale dev bundles.
           if ('serviceWorker' in navigator) {
