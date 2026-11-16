@@ -1,52 +1,137 @@
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { BookOpen, Crown, FileText, HelpCircle, Info, LogIn, LogOut, Settings, Shield, Clapperboard, Download, FlaskConical, RotateCcw } from "lucide-react";
+import {
+  BookOpen, Clapperboard, Crown, Download, FileText, FlaskConical, HelpCircle, Info, LogIn, LogOut,
+  RotateCcw, Settings, Shield, Sparkles,
+} from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme, type ThemeMode } from "@/components/layout/ThemeProvider";
-import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
-import { Group } from "./LibraryHub";
+import { ManageBilling } from "@/components/shared/ManageBilling";
+import { gallery, labRolls, library } from "@/lib/lab/gallery";
+import { useLookPrefs } from "@/lib/lab/looklib";
+import { LOOKS } from "@/lib/lab/pipeline";
+import { readFirstRun } from "@/lib/firstrun";
+import { lookTitle } from "@/pages/lab/develop/film";
+import { SAMPLES, VIBE, useRender, useSample } from "@/pages/onboarding/samples";
+import { hideWebPurchases } from "@/lib/native/platform";
+import { TIER_CONFIG, formatUsd, normalizeTier } from "@shared/tiers";
+import { Group, codeFor } from "./LibraryHub";
 
 const MODES: { id: ThemeMode; label: string }[] = [
   { id: "system", label: "System" },
   { id: "light", label: "Light" },
   { id: "dark", label: "Dark" },
 ];
+const FRAMES = 36;
+
+interface Mine { photos: number; rolls: number; looks: number; recent: { id: string; url: string; code: string | null }[] }
+
+/** Counts and the latest frames, all from this device. Object URLs are revoked on unmount. */
+function useMine(): Mine | null {
+  const [mine, setMine] = useState<Mine | null>(null);
+  useEffect(() => {
+    let alive = true; const urls: string[] = [];
+    Promise.all([gallery.list(), library.list(), labRolls.list().catch(() => [])]).then(([items, looks, lab]) => {
+      if (!alive) return;
+      const imgs = items.filter((i) => i.blob.type.startsWith("image/")).sort((a, b) => b.created - a.created);
+      const rollIds = new Set(items.map((i) => i.rollId).filter(Boolean));
+      const recent = imgs.slice(0, 9).map((i) => { const url = URL.createObjectURL(i.blob); urls.push(url); return { id: i.id, url, code: codeFor(i) }; });
+      setMine({ photos: imgs.length, rolls: new Set([...rollIds, ...lab.map((r) => r.id)]).size, looks: looks.length, recent });
+    }).catch(() => alive && setMine({ photos: 0, rolls: 0, looks: 0, recent: [] }));
+    return () => { alive = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
+  }, []);
+  return mine;
+}
 
 /**
- * Me (tab): profile, plan, appearance, settings, help and guides, about and
- * legal. Everything the old You sheet and sidebar footer held lives here.
+ * Me (tab, L1), from the prototype's own profile: who you are and your plan,
+ * how Kinora looks, what you've made on this device, then settings, help and
+ * legal. Nothing here is social: no followers, no public profile.
  */
 export default function MeHub() {
   const { user, logoutMutation } = useAuth();
   const { mode, setMode } = useTheme();
   const tier = normalizeTier(user?.tier);
-  const initial = (user?.email?.[0] ?? "K").toUpperCase();
+  const plan = TIER_CONFIG[tier];
+  const mine = useMine();
+  const favs = useLookPrefs().favs.length;
   const isAdmin = !!(user as { isAdmin?: boolean } | null)?.isAdmin;
+  const sells = !hideWebPurchases();
+
+  const name = user ? (user.username?.trim() || user.email.split("@")[0]) : "You";
+  const initial = (name[0] ?? "K").toUpperCase();
+  const shot = mine?.photos ?? 0;
+  const roll = Math.floor(shot / FRAMES) + 1, frame = shot % FRAMES;
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  // Style chips and the backdrop come from the looks you picked in "Pick your vibe".
+  const [vibe] = useState(() => readFirstRun().vibe.filter((id) => LOOKS.some((l) => l.id === id)));
+  const chips = vibe.slice(0, 3).map((id) => lookTitle(LOOKS.find((l) => l.id === id)!.name));
+  const top = vibe[0] ?? "film-500t";
+  const scene = VIBE.find(([, l]) => l === top)?.[0] ?? "tallinn";
+  const backdrop = useRender(useSample(SAMPLES[scene].src, 360), top);
 
   return (
-    <div className="dk-hub" data-testid="me-hub">
-      <section className="dk-profile dk-glass" aria-label="Profile">
-        <span className="dk-avatar" aria-hidden="true">{initial}</span>
-        <span className="min-w-0 flex-1">
-          {user ? (
-            <>
-              <b className="block truncate text-[15px]" title={user.email}>{user.email}</b>
-              <span className="dk-fine">{TIER_CONFIG[tier].displayName} plan</span>
-            </>
-          ) : (
-            <>
-              <b className="block text-[15px]">Not signed in</b>
-              <span className="dk-fine">Shoot and Develop work without an account.</span>
-            </>
-          )}
+    <div className="dk-hub me" data-testid="me-hub">
+      <div className="me-bd" aria-hidden="true">{backdrop && <img src={backdrop} alt="" />}</div>
+      <div className="me-top">
+        <span className="me-lcd" aria-label={`${shot} photos: roll ${roll}, frame ${frame} of ${FRAMES}`}>
+          <i>ROLL</i><b>{pad(roll)}</b><i>·</i><b>{pad(frame)}</b><i>/{FRAMES}</i>
         </span>
+        {user && <Link href="/settings" className="dk-ibtn dk-glass" aria-label="Settings" data-testid="me-settings"><Settings aria-hidden /></Link>}
+      </div>
+
+      <section className="me-id" aria-label="Profile">
+        <span className="me-av" aria-hidden="true">{initial}</span>
+        <h1 className="dk-serif me-name" title={user?.email}>{name}</h1>
+        <p className="me-handle">
+          {user ? <>{user.email} · <b>{plan.displayName}</b></> : "Not signed in · Shoot and Develop work without an account"}
+        </p>
+        {chips.length > 0 && (
+          <ul className="me-chips" aria-label="Your style">{chips.map((c) => <li key={c} className="dk-glass">{c}</li>)}</ul>
+        )}
         {!user && (
-          <Link href="/auth" className="dk-btn-amber" data-testid="me-login"><LogIn className="h-4 w-4" aria-hidden /> Log in</Link>
+          <div className="me-cta">
+            <Link href="/auth?mode=login" className="dk-btn-amber" data-testid="me-login"><LogIn className="h-4 w-4" aria-hidden /> Log in</Link>
+            <Link href="/auth" className="me-ghost dk-glass">Create account</Link>
+          </div>
         )}
       </section>
 
-      <section aria-labelledby="me-style">
-        <div className="dk-section-h"><h2 id="me-style" className="dk-eyebrow-c">Appearance</h2></div>
-        <div className="dk-seg dk-glass" role="group" aria-label="Appearance">
+      <div className="me-stats" role="list" aria-label="On this device">
+        {([[mine?.photos, "Photos"], [mine?.rolls, "Rolls"], [mine?.looks, "My looks"], [favs, "Saved"]] as [number | undefined, string][]).map(([n, l]) => (
+          <div key={l} role="listitem" className="me-stat dk-glass"><b>{n ?? "–"}</b><span>{l}</span></div>
+        ))}
+      </div>
+
+      {tier === "free" ? (
+        sells && (
+          <Link href="/upgrade?from=me" className="me-plan dk-glass is-up" data-testid="me-plan" data-web-purchase>
+            <span className="me-plan-ic"><Crown aria-hidden /></span>
+            <span className="min-w-0">
+              <b>Kinora <em className="dk-serif">Plus</em></b>
+              <small>Every look, full size, as many LUTs as you like. {formatUsd(TIER_CONFIG.plus.priceMonthly)} a month or {formatUsd(TIER_CONFIG.plus.priceYearly)} a year.</small>
+            </span>
+            <span className="me-plan-go">See plans</span>
+          </Link>
+        )
+      ) : (
+        <div className="me-plan dk-glass" data-testid="me-plan">
+          <span className="me-plan-ic"><Sparkles aria-hidden /></span>
+          <span className="min-w-0">
+            <b>Kinora <em className="dk-serif">{plan.displayName}</em></b>
+            <small>{plan.tagline}. Your plan.</small>
+          </span>
+          {sells && <ManageBilling className="me-plan-go" label="Manage" />}
+        </div>
+      )}
+
+      <section className="me-style dk-glass" aria-labelledby="me-style">
+        <div className="me-style-h">
+          <span><span id="me-style" className="dk-eyebrow-c">Appearance</span><b className="dk-serif">{MODES.find((m) => m.id === mode)?.label ?? "System"}</b></span>
+          {user && <Link href="/settings" className="me-link">More in Settings</Link>}
+        </div>
+        <div className="dk-seg" role="group" aria-label="Appearance">
           {MODES.map((m) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)} data-testid={`me-theme-${m.id}`}>
               {m.label}
@@ -55,8 +140,23 @@ export default function MeHub() {
         </div>
       </section>
 
+      {mine && mine.recent.length > 0 && (
+        <section aria-labelledby="me-frames">
+          <div className="dk-section-h"><h2 id="me-frames" className="dk-eyebrow-c">Latest frames</h2><Link href="/library" className="me-link">All photos</Link></div>
+          <div className="me-grid">
+            {mine.recent.map((r) => (
+              <Link key={r.id} href={`/lab?photo=${encodeURIComponent(r.id)}`} aria-label={`Open in Develop${r.code ? `, ${r.code}` : ""}`}>
+                <img src={r.url} alt="" loading="lazy" />
+                {r.code && <span className="dk-code">{r.code}</span>}
+              </Link>
+            ))}
+          </div>
+          <p className="dk-fine me-c">Photos stay on this device.</p>
+        </section>
+      )}
+
       <Group id="me-account" title="Account" rows={[
-        { href: "/upgrade", icon: Crown, title: "Plan", sub: user ? `${TIER_CONFIG[tier].displayName} · see Plus and Pro` : "Free · see Plus and Pro" },
+        ...(sells ? [{ href: "/upgrade?from=me", icon: Crown, title: "Plan", sub: `${plan.displayName} · ${tier === "free" ? "see Plus and Pro" : "compare plans"}` }] : []),
         ...(user ? [{ href: "/settings", icon: Settings, title: "Settings", sub: "Account, profile, privacy and delete account" }] : []),
         { href: "/downloads", icon: Download, title: "Purchases & downloads", sub: "Packs you own" },
       ]} />
@@ -79,13 +179,7 @@ export default function MeHub() {
       ]} />
 
       {user && (
-        <button
-          type="button"
-          className="dk-row dk-glass"
-          style={{ borderRadius: 20 }}
-          onClick={() => logoutMutation.mutate()}
-          data-testid="me-logout"
-        >
+        <button type="button" className="dk-row dk-glass me-out" onClick={() => logoutMutation.mutate()} data-testid="me-logout">
           <span className="dk-ic-sq"><LogOut /></span>
           <span><b>Log out</b></span>
         </button>

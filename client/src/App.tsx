@@ -48,7 +48,6 @@ function NotInApp() {
     </div>
   );
 }
-const UpgradePage = hideWebPurchases() ? NotInApp : Upgrade;
 import LearnMore from "@/pages/info/LearnMore";
 import AccountSettings from "@/pages/user/AccountSettings";
 import Admin from "@/pages/user/Admin";
@@ -218,7 +217,8 @@ function Router() {
         <Route path="/support">
           <Redirect to="/help#contact" />
         </Route>
-        <ShellRoute path="/upgrade" component={UpgradePage} title={NAV.plans.label} description="Plans & limits" />
+        {/* Plans is a full-screen L4 page with its own close button, signed in or not */}
+        <Route path="/upgrade" component={Upgrade} />
         <Route path="/auth" component={AuthPage} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route path="/reset-password" component={ResetPassword} />

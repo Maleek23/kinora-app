@@ -4,7 +4,7 @@
    ===================================================================== */
 
 /* ---------- Look page: a photo page, always dark ---------- */
-.lk-page {
+.lk-page, .pw {
   --dk-ink: #F6EFE7; --dk-ink-2: rgba(246, 239, 231, .76); --dk-ink-3: rgba(246, 239, 231, .6);
   --dk-glass: rgba(24, 20, 17, .46); --dk-glass-hi: rgba(30, 26, 22, .86); --dk-glass-line: rgba(255, 255, 255, .13);
   --dk-hair: rgba(246, 239, 231, .12); --dk-ring: rgba(30, 26, 22, .95);
@@ -60,7 +60,7 @@
 .lk-use:active { transform: scale(.98); }
 .lk-use svg { width: 18px; height: 18px; }
 .lk-use.is-done { background: #FFB36B; }
-.lk-page :focus-visible { outline: 2px solid var(--dk-amber); outline-offset: 2px; }
+.lk-page :focus-visible, .pw :focus-visible { outline: 2px solid var(--dk-amber); outline-offset: 2px; }
 
 /* ---------- Library tab ---------- */
 .lib { gap: 16px; }

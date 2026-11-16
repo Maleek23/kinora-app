@@ -24,7 +24,7 @@ const SECS: [Sec, string][] = [["photos", "Photos"], ["rolls", "Rolls"], ["looks
 const PAGE = 48;
 
 const dayLabel = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-function codeFor(it: GalleryItem): string | null {
+export function codeFor(it: GalleryItem): string | null {
   const id = it.params?.look;
   if (it.custom && id === "custom") return "LOOK";
   const l = LOOKS.find((x) => x.id === id);

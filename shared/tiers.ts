@@ -30,6 +30,9 @@ export function tierAtLeast(tier: string | null | undefined, required: TierType)
   return TIER_RANK[normalizeTier(tier)] >= TIER_RANK[required];
 }
 
+/** Looks in Free's starter set. */
+export const STARTER_LOOK_COUNT = 24;
+
 export type LutFormat = "cube" | "3dl" | "lut" | "look" | "xmp" | "dctl";
 
 export interface TierLimits {
@@ -107,7 +110,7 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     appStocks: "three",
     logCapture: false,
     features: [
-      "Develop with 24 starter looks",
+      `Develop with ${STARTER_LOOK_COUNT} starter looks`,
       "2K photo export, no watermark",
       "3 Rec.709 LUTs a month (33³ .cube)",
       "Print Lab preview",

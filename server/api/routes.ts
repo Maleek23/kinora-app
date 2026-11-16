@@ -26,6 +26,12 @@ import { registerGrowthRoutes } from "../features/growth/routes";
 import { registerSeoRoutes } from "../features/growth/seo";
 import { registerCommerceRoutes, registerStripeWebhook } from "../features/commerce/routes";
 import { warmPackCache } from "../features/commerce/packs";
+
+/** Free-trial days on yearly subscriptions (STRIPE_ANNUAL_TRIAL_DAYS, 0 or unset = none). */
+function annualTrialDays(): number {
+  const n = parseInt(process.env.STRIPE_ANNUAL_TRIAL_DAYS || "0", 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 30) : 0;
+}
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
 import { registerEmailSequenceRoutes, startEmailWorker } from "../features/email/sequences";
@@ -248,7 +254,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       interval: p.interval,
       available: !!stripe && !!process.env[p.envVar],
     }));
-    res.json({ checkoutEnabled: !!stripe, plans });
+    // Free-trial days on yearly plans (0 = none), so Plans never promises a trial checkout won't give.
+    res.json({ checkoutEnabled: !!stripe, plans, annualTrialDays: annualTrialDays() });
   });
 
   /**
@@ -301,7 +308,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.updateUserStripeInfo(user.id, customerId, "");
       }
 
-      const trialDays = plan.interval === "year" ? parseInt(process.env.STRIPE_ANNUAL_TRIAL_DAYS || "0", 10) : 0;
+      const trialDays = plan.interval === "year" ? annualTrialDays() : 0;
       const origin = returnOrigin(req);
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
