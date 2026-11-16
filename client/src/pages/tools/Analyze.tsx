@@ -9,6 +9,7 @@ import { LutFileUpload } from "@/components/lut/LutFileUpload";
 import demoImageBefore from "@assets/stock_images/cinematic_film_scene_3b85db8f.jpg";
 import demoImageAfter from "@assets/stock_images/cinematic_film_scene_1a3fcc2b.jpg";
 import { Footer } from "@/components/layout/Footer";
+import { scoreLut } from "@/lib/lutscore";
 
 interface QualityInfo {
   hasInvalidPoints: boolean;
@@ -72,17 +73,7 @@ export default function Analyze() {
       }
   };
 
-  const getQualityScore = (quality: QualityInfo): { score: number; label: string; variant: "default" | "secondary" | "destructive" } => {
-    let score = 100;
-    
-    if (quality.hasInvalidPoints) score -= 30;
-    if (quality.bandingDetected) score -= 20;
-    if (quality.outOfRangeCount > 0) score -= Math.min(50, quality.outOfRangeCount / 10);
-    
-    if (score >= 80) return { score, label: "Excellent", variant: "default" };
-    if (score >= 60) return { score, label: "Good", variant: "secondary" };
-    return { score, label: "Issues Detected", variant: "destructive" };
-  };
+  const getQualityScore = (quality: QualityInfo) => scoreLut(quality);
 
   return (
     <>
