@@ -31,11 +31,10 @@ const APPS = [
  */
 export default function InstallLuts() {
   useEffect(() => {
-    const prev = document.title;
     document.title = "Install LUTs · Kinora";
     const h = window.location.hash.slice(1);
     if (h) requestAnimationFrame(() => document.getElementById(h)?.scrollIntoView({ block: "start" }));
-    return () => { document.title = prev; };
+    return () => { document.title = "Kinora"; };
   }, []);
 
   return (

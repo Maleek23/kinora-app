@@ -18,9 +18,8 @@ const LINKS = [
  */
 export default function Resources() {
   useEffect(() => {
-    const prev = document.title;
     document.title = "Resources · Kinora";
-    return () => { document.title = prev; };
+    return () => { document.title = "Kinora"; };
   }, []);
 
   return (
