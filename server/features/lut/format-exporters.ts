@@ -1,5 +1,5 @@
 /**
- * Additional LUT format exporters for Creator+ tiers
+ * Additional LUT format exporters for the Plus and Pro tiers
  * Supports .look (Autodesk/Nuke) and .xmp (Adobe Lightroom) formats
  */
 

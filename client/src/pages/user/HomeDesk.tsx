@@ -254,7 +254,7 @@ function FirstRoll({ loading, hasPhotos }: { loading: boolean; hasPhotos: boolea
       <span className="home-continue-body">
         <span className="k-eyebrow">{hasPhotos ? "Back at the desk" : "Your first roll"}</span>
         <b>{hasPhotos ? "Pick up a photo and develop it." : "Load a photo and develop it through a film look."}</b>
-        <span>Your photos stay on this device. Nothing uploads unless you export.</span>
+        <span>Nothing uploads. Exports save straight to your device.</span>
         <span className="home-first-actions">
           <Link href={NAV.develop.href} className="k-btn"><Plus className="h-4 w-4" aria-hidden /> {hasPhotos ? "Open Develop" : "Import a photo"}</Link>
           <Link href={NAV.shoot.href} className="k-btn-line"><Camera className="h-4 w-4" aria-hidden /> Shoot</Link>

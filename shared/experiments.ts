@@ -66,7 +66,7 @@ export const EXPERIMENT_IDS = Object.keys(EXPERIMENTS) as ExperimentId[];
 
 /** The copy each variant shows. Kept next to the config so /admin and the app agree. */
 export const EXPERIMENT_COPY = {
-  landing_headline: { control: "Every frame, developed through film.", benefit: "Real film colour for your photos and footage." },
+  landing_headline: { control: "Every frame, developed through film.", benefit: "Film colour modelled on real stocks, for your photos and footage." },
   landing_cta: { control: "Develop a photo, free", try_it: "Try it on your photo" },
 } as const;
 

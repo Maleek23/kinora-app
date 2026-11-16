@@ -191,7 +191,7 @@ export default function LutFormats() {
             <Card className="hover-elevate bg-card transition-all duration-300">
               <CardHeader>
                 <div className="flex items-center justify-between mb-2">
-                  <Badge variant="secondary">Creator+</Badge>
+                  <Badge variant="secondary">Plus</Badge>
                   <FileCode className="w-5 h-5 text-muted-foreground" />
                 </div>
                 <CardTitle className="text-xl">.3dl</CardTitle>
