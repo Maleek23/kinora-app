@@ -1,0 +1,41 @@
+/**
+ * Copy/paste edits and batch looks: the look travels, the photo's own settings stay.
+ *
+ *   npm run test:client
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULT_PARAMS, LOOKS, type LabParams } from "./pipeline";
+import { editOnly, pastePatch, withLook, type CopiedEdit } from "./batch";
+import type { SavedLook } from "./gallery";
+
+const photo = (p: Partial<LabParams>) => ({ ...DEFAULT_PARAMS, ...p }) as LabParams;
+
+test("editOnly drops framing and the photo's own readings", () => {
+  const e = editOnly(photo({ aspect: "4:5", cropZoom: 2, straighten: 3, flipH: true, sceneKelvin: 3200, stampDate: "2026-10-19", exposure: 0.5 }));
+  for (const k of ["aspect", "cropZoom", "straighten", "flipH", "sceneKelvin", "stampDate"]) assert.equal((e as Record<string, unknown>)[k], undefined, k);
+  assert.equal(e.exposure, 0.5);
+});
+
+test("pasting an edit replaces the grade but keeps the target's crop and white-balance reading", () => {
+  const src: CopiedEdit = { params: editOnly(photo({ look: "film-500t", exposure: 0.4, grade: { fade: 0.2 } })), custom: null, from: "A", at: 0 };
+  const target = photo({ look: "film-g200", contrast: 0.3, aspect: "1:1", straighten: -2, sceneKelvin: 5600 });
+  const next = { ...target, ...pastePatch(target, src) };
+  assert.equal(next.look, "film-500t"); assert.equal(next.exposure, 0.4); assert.deepEqual(next.grade, { fade: 0.2 });
+  assert.equal(next.contrast, DEFAULT_PARAMS.contrast); // the target's own grade is replaced, not mixed
+  assert.equal(next.aspect, "1:1"); assert.equal(next.straighten, -2); assert.equal(next.sceneKelvin, 5600);
+});
+
+test("a built-in look on many photos follows Develop's look rules and keeps each crop", () => {
+  const id = LOOKS.find(l => l.id !== DEFAULT_PARAMS.look)!.id;
+  const r = withLook({ params: photo({ aspect: "16:9", exposure: 0.2 }), custom: null }, { kind: "builtin", id });
+  assert.equal(r.params.look, id); assert.equal(r.params.aspect, "16:9"); assert.equal(r.params.exposure, 0.2); assert.equal(r.custom, null);
+});
+
+test("a saved look brings its grade and LUT, never its own crop", () => {
+  const look: SavedLook = { id: "x", name: "Mine", category: "Film", created: 0, params: photo({ look: "film-160s", saturation: -0.2, aspect: "2.39:1", straighten: 5 }), custom: { size: 2, data: new Float32Array(24), title: "t" } };
+  const r = withLook({ params: photo({ aspect: "1:1" }), custom: null }, { kind: "saved", look });
+  assert.equal(r.params.look, "film-160s"); assert.equal(r.params.saturation, -0.2);
+  assert.equal(r.params.aspect, "1:1"); assert.equal(r.params.straighten, undefined);
+  assert.equal(r.custom?.title, "t");
+});

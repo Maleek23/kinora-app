@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { GradeTab } from "./develop/GradeTab";
 import { SafeThumb } from "@/components/lab/SafeThumb";
+import { copyEdit, pastePatch, readCopiedEdit } from "@/lib/lab/batch";
 import { histPath, readHistogram, type Histogram } from "@/lib/lab/histogram";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, maxEdgeFor, HDR_VIDEO_NOTE, type VideoChoice } from "@/lib/lab/video";
 import { FORMAT_INFO, exportPhoto, fileSuffix, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
@@ -1103,6 +1104,14 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
 
   // Opened from a recipe link: put the code's look on this photo once, then drop it from the URL
   const [codeNote, setCodeNote] = useState<string | null>(null);
+  const noteTimer = useRef(0);
+  const flashNote = (t: string) => { setCodeNote(t); clearTimeout(noteTimer.current); noteTimer.current = window.setTimeout(() => setCodeNote(null), 3500); };
+  const [copied, setCopied] = useState(() => readCopiedEdit());
+  useEffect(() => {
+    const on = () => setCopied(readCopiedEdit());
+    window.addEventListener("kinora:copied-edit", on); window.addEventListener("storage", on);
+    return () => { window.removeEventListener("kinora:copied-edit", on); window.removeEventListener("storage", on); };
+  }, []);
   useEffect(() => {
     if (!applyCode) return;
     try {
@@ -1384,8 +1393,18 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
         onLoad={id => { setCustom(null); setParams(pickLook(params, id)); }} />
 
       {menuOpen && (
-        <Sheet title="Compare and preview" onClose={() => setMenuOpen(false)}>
+        <Sheet title="Edit and compare" onClose={() => setMenuOpen(false)}>
           <div className="grid gap-1.5">
+            <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" data-testid="lab-copy-edit"
+              onClick={() => { copyEdit(params, custom, curName ?? item.name); setMenuOpen(false); flashNote("Edit copied. Paste it on another photo, or on many at once from Library › Select."); }}>
+              <div className="text-sm font-medium">Copy edit</div><div className="text-xs text-[var(--lab-muted)]">The look and grade, without this photo's crop</div>
+            </button>
+            {copied && (
+              <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" data-testid="lab-paste-edit"
+                onClick={() => { setCustom(copied.custom); setParams(pastePatch(params, copied)); setMenuOpen(false); flashNote(`Pasted the edit from ${copied.from}. Undo puts yours back.`); }}>
+                <div className="text-sm font-medium">Paste edit</div><div className="text-xs text-[var(--lab-muted)]">From {copied.from}. Keeps this photo's crop.</div>
+              </button>
+            )}
             <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" onClick={() => { setLatched(l => !l); setMenuOpen(false); }} data-testid="lab-compare">
               <div className="text-sm font-medium">{latched ? "Show the edit" : "Show the original"}</div><div className="text-xs text-[var(--lab-muted)]">Switch between before and after</div>
             </button>

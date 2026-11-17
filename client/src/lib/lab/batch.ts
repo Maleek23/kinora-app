@@ -1,0 +1,165 @@
+/**
+ * Presets and batch edits: copy one photo's edit and paste it onto others,
+ * put a look on many photos at once, and export a selection as finished
+ * photos. Every photo keeps its own framing (crop, straighten), white-balance
+ * reading and date: only the look and grade travel.
+ */
+import { DEFAULT_PARAMS, LOOKS, bakeLut, bakeHeadLut, cropRect, needsHeadLut, orientFor, pickLook, type CustomLut, type LabParams } from "./pipeline";
+import { PHOTO_KEYS, recipePatch } from "./recipecode";
+import { gallery, type GalleryItem, type SavedLook } from "./gallery";
+import { estimateSceneKelvin } from "./filmbalance";
+import { SkinMeter, skinSettings, sourceLut } from "./skin";
+import { frameSeed, textureState } from "./texture";
+import { FORMAT_INFO, exportPhoto, fileSuffix, loadPhotoChoice, type PhotoChoice } from "./photoexport";
+
+const KEY = "kinora.copiedEdit.v1";
+
+export interface CopiedEdit {
+  /** Everything but the photo's own settings (framing, source gain, white-balance reading, date). */
+  params: LabParams;
+  custom: CustomLut | null;
+  /** What it was copied from, for the "Paste edit from …" label. */
+  from: string;
+  at: number;
+}
+
+/** Strip the photo-only keys: what's left is the edit that can travel. */
+export function editOnly(p: LabParams): LabParams {
+  const out = { ...p } as Record<string, unknown>;
+  for (const k of PHOTO_KEYS) delete out[k];
+  return out as unknown as LabParams;
+}
+
+export function copyEdit(params: LabParams, custom: CustomLut | null, from: string): CopiedEdit {
+  const c: CopiedEdit = { params: editOnly(params), custom, from, at: Date.now() };
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...c, custom: custom ? { ...custom, data: Array.from(custom.data) } : null }));
+  } catch { /* storage full or blocked: the copy lasts for this page only */ }
+  mem = c;
+  window.dispatchEvent(new Event("kinora:copied-edit"));
+  return c;
+}
+
+let mem: CopiedEdit | null = null;
+
+export function readCopiedEdit(): CopiedEdit | null {
+  if (mem) return mem;
+  try {
+    const raw = localStorage.getItem(KEY); if (!raw) return null;
+    const j = JSON.parse(raw);
+    mem = { ...j, custom: j.custom ? { ...j.custom, data: new Float32Array(j.custom.data) } : null };
+    return mem;
+  } catch { return null; }
+}
+
+/** The patch that pastes a copied edit onto a photo: the edit replaces the photo's, its own settings stay. */
+export function pastePatch(current: LabParams, c: CopiedEdit): Partial<LabParams> {
+  return recipePatch(current, { ...DEFAULT_PARAMS, ...c.params } as LabParams);
+}
+
+export type LookChoice = { kind: "builtin"; id: string } | { kind: "saved"; look: SavedLook };
+
+export function lookChoiceName(c: LookChoice): string {
+  return c.kind === "saved" ? c.look.name : (LOOKS.find(l => l.id === c.id)?.name ?? c.id);
+}
+
+/** A photo's params and custom LUT after putting a look on it (same rules as Develop). */
+export function withLook(item: Pick<GalleryItem, "params" | "custom">, c: LookChoice): { params: LabParams; custom: CustomLut | null } {
+  if (c.kind === "builtin") return { params: { ...item.params, ...pickLook(item.params, c.id) } as LabParams, custom: null };
+  const grade = editOnly(c.look.params) as Partial<LabParams>;
+  delete (grade as Record<string, unknown>).sourceGain;
+  return { params: { ...item.params, ...grade } as LabParams, custom: c.look.custom ?? null };
+}
+
+/** Write new edits for many photos. Returns how many were saved. */
+export async function saveMany(items: GalleryItem[], next: (it: GalleryItem) => { params: LabParams; custom: CustomLut | null }): Promise<number> {
+  let n = 0;
+  for (const it of items) {
+    const r = next(it);
+    await gallery.saveEdits(it.id, r.params, r.custom);
+    n++;
+  }
+  return n;
+}
+
+// ---------------------------------------------------------------- batch export
+
+/** A small sRGB copy of a photo (for the white-balance reading and skin measure Develop also makes). */
+async function smallPixels(blob: Blob, edge: number) {
+  const bmp = await createImageBitmap(blob);
+  const s = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * s)); c.height = Math.max(1, Math.round(bmp.height * s));
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+  return { data: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height };
+}
+
+/** The params Develop renders a photo with: its edit plus this shot's white-balance reading, skin measure and frame seed. */
+export async function effectiveParams(it: GalleryItem): Promise<LabParams> {
+  const p = { ...DEFAULT_PARAMS, ...it.params } as LabParams;
+  let sceneKelvin = p.sceneKelvin;
+  const needK = !sceneKelvin, needSkin = (p.skinAuto ?? 0) > 0;
+  const px = needK || needSkin ? await smallPixels(it.blob, 160).catch(() => null) : null;
+  if (px && needK) {
+    const lin = new Float32Array((px.data.length / 4) * 3);
+    for (let i = 0, j = 0; i < px.data.length; i += 4, j += 3) for (let k = 0; k < 3; k++) { const c = px.data[i + k] / 255; lin[j + k] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    sceneKelvin = estimateSceneKelvin(lin);
+  }
+  const eff: LabParams = { ...p, sceneKelvin, skinAutoHue: 0, leakSeed: (p.leakSeed ?? 0) + frameSeed(it.id) };
+  if (px && needSkin) {
+    const meter = new SkinMeter(), ss = skinSettings(p);
+    meter.add(px.data, px.width, px.height, { data: bakeLut(eff, it.custom ?? null, 33), size: 33 }, sourceLut(p), ss);
+    eff.skinAutoHue = meter.result(ss).offset ?? 0;
+  }
+  return eff;
+}
+
+export interface BatchExportProgress { index: number; total: number; name: string; fraction: number }
+
+/**
+ * Render each photo full size with its own edit, crop and texture (the same
+ * engine and tiles as a single export), in the saved size and format.
+ * Videos are skipped. Returns the files; the caller shares or downloads them.
+ */
+export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExportProgress) => void, choice: PhotoChoice = loadPhotoChoice(), signal?: AbortSignal): Promise<{ files: File[]; skipped: string[] }> {
+  const photos = items.filter(i => i.blob.type.startsWith("image/"));
+  const files: File[] = [], skipped: string[] = items.filter(i => !i.blob.type.startsWith("image/")).map(i => i.name);
+  const info = FORMAT_INFO[choice.format];
+  for (let i = 0; i < photos.length; i++) {
+    if (signal?.aborted) break;
+    const it = photos[i];
+    onProgress({ index: i, total: photos.length, name: it.name, fraction: 0 });
+    try {
+      const eff = await effectiveParams(it);
+      const custom = it.custom ?? null;
+      const seed = (frameSeed(it.id) % 1000) + 1;
+      const res = await exportPhoto({
+        src: it.blob, p3: it.params.sourceGamut === "p3",
+        lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: needsHeadLut(eff) ? bakeHeadLut(eff, custom, 33) : null,
+        state: { ...textureState(eff), seed, orient: orientFor(eff) },
+        cropFor: (w, h) => cropRect(eff, w, h),
+        onProgress: f => onProgress({ index: i, total: photos.length, name: it.name, fraction: f }),
+      }, choice);
+      const base = (it.name.replace(/\.[^.]+$/, "") || "kinora").replace(/[^\w-]+/g, "_").slice(0, 60);
+      files.push(new File([res.blob], `${base}_kinora${fileSuffix(choice)}.${res.ext}`, { type: info.mime }));
+    } catch {
+      skipped.push(it.name);
+    }
+  }
+  return { files, skipped };
+}
+
+/** Share the files (iOS share sheet saves them to Photos), or download them one by one. */
+export async function deliverFiles(files: File[], title: string): Promise<"shared" | "downloaded" | "none"> {
+  if (!files.length) return "none";
+  if (navigator.canShare?.({ files })) {
+    try { await navigator.share({ files, title }); return "shared"; } catch { /* cancelled or blocked: download instead */ }
+  }
+  for (const f of files) {
+    const url = URL.createObjectURL(f), a = document.createElement("a");
+    a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    await new Promise(r => setTimeout(r, 350)); // browsers drop rapid back-to-back downloads
+  }
+  return "downloaded";
+}

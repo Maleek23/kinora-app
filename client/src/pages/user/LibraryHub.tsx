@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { BarChart3, BookOpen, Box, ChevronRight, Columns2, Download, Film, Layers, Plus, RefreshCw, Wand2, Zap } from "lucide-react";
+import { BarChart3, BookOpen, Box, Check, CheckSquare, ChevronRight, Columns2, Download, Film, Layers, Plus, RefreshCw, Wand2, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { gallery, labRolls, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { rollStage, type LabRoll } from "@/lib/lab/shoot";
@@ -12,6 +12,7 @@ import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { useLookThumbs } from "@/pages/lab/develop/thumbs";
 import { SAMPLES, useSample } from "@/pages/onboarding/samples";
 import { SafeThumb } from "@/components/lab/SafeThumb";
+import { BatchBar } from "./LibraryBatch";
 
 /**
  * Library (tab, L1): what's yours, in four sections (docs/design/prototype: Library).
@@ -45,11 +46,12 @@ export default function LibraryHub() {
   const setSec = (k: Sec) => navigate(k === "photos" ? "/library" : `/library?s=${k}`, { replace: true });
 
   const [photos, setPhotos] = useState<GalleryItem[] | null>(null);
+  const [rev, setRev] = useState(0);
   useEffect(() => {
     let alive = true;
     gallery.list().then((l) => alive && setPhotos(l)).catch(() => alive && setPhotos([]));
     return () => { alive = false; };
-  }, []);
+  }, [rev]);
 
   const i = SECS.findIndex(([k]) => k === sec);
   return (
@@ -67,7 +69,7 @@ export default function LibraryHub() {
         ))}
       </div>
       <div id="lib-panel" role="tabpanel" aria-labelledby={`lib-tab-${sec}`} className="lib-body">
-        {sec === "photos" && <Photos photos={photos} />}
+        {sec === "photos" && <Photos photos={photos} reload={() => setRev((r) => r + 1)} />}
         {sec === "rolls" && <Rolls photos={photos} />}
         {sec === "trips" && <TripsList />}
         {sec === "looks" && <MyLooks />}
@@ -78,8 +80,13 @@ export default function LibraryHub() {
 }
 
 /* ---------- Photos ---------- */
-function Photos({ photos }: { photos: GalleryItem[] | null }) {
+function Photos({ photos, reload }: { photos: GalleryItem[] | null; reload: () => void }) {
   const [n, setN] = useState(PAGE);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), 4200); return () => clearTimeout(t); }, [note]);
+  const toggle = (id: string) => setPicked((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
   const shown = useMemo(() => (photos ?? []).filter((p) => p.blob.type.startsWith("image/")).slice(0, n), [photos, n]);
   const urls = useMemo(() => shown.map((p) => URL.createObjectURL(p.blob)), [shown]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
@@ -99,21 +106,38 @@ function Photos({ photos }: { photos: GalleryItem[] | null }) {
     <>
       <div className="lib-bar">
         <span className="dk-eyebrow-c">{total} {total === 1 ? "photo" : "photos"} · on this device</span>
-        <Link href="/lab" className="lib-pill dk-glass" data-testid="library-all-photos"><Plus aria-hidden /> Import</Link>
+        <span className="flex items-center gap-2">
+          <button type="button" className={`lib-pill dk-glass${selecting ? " is-on" : ""}`} onClick={() => { setSelecting((v) => !v); setPicked(new Set()); }} data-testid="library-select">
+            <CheckSquare aria-hidden /> {selecting ? "Done" : "Select"}
+          </button>
+          <Link href="/lab" className="lib-pill dk-glass" data-testid="library-all-photos"><Plus aria-hidden /> Import</Link>
+        </span>
       </div>
+      {note && <p className="lib-note" role="status" data-testid="library-note">{note}</p>}
       <div className="lib-grid">
         {shown.map((p, k) => {
           const code = codeFor(p);
-          return (
-            <Link key={p.id} href={`/lab?photo=${encodeURIComponent(p.id)}`} className="lib-tile" aria-label={`Develop ${p.name}, ${dayLabel(p.created)}${code ? `, look ${code}` : ""}`} data-testid="library-photo">
-              <SafeThumb src={urls[k]} loading="lazy" />
-              {code && <span className="dk-code lib-code">{code}</span>}
-              <span className="lib-when">{dayLabel(p.created)}</span>
-            </Link>
+          const inner = <>
+            <SafeThumb src={urls[k]} loading="lazy" />
+            {code && <span className="dk-code lib-code">{code}</span>}
+            <span className="lib-when">{dayLabel(p.created)}</span>
+            {selecting && <span className={`lib-check${picked.has(p.id) ? " is-on" : ""}`} aria-hidden="true">{picked.has(p.id) && <Check />}</span>}
+          </>;
+          return selecting ? (
+            <button key={p.id} type="button" className={`lib-tile${picked.has(p.id) ? " is-picked" : ""}`} aria-pressed={picked.has(p.id)}
+              aria-label={`${picked.has(p.id) ? "Deselect" : "Select"} ${p.name}`} onClick={() => toggle(p.id)} data-testid="library-photo">{inner}</button>
+          ) : (
+            <Link key={p.id} href={`/lab?photo=${encodeURIComponent(p.id)}`} className="lib-tile" aria-label={`Develop ${p.name}, ${dayLabel(p.created)}${code ? `, look ${code}` : ""}`} data-testid="library-photo">{inner}</Link>
           );
         })}
       </div>
       {total > n && <button type="button" className="lib-more dk-glass" onClick={() => setN((x) => x + PAGE)}>Show more ({total - n})</button>}
+      {selecting && (
+        <BatchBar items={(photos ?? []).filter((p) => picked.has(p.id))} all={picked.size > 0 && picked.size === total}
+          onSelectAll={() => setPicked((s) => (s.size === total ? new Set() : new Set((photos ?? []).filter((p) => p.blob.type.startsWith("image/")).map((p) => p.id))))}
+          onDone={() => { setSelecting(false); setPicked(new Set()); }}
+          onChanged={(t) => { setNote(t); reload(); }} />
+      )}
     </>
   );
 }
