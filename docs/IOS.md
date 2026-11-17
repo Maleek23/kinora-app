@@ -171,7 +171,7 @@ What it walks through (the steps are Maestro flows in `.maestro/`):
 | 02 Develop | Home → **Edit a photo** → **Try the sample photo** (skips the Develop tips) | `02a-develop-gallery`, `02b-develop-sample-photo` |
 | 03 Looks | The Looks tab, rendered on the device | `03-looks` |
 | 04 Library & Me | Library, Me, then the **Darkroom Red** skin and back | `04a-library`, `04b-me`, `04c-me-darkroom-red` |
-| 05 Export | Develop → **Export** (LUT targets) | `05-export-screen` |
+| 05 Export | Looks → a look → **Get the LUT** (opens Export) | `05a-look-page`, `05b-export-screen` |
 | 06 Shoot | Opens the camera; the simulator has none, so it checks the friendly message | `06-shoot` |
 | 07 Compare | Home → **Compare looks** | `07-compare` |
 

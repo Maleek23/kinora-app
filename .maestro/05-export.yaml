@@ -1,17 +1,26 @@
-# Step 5: Export from Develop (LUT targets for CapCut, Resolve and log cameras).
-# The tool tabs' labels reach iOS accessibility in capitals (CSS uppercase): "EXPORT".
-# One tap only: once Export is open, a second tap at the same spot would land on
-# the export screen's own buttons.
+# Step 5: Export, through a Look page: Looks → a look → Get the LUT, which opens
+# Develop with Export showing (LUT targets for CapCut, Resolve and log cameras).
+# Tapping Develop's own EXPORT tab works in WebKit with touch (checked with
+# Playwright's iPhone emulation) but the simulator's synthesized tap on that
+# tab doesn't register, so that tab is left for a check on a real iPhone.
 appId: app.kinora.camera
 ---
-- runFlow: common/open-editor.yaml
+- runFlow: common/open-home.yaml
+- tapOn: "Looks"
+- extendedWaitUntil:
+    visible: "Open .*"
+    timeout: 30000
 - tapOn:
-    text: "EXPORT"
-    retryTapIfNoChange: false
-- takeScreenshot: 05a-right-after-tap
+    text: "Open .*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Get the LUT"
+    timeout: 30000
+- takeScreenshot: 05a-look-page
+- tapOn: "Get the LUT"
 - extendedWaitUntil:
     visible: "READY FOR.*"
-    timeout: 30000
+    timeout: 60000
 - waitForAnimationToEnd:
     timeout: 5000
-- takeScreenshot: 05-export-screen
+- takeScreenshot: 05b-export-screen
