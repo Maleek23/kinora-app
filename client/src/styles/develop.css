@@ -277,18 +277,20 @@
 /* =====================================================================
    Develop › Export (prototype: Export). A full-screen task over the editor.
    ===================================================================== */
-.dk-ex { position: absolute; inset: 0; z-index: 40; overflow: hidden; color: var(--dk-ink); background: #0B0807; }
-.dk-ex-bd { position: absolute; inset: -70px; pointer-events: none; }
-.dk-ex-bd img { width: 100%; height: 100%; object-fit: cover; filter: blur(40px) saturate(1.2); opacity: .9; }
-.dk-ex-bd::after { content: ""; position: absolute; inset: 0; background: rgba(12, 10, 9, .58); }
+/* Plain darkroom backdrop: one soft safelight glow from the top, no photo blur (it smeared and left dark strips at the edges on iPhone). */
+.dk-ex {
+  position: absolute; inset: 0; z-index: 40; overflow: hidden; color: var(--dk-ink);
+  background: radial-gradient(140% 55% at 50% -12%, rgba(255, 154, 60, .11), transparent 62%), #0B0807;
+}
 .dk-ex-sc {
   position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
   display: flex; flex-direction: column; gap: 16px;
-  padding: max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  /* The header's own 44px row already clears the status bar, so tuck it 12px into the safe area instead of below it. */
+  padding: max(6px, calc(env(safe-area-inset-top, 0px) - 12px)) max(16px, env(safe-area-inset-right, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
 }
 .dk-ex-sc::-webkit-scrollbar { display: none; }
 .dk-ex-sc > * { flex-shrink: 0; width: 100%; max-width: 520px; margin-inline: auto; }
-.dk-ex-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; min-height: 48px; }
+.dk-ex-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; min-height: 44px; }
 .dk-ex-head h1 { font: 600 15px/1.2 var(--dk-f-ui); text-align: center; white-space: nowrap; }
 .dk-ex-head h1 span { display: block; margin-top: 3px; font: 600 9.5px/1 var(--dk-f-cond); letter-spacing: .16em; text-transform: uppercase; color: var(--dk-ink-3); }
 .dk-ex-back { justify-self: start; display: inline-flex; align-items: center; gap: 2px; font: 500 15px/1 var(--dk-f-ui); color: var(--dk-ink-2); padding: 12px 4px 12px 0; }

@@ -4,9 +4,9 @@ import { ChevronLeft, Lock, Check } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { canUseGridSize, normalizeTier } from "@shared/tiers";
 import { EDITOR_TARGETS } from "@shared/resolve-workflows";
-import { DEFAULT_PARAMS, type CustomLut, type LabParams } from "@/lib/lab/pipeline";
+import { type CustomLut, type LabParams } from "@/lib/lab/pipeline";
 import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexport";
-import { useLookThumbs, type SourcePixels } from "./thumbs";
+import { type SourcePixels } from "./thumbs";
 import { TARGETS, jobFor, lutBytes, type Target } from "./exportTargets";
 import { defaultExportTarget } from "@/lib/firstrun";
 import { haptic } from "@/lib/motion";
@@ -20,7 +20,7 @@ export { TARGETS, jobFor, lutBytes };
 const ANG = (i: number) => -135 + i * 45;
 
 export function ExportScreen({
-  lookName, code, strength, video, fullSize, params, custom, thumbSrc,
+  lookName, code, strength, video, fullSize, params, custom,
   onLut, onLog, onFinished, onMore, onClose,
 }: {
   lookName: string;
@@ -59,8 +59,6 @@ export function ExportScreen({
   const job = jobFor(target.id, foot, grid, lutFormat, logSpace);
 
   // Backdrop: this photo in this look, blurred (the engine render, not a stock image)
-  const bgJobs = useMemo(() => [{ key: `export-bg|${JSON.stringify([params.look, params.lookStrength, custom?.title])}`, params: { ...DEFAULT_PARAMS, ...params, grain: 0, halation: 0 }, custom }], [params.look, params.lookStrength, custom]); // eslint-disable-line react-hooks/exhaustive-deps
-  const bg = useLookThumbs(thumbSrc, bgJobs)[bgJobs[0].key];
 
   const pick = (i: number) => {
     const k = Math.max(0, Math.min(TARGETS.length - 1, i));
@@ -112,7 +110,6 @@ export function ExportScreen({
 
   return (
     <div className="dk-ex" role="dialog" aria-modal="true" aria-label="Export" data-testid="export-screen">
-      <div className="dk-ex-bd" aria-hidden="true">{bg && <img src={bg} alt="" />}</div>
       <div className="dk-ex-sc">
         <header className="dk-ex-head">
           <button type="button" className="dk-ex-back" onClick={onClose} data-testid="export-back"><ChevronLeft /> Develop</button>
@@ -121,7 +118,7 @@ export function ExportScreen({
         </header>
 
         <div>
-          <p className="dk-eb">{finished ? "Your edit, with texture" : "LUT for your editor"}</p>
+          {finished && <p className="dk-eb">Your edit, with texture</p>}
           <h2 className="dk-ex-h1">{lookName}</h2>
           <p className="dk-ex-lede">{code} · strength {strength}</p>
         </div>
