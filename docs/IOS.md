@@ -141,17 +141,26 @@ environment** → name it `kinora-ios` → *Environment secrets* → add:
 | `APPLE_TEAM_ID` | Team ID from step 2 |
 
 If you used a different bundle ID, also add an *Environment variable*
-`KINORA_BUNDLE_ID` with that value.
+`KINORA_BUNDLE_ID` with that value. To point the app at a different server
+than `chroma-lab-preview.onrender.com` (sign-in and accounts go through it),
+add an *Environment variable* `KINORA_API_BASE`, e.g. `https://api.example.com`.
 
 **6. Run the build:** https://github.com/Maleek23/kinora-app/actions →
 **Kinora iOS (TestFlight)** → **Run workflow** (branch
 `claude/ios`, or `main` once it's merged). It takes about 10–20 minutes. After that,
 every push that changes the app builds and uploads automatically.
 
-**7. Install on your iPhone:** install **TestFlight** from the App Store,
+**7. Add yourself as a tester** (once): App Store Connect → Apps → Kinora →
+**TestFlight** → Internal Testing → **+** → group name "Me" → add yourself.
+Internal testers (up to 100 people on your App Store Connect team) need no
+Apple review. If App Store Connect asks about export compliance, the app
+already answers "no non-exempt encryption" in its Info.plist.
+
+**8. Install on your iPhone:** install **TestFlight** from the App Store,
 sign in with the same Apple ID, and Kinora appears once Apple finishes
 processing the build (5–30 minutes; App Store Connect emails you). Tap
-Install. To let others test, add them in App Store Connect → TestFlight.
+Install. To let people outside your team test, add an External group; the
+first build for that group goes through a short Apple beta review.
 
 If a run fails, the log's last step shows the error. Paste it to Claude.
 
