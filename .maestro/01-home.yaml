@@ -14,8 +14,9 @@ appId: app.kinora.camera
     timeout: 8000
 - takeScreenshot: 01a-landing
 - tapOn: "Open app"
+# Home, or its tips card (a modal dialog that hides the hero from the test tool while it shows)
 - extendedWaitUntil:
-    visible: ".*(Edit your first photo|Continue editing).*"
+    visible: ".*(Edit your first photo|Continue editing|TIPS).*"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 4000
