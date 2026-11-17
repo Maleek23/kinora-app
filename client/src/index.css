@@ -528,15 +528,9 @@
     }
   }
 
-  /* Safe area insets for notched devices (iPhone X+) */
-  @supports (padding-top: env(safe-area-inset-top)) {
-    body {
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
-      padding-left: env(safe-area-inset-left);
-      padding-right: env(safe-area-inset-right);
-    }
-  }
+  /* Safe areas (notch, home indicator) are handled by each screen's own header,
+     tab bar and dock, not by the body: padding both doubled the gap on iPhone.
+     The older info pages get theirs from .nav-instrument and the footer. */
 }
 /* Hide scrollbars */
 .hide-scrollbar::-webkit-scrollbar {
@@ -706,13 +700,13 @@
   .studio-grades{grid-template-columns:1fr}
 }
 /* ---------- Marketing chrome ---------- */
-.nav-instrument{position:sticky;top:0;z-index:50;border-bottom:1px solid hsl(var(--border));background:hsl(var(--background))}
+.nav-instrument{position:sticky;top:0;z-index:50;border-bottom:1px solid hsl(var(--border));background:hsl(var(--background));padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 .nav-instrument-inner{display:flex;align-items:center;gap:26px;height:56px;max-width:1400px;margin:0 auto;padding:0 20px}
 .nav-links{display:flex;gap:22px;font-size:12px;color:hsl(var(--muted-foreground))}
 .nav-links a:hover{color:hsl(var(--foreground))}
 .nav-text{background:none;border:0;cursor:pointer;font-family:var(--font-sans);font-size:12px;letter-spacing:.01em;text-transform:none;color:hsl(var(--muted-foreground));font-weight:500}
 .nav-text:hover{color:hsl(var(--foreground))}
-.footer-instrument{margin-top:72px;border-top:1px solid hsl(var(--border));background:hsl(var(--background))}
+.footer-instrument{margin-top:72px;border-top:1px solid hsl(var(--border));background:hsl(var(--background));padding-bottom:env(safe-area-inset-bottom,0px)}
 .footer-instrument-inner{display:flex;align-items:center;flex-wrap:wrap;gap:12px 22px;max-width:1400px;margin:0 auto;padding:20px}
 .footer-instrument nav{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:hsl(var(--muted-foreground))}
 .footer-instrument nav a:hover{color:hsl(var(--foreground))}

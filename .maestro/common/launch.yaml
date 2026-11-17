@@ -6,5 +6,5 @@ appId: app.kinora.camera
     permissions:
       all: allow
 - extendedWaitUntil:
-    visible: ".*(Start developing|Edit a photo).*"
+    visible: ".*(Start developing|Edit your first photo|Continue editing).*"
     timeout: 90000

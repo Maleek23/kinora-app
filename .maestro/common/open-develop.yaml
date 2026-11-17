@@ -2,6 +2,11 @@
 appId: app.kinora.camera
 ---
 - runFlow: open-home.yaml
+# "Edit a photo" is in Home's quick actions, below the fold on a phone
+- scrollUntilVisible:
+    element: "Edit a photo.*"
+    direction: DOWN
+    timeout: 20000
 - tapOn: "Edit a photo.*"
 - extendedWaitUntil:
     visible: "Open camera"

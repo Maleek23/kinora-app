@@ -15,7 +15,7 @@ appId: app.kinora.camera
 - takeScreenshot: 01a-landing
 - tapOn: "Open app"
 - extendedWaitUntil:
-    visible: "Edit a photo.*"
+    visible: ".*(Edit your first photo|Continue editing).*"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 4000

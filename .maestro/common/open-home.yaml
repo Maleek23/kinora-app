@@ -7,8 +7,9 @@ appId: app.kinora.camera
       visible: "Open app"
     commands:
       - tapOn: "Open app"
+# The hero card at the top of Home ("Edit your first photo", or "Continue editing" once there's a photo)
 - extendedWaitUntil:
-    visible: "Edit a photo.*"
+    visible: ".*(Edit your first photo|Continue editing).*"
     timeout: 60000
 # The Home tour runs once after first run; skip it so it doesn't cover the screen
 - tapOn:
