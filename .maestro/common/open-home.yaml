@@ -7,9 +7,11 @@ appId: app.kinora.camera
       visible: "Open app"
     commands:
       - tapOn: "Open app"
-# The hero card at the top of Home ("Edit your first photo", or "Continue editing" once there's a photo)
+# Home has loaded when its hero card shows ("Edit your first photo", or "Continue editing"
+# once there's a photo), or when the Home tips card is already up: that card is a modal
+# dialog, so while it shows the test tool can't see the hero behind it.
 - extendedWaitUntil:
-    visible: ".*(Edit your first photo|Continue editing).*"
+    visible: ".*(Edit your first photo|Continue editing|TIPS).*"
     timeout: 60000
 # The Home tour runs once after first run; skip it so it doesn't cover the screen
 - waitForAnimationToEnd:
@@ -24,3 +26,6 @@ appId: app.kinora.camera
           optional: true
       - waitForAnimationToEnd:
           timeout: 2000
+- extendedWaitUntil:
+    visible: ".*(Edit your first photo|Continue editing).*"
+    timeout: 15000
