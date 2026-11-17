@@ -10,7 +10,11 @@ import {
   ArrowLeft, Undo2, Redo2, Share, Plus, Camera, Trash2,
   Film, Crop, Upload, Check, X, Play, Pause, Volume2, VolumeX, Image as ImageIcon, Bookmark, Library, Download, Layers, ScanSearch,
   BookOpen, ClipboardPaste, Aperture, Sun, Droplet, Eye, MoreHorizontal, ChevronLeft, ChevronRight, type LucideIcon,
+  SlidersHorizontal, FlipHorizontal2, FlipVertical2, RectangleVertical, ImageOff,
 } from "lucide-react";
+import { GradeTab } from "./develop/GradeTab";
+import { SafeThumb } from "@/components/lab/SafeThumb";
+import { histPath, readHistogram, type Histogram } from "@/lib/lab/histogram";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, maxEdgeFor, HDR_VIDEO_NOTE, type VideoChoice } from "@/lib/lab/video";
 import { FORMAT_INFO, exportPhoto, fileSuffix, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
 import { PhotoFormatSection, VideoQualitySection } from "./ExportFormat";
@@ -18,10 +22,10 @@ import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, RESOLVE_PROJECTS, bakeLogLut, dwgCubeFileName, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, shortName, writeLogCube, type ResolveProject } from "@/lib/lab/logexport";
 import {
-  ASPECTS, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOK_SECTIONS, PRINT_LAB_KEYS, printLabState, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
+  ASPECTS, FRAMING_KEYS, cropRect, orientFor, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOK_SECTIONS, PRINT_LAB_KEYS, printLabState, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
-import { LabRenderer, cropFor } from "@/lib/lab/renderer";
+import { LabRenderer } from "@/lib/lab/renderer";
 import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { RecipeSheet } from "@/pages/looks/RecipeSheet";
 import { RecipeCodeError, decodeRecipe, recipePatch } from "@/lib/lab/recipecode";
@@ -50,7 +54,14 @@ import { FilmStripProgress, useDonePulse } from "@/components/motion/Film";
 
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
-type Tab = "look" | "light" | "color" | "film" | "crop";
+type Tab = "look" | "light" | "color" | "grade" | "film" | "crop";
+
+/** A look's params without the photo's own framing (crop, straighten, flips). */
+function withoutFraming(p: LabParams): Partial<LabParams> {
+  const out: Partial<LabParams> = { ...p };
+  for (const k of FRAMING_KEYS) delete (out as Record<string, unknown>)[k];
+  return out;
+}
 import { useLookThumbs, type SourcePixels, type ThumbJob } from "./develop/thumbs";
 import { tours, useAutoTour } from "@/components/motion/Tour";
 import { useDarkStatusBar } from "@/lib/native/statusbar";
@@ -465,7 +476,7 @@ function Gallery({ inShell, items, allItems, lab, labNow, loaded, notice, onOpen
                   >
                     {isVideo(it.blob)
                       ? <video src={`${urls.get(it.id)}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                      : <img src={urls.get(it.id)} alt="" className="h-full w-full object-cover" draggable={false} />}
+                      : <SafeThumb src={urls.get(it.id)} className="h-full w-full object-cover" />}
                     {isVideo(it.blob) && <Play className="absolute right-1 bottom-1 h-3.5 w-3.5 fill-white text-white drop-shadow" />}
                     {it.params.sourceGain && <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 font-mono text-xs tracking-[0.1em] text-white">RAW</span>}
                     {it.params.look !== DEFAULT_PARAMS.look && (
@@ -493,7 +504,7 @@ function Gallery({ inShell, items, allItems, lab, labNow, loaded, notice, onOpen
 
 /** Develop's tool tabs (Export opens the export sheet). */
 const DEV_TABS: [Tab | "export", string, LucideIcon][] = [
-  ["look", "Look", Aperture], ["light", "Light", Sun], ["color", "Color", Droplet],
+  ["look", "Look", Aperture], ["light", "Light", Sun], ["color", "Color", Droplet], ["grade", "Grade", SlidersHorizontal],
   ["film", "Film", Film], ["crop", "Crop", Crop], ["export", "Export", Share],
 ];
 /** A ±100 scrub wheel (contrast, highlights, saturation...). */
@@ -698,6 +709,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   useEffect(() => { if (params.look !== item.params.look) { track("first_look_applied", { once: true }); betaStep("develop_photo"); } }, [params.look, item.params.look]);
   const lastEdit = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const [tab, setTab] = useState<Tab>("look");
+  const [adv, setAdv] = useState<null | "looks" | "grade" | "texture">(null);
   const [device, setDevice] = useState<DeviceProfile>(DEVICES[0]);
   const [sheet, setSheet] = useState<"device" | "export" | null>(null);
   const [recipeName, setRecipeName] = useState<string | null>(null);
@@ -716,6 +728,11 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   const [showOriginal, setShowOriginal] = useState(false);
   // Before/after: a draggable split (null = off) and a latched tap-toggle that crossfades the whole frame
   const [split, setSplit] = useState<number | null>(null);
+  // Histogram of the rendered preview (Light, Color, Grade tabs), re-read only when the picture changes
+  const [histo, setHisto] = useState<Histogram | null>(null);
+  const histKey = useRef("");
+  // Crop tab: drag to move the framing, pinch or scroll to zoom
+  const cropDrag = useRef<{ pts: Map<number, { x: number; y: number }>; d0: number; z0: number } | null>(null);
   const [latched, setLatched] = useState(false);
   const [badge, setBadge] = useState<"before" | "after" | null>(null);
   const beforeV = useCrossfade(latched ? 1 : 0, () => drawRef.current());
@@ -895,8 +912,10 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     return () => { alive = false; clearTimeout(t); };
   }, [skinAutoOn, colorKey, params.skinProtect, params.skinDeep, params.skinRange, srcSize.w, srcSize.h, item.blob]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ratio = ASPECTS.find(a => a.id === params.aspect)?.ratio ?? null;
-  const crop = cropFor(ratio, srcSize.w || 1, srcSize.h || 1);
+  const crop = cropRect(params, srcSize.w || 1, srcSize.h || 1);
+  const orient = orientFor(params);
+  const wantHisto = !adv ? (tab === "light" || tab === "color" || tab === "grade") : adv === "grade";
+  const cropping = tab === "crop" && !adv;
   const outAspect = ((srcSize.w || 1) * crop[2]) / ((srcSize.h || 1) * crop[3]);
 
   // Fit the displayed image into the stage (inside the device frame, when one is on)
@@ -914,10 +933,19 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     const fast = Date.now() - lastEdit.current.at < 250;
     r.render({
       ...textureState(eff, { video: !!video, off: showOriginal, skinMask }), fast,
-      crop, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, clipSeed: seed, outScale: 1,
+      crop, orient, device: device.id === "screen" ? null : device, seed: video ? seed + time.t * 37 : seed, clipSeed: seed, outScale: 1,
       split: split ?? undefined, before: beforeV.current,
     }, Math.round(dispW * dpr), Math.round(dispH * dpr));
     if (fast) { clearTimeout(settleRef.current); settleRef.current = window.setTimeout(() => drawRef.current(), 280); }
+    else if (wantHisto && !showOriginal && split === null && !(video && playing)) {
+      // Read straight after drawing (same task), so the WebGL canvas still holds the frame
+      const key = `${JSON.stringify(params)}|${dispW}x${dispH}|${video ? Math.round(time.t * 4) : 0}`;
+      if (key !== histKey.current) {
+        histKey.current = key;
+        const h = readHistogram(r.canvas, r.canvas.width, r.canvas.height);
+        if (h) setHisto(h);
+      }
+    }
   };
   useEffect(() => {
     const id = requestAnimationFrame(() => drawRef.current());
@@ -963,8 +991,8 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
       videoRef.current?.pause();
       const { blob, ext, notice, summary } = await exportVideo({
         src: item.blob, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
-        state: { ...textureState(eff, { video: true }), crop: [0, 0, 1, 1], seed },
-        cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress,
+        state: { ...textureState(eff, { video: true }), crop: [0, 0, 1, 1], seed, orient },
+        cropFor: (w, h) => cropRect(params, w, h), previewWidth: srcSize.w, onProgress,
         quality: opts.video?.quality, tenBit: opts.video?.tenBit, maxEdge: opts.video ? maxEdgeFor(opts.video) : undefined,
       });
       const file = new File([blob], `${base}.${ext}`, { type: blob.type });
@@ -990,7 +1018,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     const res = await exportPhoto({
       src: item.blob, p3: item.params.sourceGamut === "p3",
       lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
-      state: { ...textureState(eff), seed }, cropFor: (w, h) => cropFor(ratio, w, h), onProgress,
+      state: { ...textureState(eff), seed, orient }, cropFor: (w, h) => cropRect(params, w, h), onProgress,
     }, choice);
     const info = FORMAT_INFO[choice.format];
     const file = new File([res.blob], `${base}${fileSuffix(choice)}.${res.ext}`, { type: info.mime });
@@ -1007,12 +1035,43 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     videoRef.current?.pause();
     return runBeforeAfter({
       kind, src: item.blob, video, base: slug(o.lookName || "kinora"),
-      common: { opts: o, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null, state: { ...textureState(eff, { video }), seed }, cropFor: (w, h) => cropFor(ratio, w, h), previewWidth: srcSize.w, onProgress },
+      common: { opts: o, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null, state: { ...textureState(eff, { video }), seed, orient }, cropFor: (w, h) => cropRect(params, w, h), previewWidth: srcSize.w, onProgress },
       decode: b => decode(b, Math.min(4096, rendererRef.current?.gl.getParameter(rendererRef.current.gl.MAX_TEXTURE_SIZE) as number || 4096), item.params.sourceGamut === "p3"),
       download,
     });
   };
 
+  // Crop tab: one finger moves the framing, two pinch-zoom, a mouse wheel zooms
+  const cropHandlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLCanvasElement>) => {
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+      const st = cropDrag.current ?? { pts: new Map(), d0: 0, z0: params.cropZoom ?? 1 };
+      st.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (st.pts.size === 2) { const [a, b] = [...st.pts.values()]; st.d0 = Math.hypot(a.x - b.x, a.y - b.y); st.z0 = params.cropZoom ?? 1; }
+      cropDrag.current = st;
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const st = cropDrag.current; if (!st || !st.pts.has(e.pointerId)) return;
+      const prev = st.pts.get(e.pointerId)!;
+      st.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (st.pts.size >= 2) {
+        const [a, b] = [...st.pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (st.d0 > 0) setParams({ cropZoom: Math.min(8, Math.max(1, Math.round(st.z0 * (d / st.d0) * 100) / 100)) });
+        return;
+      }
+      // Moving the picture: drag right shows more of the left, so the crop centre moves left
+      const sx = params.flipH ? -1 : 1, sy = params.flipV ? -1 : 1;
+      const dx = ((e.clientX - prev.x) / Math.max(1, dispW)) * crop[2] * sx, dy = ((e.clientY - prev.y) / Math.max(1, dispH)) * crop[3] * sy;
+      const cx = crop[0] + crop[2] / 2 - dx, cy = crop[1] + crop[3] / 2 - dy;
+      setParams({ cropX: Math.round(Math.min(1 - crop[2] / 2, Math.max(crop[2] / 2, cx)) * 10000) / 10000, cropY: Math.round(Math.min(1 - crop[3] / 2, Math.max(crop[3] / 2, cy)) * 10000) / 10000 });
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLCanvasElement>) => { cropDrag.current?.pts.delete(e.pointerId); if (!cropDrag.current?.pts.size) cropDrag.current = null; },
+    onPointerCancel: (e: React.PointerEvent<HTMLCanvasElement>) => { cropDrag.current?.pts.delete(e.pointerId); if (!cropDrag.current?.pts.size) cropDrag.current = null; },
+    onWheel: (e: React.WheelEvent<HTMLCanvasElement>) => {
+      const z = params.cropZoom ?? 1;
+      setParams({ cropZoom: Math.min(8, Math.max(1, Math.round(z * Math.exp(-e.deltaY * 0.0015) * 100) / 100)) });
+    },
+  };
   const holdOriginal = {
     onPointerDown: () => setShowOriginal(true),
     onPointerUp: () => setShowOriginal(false),
@@ -1033,7 +1092,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
       const l = list.find(x => x.id === applyLookId);
       if (!alive) return;
       if (l) {
-        const { aspect: _keepCrop, sourceGain: _src, ...grade } = l.params; // crop and source gain belong to the photo
+        const { sourceGain: _src, ...grade } = withoutFraming(l.params); // crop and source gain belong to the photo
         setCustom(l.custom ?? null);
         setParams(grade);
       }
@@ -1058,7 +1117,6 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   }, [applyCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Darkroom Develop (docs/design/prototype: Develop) ----
-  const [adv, setAdv] = useState<null | "looks" | "grade" | "texture">(null);
   const [shelfOpen, setShelfOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(!!openExport);
@@ -1127,18 +1185,20 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
                     ref={canvasRef}
                     style={{ width: dispW, height: dispH }}
                     className="block touch-none"
-                    {...holdOriginal}
+                    {...(cropping ? cropHandlers : holdOriginal)}
                     aria-label={`${video ? "Video" : "Photo"} preview, ${curName ?? "no look"}. Press and hold to see the original.`}
                   />
                   <span ref={developRef} className="k-develop" aria-hidden data-testid="lab-develop" />
                   {split !== null && <SplitOverlay value={split} onChange={setSplit} />}
                   {showOriginal && <span className="dk-code dk-otag">Original</span>}
+                  {cropping && <span className="dk-cgrid" aria-hidden="true" />}
                   {device.frame === "none" && <><span className="dk-corner a" /><span className="dk-corner b" /><span className="dk-corner c" /><span className="dk-corner d" /></>}
                 </div>
               </DeviceFrame>
             </div>
           )}
           {badge && !showOriginal && <CompareBadge before={badge === "before"} />}
+          {wantHisto && histo && !error && <HistoBadge h={histo} />}
           {device.id !== "screen" && !showOriginal && !badge && (
             <span className="dk-code pointer-events-none absolute left-1/2 top-2 -translate-x-1/2">Simulating {device.name}</span>
           )}
@@ -1268,21 +1328,38 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
               </button>
               <p className="dk-foot">Grain and halation render in the film engine on photos and video; LUT files carry colour only.</p>
             </>}
+            {tab === "grade" && <GradeTab params={params} setParams={setParams} hist={histo} onFull={() => openAdv("grade")} />}
             {tab === "crop" && <>
               <div className="dk-phead">
                 <span className="dk-eb">Crop</span>
-                <button type="button" className="dk-reset" style={{ marginLeft: "auto" }} onClick={() => setParams({ aspect: "original" })}>Reset</button>
+                <button type="button" className="dk-reset" style={{ marginLeft: "auto" }} data-testid="crop-reset"
+                  onClick={() => setParams({ aspect: "original", cropZoom: undefined, cropX: undefined, cropY: undefined, cropTurn: undefined, straighten: undefined, flipH: undefined, flipV: undefined })}>Reset</button>
               </div>
               <div className="dk-asp" role="radiogroup" aria-label="Aspect ratio">
-                {ASPECTS.map(a => (
-                  <button key={a.id} type="button" role="radio" className="dk-chip" aria-checked={(params.aspect ?? "original") === a.id} onClick={() => setParams({ aspect: a.id })}>{a.name}</button>
-                ))}
+                {ASPECTS.map(a => {
+                  const turned = !!params.cropTurn && a.ratio !== null && a.ratio !== 1;
+                  const name = turned ? a.name.split(":").reverse().join(":") : a.name;
+                  return <button key={a.id} type="button" role="radio" className="dk-chip" aria-checked={(params.aspect ?? "original") === a.id}
+                    onClick={() => setParams({ aspect: a.id, cropZoom: undefined, cropX: undefined, cropY: undefined })}>{name}</button>;
+                })}
               </div>
-              <p className="dk-foot">The crop applies to exported photos and video.</p>
+              <div className="dk-cropbtns">
+                <button type="button" className="dk-chip" aria-pressed={!!params.cropTurn} disabled={!ASPECTS.find(a => a.id === params.aspect)?.ratio || params.aspect === "1:1"}
+                  onClick={() => setParams({ cropTurn: !params.cropTurn || undefined, cropX: undefined, cropY: undefined })} data-testid="crop-turn"><RectangleVertical /> Portrait / landscape</button>
+                <button type="button" className="dk-chip" aria-pressed={!!params.flipH} onClick={() => setParams({ flipH: !params.flipH || undefined })} aria-label="Flip horizontally" data-testid="crop-flip-h"><FlipHorizontal2 /></button>
+                <button type="button" className="dk-chip" aria-pressed={!!params.flipV} onClick={() => setParams({ flipV: !params.flipV || undefined })} aria-label="Flip vertically" data-testid="crop-flip-v"><FlipVertical2 /></button>
+              </div>
+              <TickWheel label="Straighten" unit="°" testId="wheel-straighten" value={params.straighten ?? 0}
+                spec={{ min: -15, max: 15, step: 0.1, minor: 0.5, majorEvery: 5, def: 0, fmt: v => signed(v, 1), lab: v => `${signed(v)}°`, unitText: "degrees" }}
+                onChange={v => setParams({ straighten: Math.abs(v) < 0.05 ? undefined : v })} />
+              <TickWheel label="Zoom" unit="%" testId="wheel-crop-zoom" value={Math.round((params.cropZoom ?? 1) * 100)}
+                spec={{ min: 100, max: 400, step: 1, minor: 10, majorEvery: 100, def: 100, unitText: "percent" }}
+                onChange={v => setParams({ cropZoom: v <= 100 ? undefined : v / 100 })} />
+              <p className="dk-foot">Drag the picture to move the crop; pinch or scroll to zoom. The crop, straighten and flips apply to exported photos and video, and never to saved looks or LUTs.</p>
             </>}
           </>}
         </div>
-        <div className="dk-dtabs" role="tablist" aria-label="Develop tools" style={{ "--i": Math.max(0, tabIndex) } as React.CSSProperties}>
+        <div className="dk-dtabs" role="tablist" aria-label="Develop tools" style={{ "--i": Math.max(0, tabIndex), "--n": DEV_TABS.length } as React.CSSProperties}>
           <span className="dk-dtabi" aria-hidden="true" />
           {DEV_TABS.map(([id, label, Icon]) => (
             <button key={id} type="button" role="tab" className="dk-dtab" aria-selected={id === tab && !adv} data-testid={id === "export" ? "lab-export" : `dtab-${id}`}
@@ -1346,7 +1423,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
         <RecipeSheet name={recipeName} params={params} custom={custom} kind="edit" onClose={() => setRecipeName(null)}
           photo={{ key: `edit:${item.id}`, name: item.name, alt: item.name, src: item.blob, base: {}, galleryId: item.id }} />
       )}
-      {sheet === "export" && <ExportSheet onRecipe={n => { setSheet(null); setRecipeName(n); }} srcFull={video ? srcSize : fullSize} crop={cropFor(ratio, (video ? srcSize : fullSize).w || 1, (video ? srcSize : fullSize).h || 1)} onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)}>
+      {sheet === "export" && <ExportSheet onRecipe={n => { setSheet(null); setRecipeName(n); }} srcFull={video ? srcSize : fullSize} crop={cropRect(params, (video ? srcSize : fullSize).w || 1, (video ? srcSize : fullSize).h || 1)} onLogExport={exportLogLut} onKinora={n => download(new Blob([writeKinora({ name: n, params: lookOnly(params), custom }, lastLogSpace().id)], { type: "application/json" }), `${slug(n)}.kinora`)} video={video} defaultName={`${LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Kinora"} look`} onExport={exportFile} onClose={() => setSheet(null)}>
         <BeforeAfterExport video={video} lookName={LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "After"} duration={time.d} busy={false} run={exportBA} />
       </ExportSheet>}
     </div>
@@ -1401,7 +1478,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
   const thumbs = useLookThumbs(thumbSrc, thumbJobs);
 
   const applySaved = (l: SavedLook) => {
-    const { aspect: _keepCrop, sourceGain: _src, ...grade } = l.params; // crop and source gain belong to the photo, not the look
+    const { sourceGain: _src, ...grade } = withoutFraming(l.params); // crop and source gain belong to the photo, not the look
     setCustom(l.custom ?? null);
     setParams(grade);
     setMsg(`Applied ${l.name}.`);
@@ -1985,3 +2062,20 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 
 
 
+
+/** RGB histogram of the preview, in the corner of the photo (Light, Color and Grade tabs). */
+function HistoBadge({ h }: { h: Histogram }) {
+  const W = 120, H = 44;
+  const lo = h.clipLo > 0.004, hi = h.clipHi > 0.004;
+  return (
+    <div className="dk-histo" role="img" aria-label={`Histogram${lo ? ", shadows clipping" : ""}${hi ? ", highlights clipping" : ""}`} data-testid="lab-histogram">
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true">
+        <path d={histPath(h.r, W, H)} fill="#FF5A4E" />
+        <path d={histPath(h.g, W, H)} fill="#5ED16A" />
+        <path d={histPath(h.b, W, H)} fill="#5B8DF0" />
+      </svg>
+      {lo && <i className="is-lo" title="Shadows clipping" />}
+      {hi && <i className="is-hi" title="Highlights clipping" />}
+    </div>
+  );
+}

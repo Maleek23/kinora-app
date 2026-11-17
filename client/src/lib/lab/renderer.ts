@@ -161,6 +161,7 @@ uniform float uVignette;
 uniform sampler2D uMistTex, uGlowTex, uSmearTex;
 uniform float uCornerSoft, uDist, uFalloff, uFlare, uMist, uGlow, uSmear, uNoise, uFlash;
 uniform float uFrame, uFrameR; uniform vec4 uFrameRect, uFrameSrc; uniform vec2 uImgPx;
+uniform vec4 uOrient; // straighten angle (rad), zoom that hides the corners, flip x, flip y (±1)
 uniform float uStamp, uStampN, uStampH; uniform float uStampD[9]; uniform vec2 uStampAt;
 uniform float uSplit, uSplitTan, uBefore; // before/after: x < split shows the untouched source (split < 0: off); uBefore crossfades the whole frame to it
 uniform float uDevGamma, uDevBlack, uDevWhite, uDevSat;
@@ -343,6 +344,14 @@ void main() {
     float dc = length(max(qpx - half_, 0.0)) - uFrameR;
     inside = dc <= 0.0;
     U = uCrop.xy + (uFrameSrc.xy + clamp(Q, 0.0, 1.0) * uFrameSrc.zw) * uCrop.zw;
+  }
+  // Straighten and flip about the crop centre, in output pixels so the angle is true on any aspect
+  if (uOrient.x != 0.0 || uOrient.z < 0.0 || uOrient.w < 0.0) {
+    vec2 oc = uCrop.xy + uCrop.zw * 0.5;
+    vec2 od = (U - oc) / uCrop.zw * uImgPx * uOrient.zw;
+    float ocs = cos(uOrient.x), osn = sin(uOrient.x);
+    od = vec2(ocs * od.x - osn * od.y, osn * od.x + ocs * od.y) / uOrient.y;
+    U = oc + od / uImgPx * uCrop.zw;
   }
   vec2 uv = U + uWeave;
   vec3 srcLin = toLin(sampleSrc(uv));
@@ -669,6 +678,14 @@ export interface RenderState extends Partial<TextureState> {
   before?: number;
   /** Adaptive skin: protect, auto balance, mask overlay (see skin.ts). Omit for off. */
   skin?: SkinRender;
+  /** Straighten and flip: [angle (radians), flip x (±1), flip y (±1)] (see orientFor). Omit for upright. */
+  orient?: [number, number, number];
+}
+
+/** The zoom that keeps a w×h frame rotated by a inside the picture (no empty corners). */
+export function orientZoom(a: number, w: number, h: number): number {
+  const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  return Math.max((w * c + h * s) / Math.max(w, 1e-6), (w * s + h * c) / Math.max(h, 1e-6));
 }
 
 export type Target = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
@@ -729,7 +746,7 @@ export class LabRenderer {
     this.progSkin = link(VERT_FS_R, FRAG_SKIN);
     const names = ["uHeadLut", "uHead", "uHeadSize", "uGrainNorm", "uImage", "uHalTex", "uHalTexN", "uHalTex3", "uBloomTex", "uNoiseTex", "uDifBTex", "uNoiseOff",
       "uLeakKind", "uLeakEdge", "uLeakSize", "uLeakAlong", "uLeakT", "uSprocket", "uSprocketPitch", "uLeakSeed", "uLeakF", "uHalW", "uHalA", "uDifW",
-      "uDifP", "uDifMode", "uDir", "uDirR", "uGrainK", "uGrainPx", "uGrainArea", "uDmax", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uLut", "uLutSize", "uTexel", "uCrop", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
+      "uDifP", "uDifMode", "uDir", "uDirR", "uGrainK", "uGrainPx", "uGrainArea", "uDmax", "uGrainType", "uClump", "uPrintGrain", "uPrintCell", "uCross", "uMottle", "uMottleSeed", "uMottleCell", "uFlick", "uEdge", "uZone", "uCrossDir", "uLut", "uLutSize", "uTexel", "uCrop", "uOrient", "uLongEdge", "uSeed", "uGrain", "uGrainCell", "uMono",
       "uHalation", "uBloom", "uIrr", "uMtfR", "uMtfMix", "uAcut", "uAber", "uBleed", "uFog", "uLeak", "uWeave", "uLeakPos", "uVignette",
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
@@ -1179,6 +1196,7 @@ export class LabRenderer {
     gl.uniform1f(L.uLutSize, this.lutSize);
     gl.uniform2f(L.uTexel, 1 / this.imgW, 1 / this.imgH);
     gl.uniform4fv(L.uCrop, s.crop);
+    { const o = s.orient; gl.uniform4f(L.uOrient, o?.[0] ?? 0, o ? orientZoom(o[0], visW, visH) : 1, o?.[1] ?? 1, o?.[2] ?? 1); }
     gl.uniform1f(L.uLongEdge, longEdge);
     gl.uniform1f(L.uSeed, s.seed % 1000);
 
@@ -1351,12 +1369,19 @@ export function tileSourceRect(s: RenderState, imgW: number, imgH: number, outW:
   const fr = frameLayout(s.frame ?? "none", outW, outH);
   const dist = s.distortion ?? 0;
   const asp = outW / Math.max(outH, 1), rc = (asp * asp + 1) / 4, k = dist * 0.14;
+  const o = s.orient, oc = Math.cos(o?.[0] ?? 0), os = Math.sin(o?.[0] ?? 0), oz = o ? orientZoom(o[0], imgW * c[2], imgH * c[3]) : 1;
   const map = (ox: number, oy: number): [number, number] => {
     const qx = ox / outW, qy = oy / outH;
     let ux = c[0] + qx * c[2], uy = c[1] + qy * c[3];
     if (fr.kind > 0) {
       const Qx = Math.min(1, Math.max(0, (qx - fr.rect[0]) / fr.rect[2])), Qy = Math.min(1, Math.max(0, (qy - fr.rect[1]) / fr.rect[3]));
       ux = c[0] + (fr.src[0] + Qx * fr.src[2]) * c[2]; uy = c[1] + (fr.src[1] + Qy * fr.src[3]) * c[3];
+    }
+    if (o) { // mirrors the shader's straighten/flip
+      const cx = c[0] + c[2] / 2, cy = c[1] + c[3] / 2;
+      const dx = ((ux - cx) / c[2]) * outW * o[1], dy = ((uy - cy) / c[3]) * outH * o[2];
+      const rx = (oc * dx - os * dy) / oz, ry = (os * dx + oc * dy) / oz;
+      ux = cx + (rx / outW) * c[2]; uy = cy + (ry / outH) * c[3];
     }
     if (dist > 0) {
       const cx = c[0] + c[2] / 2, cy = c[1] + c[3] / 2;

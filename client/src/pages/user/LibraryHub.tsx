@@ -11,6 +11,7 @@ import { builtinParams, lookKey, useLookPrefs } from "@/lib/lab/looklib";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { useLookThumbs } from "@/pages/lab/develop/thumbs";
 import { SAMPLES, useSample } from "@/pages/onboarding/samples";
+import { SafeThumb } from "@/components/lab/SafeThumb";
 
 /**
  * Library (tab, L1): what's yours, in four sections (docs/design/prototype: Library).
@@ -105,7 +106,7 @@ function Photos({ photos }: { photos: GalleryItem[] | null }) {
           const code = codeFor(p);
           return (
             <Link key={p.id} href={`/lab?photo=${encodeURIComponent(p.id)}`} className="lib-tile" aria-label={`Develop ${p.name}, ${dayLabel(p.created)}${code ? `, look ${code}` : ""}`} data-testid="library-photo">
-              <img src={urls[k]} alt="" loading="lazy" decoding="async" draggable={false} />
+              <SafeThumb src={urls[k]} loading="lazy" />
               {code && <span className="dk-code lib-code">{code}</span>}
               <span className="lib-when">{dayLabel(p.created)}</span>
             </Link>

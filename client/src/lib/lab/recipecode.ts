@@ -61,7 +61,7 @@ const FIELDS: Field[] = [
 if (FIELDS.length > 127) throw new Error("recipe code: too many fields for one tag byte");
 
 /** Settings that belong to the photo, never to a recipe. */
-export const PHOTO_KEYS = ["aspect", "unbake", "sourceGain", "sceneKelvin", "sourceGamut", "stampDate", "skinAutoHue"] as const;
+export const PHOTO_KEYS = ["aspect", "cropZoom", "cropX", "cropY", "cropTurn", "straighten", "flipH", "flipV", "unbake", "sourceGain", "sceneKelvin", "sourceGamut", "stampDate", "skinAutoHue"] as const;
 
 export class RecipeCodeError extends Error {
   constructor(message: string, readonly reason: "format" | "checksum" | "version" | "look") { super(message); }

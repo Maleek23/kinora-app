@@ -4,7 +4,8 @@ import { ChevronLeft, Lock, Check } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { canUseGridSize, normalizeTier } from "@shared/tiers";
 import { EDITOR_TARGETS } from "@shared/resolve-workflows";
-import { type CustomLut, type LabParams } from "@/lib/lab/pipeline";
+import { cropRect, type CustomLut, type LabParams } from "@/lib/lab/pipeline";
+import { exportSize, loadPhotoChoice, savePhotoChoice, type PhotoChoice, type SizeId } from "@/lib/lab/photoexport";
 import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexport";
 import { type SourcePixels } from "./thumbs";
 import { TARGETS, jobFor, lutBytes, type Target } from "./exportTargets";
@@ -54,6 +55,10 @@ export function ExportScreen({
   const [flash, setFlash] = useState(0);
   const target = TARGETS[t];
   const finished = target.id === "photo";
+  // Finished photos: size and format, shared with the More options sheet (same saved choice)
+  const [photo, setPhoto] = useState<PhotoChoice>(() => loadPhotoChoice());
+  const setPhotoChoice = (p: Partial<PhotoChoice>) => setPhoto(c => { const n = { ...c, ...p }; savePhotoChoice(n); return n; });
+  const outPx = fullSize.w ? exportSize(fullSize.w, fullSize.h, cropRect(params, fullSize.w, fullSize.h), photo.size) : null;
   const can65 = canUseGridSize(tier, 65);
   const lutFormat = target.log === true || (target.id === "resolve" && foot === "log") ? "cube" : format;
   const job = jobFor(target.id, foot, grid, lutFormat, logSpace);
@@ -92,9 +97,9 @@ export function ExportScreen({
   const csText = finished ? (video ? "MP4 · REC.709" : "PHOTO · SRGB")
     : `.${(lutFormat === "3dl" ? "3dl" : "cube").toUpperCase()} · ${target.id === "resolve" ? (foot === "log" ? "CAMERA LOG" : "REC.709") : target.cs}`;
   const size = job.kind === "finished" ? null : lutBytes(job.size, job.kind === "lut" ? job.format : "cube");
-  const sizeN = size == null ? (fullSize.w ? `${((fullSize.w * fullSize.h) / 1e6).toFixed(1)}` : "—") : size < 1e6 ? String(Math.round(size / 1000)) : (size / 1e6).toFixed(1);
+  const sizeN = size == null ? (outPx && !video ? `${((outPx.width * outPx.height) / 1e6).toFixed(1)}` : fullSize.w ? `${((fullSize.w * fullSize.h) / 1e6).toFixed(1)}` : "—") : size < 1e6 ? String(Math.round(size / 1000)) : (size / 1e6).toFixed(1);
   const sizeU = size == null ? "MP" : size < 1e6 ? "KB" : "MB";
-  const gridText = finished ? "FULL SIZE · GRAIN + HALATION"
+  const gridText = finished ? (outPx && !video ? `${outPx.width} × ${outPx.height} · ${photo.format === "jpeg" ? "JPEG" : photo.format.toUpperCase()}` : "FULL SIZE · GRAIN + HALATION")
     : `${({ 17: "SMALL GRID", 33: "STANDARD GRID", 65: "FINE GRID" } as Record<number, string>)[job.kind === "lut" || job.kind === "log" ? job.size : 33]} · ${job.kind === "finished" ? "" : job.size}³`;
   const buttonText = busy
     ? (job.kind === "lut" ? "Writing…" : `${finished ? (video ? "Rendering" : "Rendering") : "Baking"} ${Math.round(progress * 100)}%`)
@@ -165,6 +170,20 @@ export function ExportScreen({
               <Seg name="Format" value={format} onChange={v => setFormat(v as "cube" | "3dl")} options={[["cube", ".cube"], ["3dl", ".3dl"]]} />
             </div>
           )}
+        </>}
+
+        {finished && !video && <>
+          <div className="dk-exrow">
+            <p className="dk-flabel">Size</p>
+            <Seg name="Size" value={["original", "long4096", "long2048", "long1080"].includes(photo.size) ? photo.size : "original"} onChange={v => setPhotoChoice({ size: v as SizeId })}
+              options={[["original", "Full"], ["long4096", "4096"], ["long2048", "2048"], ["long1080", "1080"]]} />
+            <p className="dk-fine">Long edge in pixels. 2048 suits Instagram; 1080 suits messages and stories.</p>
+          </div>
+          <div className="dk-exrow">
+            <p className="dk-flabel">Format</p>
+            <Seg name="Photo format" value={["jpeg", "png", "tiff"].includes(photo.format) ? photo.format : "jpeg"} onChange={v => setPhotoChoice({ format: v as PhotoChoice["format"] })}
+              options={[["jpeg", "JPEG"], ["png", "PNG"], ["tiff", "TIFF"]]} />
+          </div>
         </>}
 
         <button type="button" className={`dk-btn-amber dk-ex-go${busy ? " is-busy" : ""}`} onClick={run} disabled={busy} data-testid="export-go"

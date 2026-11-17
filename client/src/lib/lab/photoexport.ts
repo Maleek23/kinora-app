@@ -20,7 +20,7 @@ import { PngWriter, TiffWriter, canDeflate, tagJpeg, type ColorTag, type Strip }
 import { JpegStreamEncoder } from "./jpegenc";
 
 export type PhotoFormat = "jpeg" | "png" | "tiff" | "webp" | "avif" | "heic";
-export type SizeId = "original" | "x1.5" | "x2" | "long4096" | "long3000" | "long2048";
+export type SizeId = "original" | "x1.5" | "x2" | "long4096" | "long3000" | "long2048" | "long1080";
 
 export interface PhotoChoice {
   format: PhotoFormat;
@@ -42,6 +42,7 @@ export const SIZE_CHOICES: { id: SizeId; label: string; choice: SizeChoice }[] =
   { id: "long4096", label: "4096 px long edge", choice: { kind: "long", edge: 4096 } },
   { id: "long3000", label: "3000 px long edge", choice: { kind: "long", edge: 3000 } },
   { id: "long2048", label: "2048 px long edge", choice: { kind: "long", edge: 2048 } },
+  { id: "long1080", label: "1080 px long edge", choice: { kind: "long", edge: 1080 } },
 ];
 
 export const FORMAT_INFO: Record<PhotoFormat, { label: string; ext: string; mime: string; lossy: boolean; deep: boolean }> = {

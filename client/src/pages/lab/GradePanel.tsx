@@ -243,7 +243,7 @@ function Section({ title, open, onReset, children, testId }: { title: string; op
 
 const ZERO: Wheel = { x: 0, y: 0, m: 0 };
 
-function ColourWheel({ label, wheel, onChange }: {
+export function ColourWheel({ label, wheel, onChange }: {
   label: string; wheel?: Wheel; onChange: (w: Wheel) => void;
 }) {
   const w = wheel ?? ZERO;
@@ -380,7 +380,13 @@ const DEFAULT_TONE: Pt[] = [[0, 0], [1, 1]];
 /** Hue curves start flat, anchored at the six colours, so a new point bends only its neighbourhood. */
 const DEFAULT_HUE: Pt[] = [0, 1, 2, 3, 4, 5].map(i => [i / 6, 0.5] as Pt);
 
-export function CurvesEditor({ curves, onChange }: { curves?: Curves; onChange: (c: Curves) => void }) {
+export function CurvesEditor({ curves, onChange, hist, tall }: {
+  curves?: Curves; onChange: (c: Curves) => void;
+  /** Histogram of the current picture (per channel), drawn behind tone curves. */
+  hist?: { r: Float32Array; g: Float32Array; b: Float32Array; l: Float32Array } | null;
+  /** Taller canvas (Develop's Grade tab). */
+  tall?: boolean;
+}) {
   const [ch, setCh] = useState<Channel>("master");
   const info = CHANNELS.find(c => c.id === ch)!;
   const pts: Pt[] = curves?.[ch] ?? (info.hue ? DEFAULT_HUE : DEFAULT_TONE);
@@ -401,6 +407,13 @@ export function CurvesEditor({ curves, onChange }: { curves?: Curves; onChange: 
       ["#e04848", "#d8c040", "#40c050", "#40c0c8", "#4060e0", "#c048c0", "#e04848"].forEach((col, i, a) => gr.addColorStop(i / (a.length - 1), col));
       c.globalAlpha = 0.18; c.fillStyle = gr; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
     }
+    if (hist && !info.hue) {
+      const a = ch === "r" ? hist.r : ch === "g" ? hist.g : ch === "b" ? hist.b : hist.l;
+      c.beginPath(); c.moveTo(0, H);
+      a.forEach((v, i) => c.lineTo((i / (a.length - 1)) * W, H - v * H * 0.92));
+      c.lineTo(W, H); c.closePath();
+      c.fillStyle = ch === "master" ? "rgba(255,247,238,0.10)" : info.colour + "2A"; c.fill();
+    }
     c.strokeStyle = "rgba(255,255,255,0.08)"; c.lineWidth = 1;
     for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo((W * i) / 4, 0); c.lineTo((W * i) / 4, H); c.moveTo(0, (H * i) / 4); c.lineTo(W, (H * i) / 4); c.stroke(); }
     c.strokeStyle = "rgba(255,255,255,0.18)"; c.beginPath();
@@ -411,7 +424,7 @@ export function CurvesEditor({ curves, onChange }: { curves?: Curves; onChange: 
     for (let i = 0; i <= 200; i++) { const x = i / 200, y = Math.max(0, Math.min(1, f(x))); const px = x * W, py = (1 - y) * H; if (i) c.lineTo(px, py); else c.moveTo(px, py); }
     c.stroke();
     for (const p of pts) { c.fillStyle = "#0f0f10"; c.strokeStyle = info.colour; c.lineWidth = 2; c.beginPath(); c.arc(p[0] * W, (1 - p[1]) * H, 6, 0, Math.PI * 2); c.fill(); c.stroke(); }
-  }, [pts, ch, info]);
+  }, [pts, ch, info, hist]);
 
   const toUnit = (e: React.PointerEvent): Pt => {
     const r = canvas.current!.getBoundingClientRect();
@@ -432,7 +445,7 @@ export function CurvesEditor({ curves, onChange }: { curves?: Curves; onChange: 
       </div>
       <canvas
         ref={canvas}
-        className="h-[220px] w-full touch-none rounded-[12px] border border-[var(--lab-line)] bg-black/30"
+        className={`${tall ? "h-[260px]" : "h-[220px]"} w-full touch-none rounded-[12px] border border-[var(--lab-line)] bg-black/30`}
         role="img"
         aria-label={`${info.label} curve. Tap to add a point, drag to move, double-tap a point to remove it.`}
         data-testid="curves-canvas"
