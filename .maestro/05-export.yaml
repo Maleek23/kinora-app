@@ -7,12 +7,12 @@ appId: app.kinora.camera
 ---
 - runFlow: common/open-home.yaml
 - tapOn: "Looks"
-- extendedWaitUntil:
-    visible: "Open .*"
+# A specific look card: plain "Open .*" also matches the Looks page's file import
+- scrollUntilVisible:
+    element: "Open K-1.*"
+    direction: DOWN
     timeout: 30000
-- tapOn:
-    text: "Open .*"
-    index: 0
+- tapOn: "Open K-1.*"
 - extendedWaitUntil:
     visible: "Get the LUT"
     timeout: 30000
