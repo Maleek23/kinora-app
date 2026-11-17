@@ -14,9 +14,14 @@ appId: app.kinora.camera
     timeout: 30000
 - tapOn: "Open K-1.*"
 - extendedWaitUntil:
-    visible: "Get the LUT"
+    visible: "Use this look"
     timeout: 30000
 - takeScreenshot: 05a-look-page
+# Get the LUT sits below the before/after on a phone
+- scrollUntilVisible:
+    element: "Get the LUT"
+    direction: DOWN
+    timeout: 20000
 - tapOn: "Get the LUT"
 - extendedWaitUntil:
     visible: "READY FOR.*"
