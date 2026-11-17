@@ -75,6 +75,13 @@ export const gallery = {
   },
   /** Store a new photo or video (with its starting settings). */
   put: (item: GalleryItem) => tx("readwrite", s => s.put(item)).catch(() => undefined),
+  /** Update only a photo's metadata (Trips' date and location), leaving its media and starting settings alone. */
+  async setInfo(id: string, info: GalleryItem["info"]) {
+    try {
+      const raw = await tx<GalleryItem | undefined>("readonly", s => s.get(id));
+      if (raw) await tx("readwrite", s => s.put({ ...raw, info }));
+    } catch { /* storage blocked: read again next time */ }
+  },
   /** Save edits only; the media blob is left untouched. */
   saveEdits: (id: string, params: LabParams, custom: CustomLut | null) =>
     tx("readwrite", s => s.put({ id, params, custom }), EDITS).catch(() => undefined),

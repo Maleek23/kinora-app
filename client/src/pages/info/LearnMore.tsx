@@ -118,7 +118,7 @@ export default function LearnMore() {
                 <div className="p-2 rounded-lg bg-primary/10">
                   <Layers className="w-4 h-4 text-chart-3" />
                 </div>
-                <h3 className="font-semibold text-sm">Production Ready</h3>
+                <h3 className="font-semibold text-sm">Works in your editor</h3>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Compatible with DaVinci Resolve, Premiere Pro, Final Cut Pro
@@ -179,10 +179,10 @@ export default function LearnMore() {
       <div className="container mx-auto px-4 py-16 max-w-5xl">
         <div className="text-center space-y-3 mb-10">
           <h2 className="text-3xl md:text-4xl font-bold text-foreground">
-            Professional Toolkit
+            The tools
           </h2>
           <p className="text-base text-muted-foreground">
-            Comprehensive color science tools for modern workflows
+            What each Kinora tool does, and what it gives you
           </p>
         </div>
 
@@ -203,7 +203,7 @@ export default function LearnMore() {
                       </Badge>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      Extract authentic color grading from reference images
+                      Build a look from reference photos you like
                     </p>
                   </div>
                 </div>
@@ -242,7 +242,7 @@ export default function LearnMore() {
                         <h4 className="text-xs font-semibold">Precision Control</h4>
                       </div>
                       <p className="text-xs text-muted-foreground leading-relaxed">
-                        Adjustable intensity • Grid sizes: 17³/33³/65³ • 8/10/12-bit precision
+                        Adjustable intensity • Grid sizes: 17³/33³/65³
                       </p>
                     </div>
                     <div className="p-3 rounded-lg bg-primary/5 border border-primary/10">
@@ -280,7 +280,7 @@ export default function LearnMore() {
                 <div className="px-6 pb-6 space-y-5">
                   <p className="text-sm text-muted-foreground leading-relaxed">
                     Convert between LUT formats with <span className="text-foreground font-semibold">trilinear interpolation</span> to maintain smooth color gradients. 
-                    Free tier converts to .cube. Creator+ converts between .cube/.3dl/.look. Pro tier supports all formats.
+                    It reads a .cube, .3dl or .lut and re-saves it as a clean .cube, at the grid size your editor wants.
                   </p>
 
                   <div className="grid md:grid-cols-3 gap-3">

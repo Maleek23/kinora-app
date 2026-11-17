@@ -14,6 +14,7 @@ import { readKinora, writeKinora } from "@/lib/lab/lookfile";
 import { previewPhotoFor, type ComparePhoto } from "@/lib/lab/compare";
 import { PackCards } from "@/components/shop/PackCards";
 import { RecipeSheet } from "./RecipeSheet";
+import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { LOG_SPACES, RESOLVE_PROJECTS, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, type ResolveProject } from "@/lib/lab/logexport";
 import { track } from "@/lib/analytics";
 import {
@@ -121,7 +122,7 @@ export default function Looks() {
     if (!newId || !loaded) return;
     const fresh = saved.find(l => l.id === newId);
     if (!fresh) return;
-    setStatus(`“${fresh.name}” is saved. Tap it to try it on your latest photo.`);
+    setStatus(`“${fresh.name}” is saved. Tap it to see it, then Use this look.`);
     setTimeout(() => document.getElementById(`look-${lookKey.saved(newId)}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 200);
   }, [newId, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -202,7 +203,7 @@ export default function Looks() {
       <div className="looks-toolbar">
         <label className="looks-search">
           <Search className="h-4 w-4" aria-hidden />
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search looks" aria-label="Search looks" data-testid="looks-search" />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search looks" aria-label="Search looks" data-testid="looks-search" autoFocus={new URLSearchParams(search).has("find")} />
           {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </label>
         <button type="button" className={`looks-btn ${selecting ? "on" : ""}`} onClick={() => (selecting ? endSelect() : setSelecting(true))} data-testid="looks-select">
@@ -284,8 +285,8 @@ export default function Looks() {
           const ref = e.saved?.refThumbs?.[0];
           return (
             <article key={e.key} id={`look-${e.key}`} className={`looks-card ${isSel ? "sel" : ""} ${isNew ? "new" : ""} ${isHidden ? "hidden-look" : ""}`} data-testid={`look-card-${e.key}`}>
-              <button type="button" className="looks-card-img k-grain" onClick={() => (selecting ? toggleSelect(e.key) : apply(e))}
-                aria-label={selecting ? `${isSel ? "Deselect" : "Select"} ${e.name}` : `Apply ${e.name} to your latest photo in Develop`}>
+              <button type="button" className="looks-card-img k-grain" onClick={() => (selecting ? toggleSelect(e.key) : navigate(`/look/${encodeURIComponent(e.key)}`))}
+                aria-label={selecting ? `${isSel ? "Deselect" : "Select"} ${e.name}` : `Open ${e.name}`}>
                 {thumbs[e.key]
                   ? <img src={thumbs[e.key]} alt="" draggable={false} className={!e.saved?.thumb && shownOn === "sample" ? "wide" : undefined} />
                   : <span className="looks-card-wait" aria-hidden />}
@@ -301,7 +302,7 @@ export default function Looks() {
               )}
               <div className="looks-card-body">
                 <div className="min-w-0">
-                  <b title={e.name}>{e.name}</b>
+                  <b title={e.name}><span className="lib-lcode">{lookCode(e.name)}</span> {lookTitle(e.name)}</b>
                   <span>{isNew ? "New from Look Lab" : e.kind === "saved" ? e.sub : `Kinora · ${e.sub}`}</span>
                 </div>
                 {!selecting && (

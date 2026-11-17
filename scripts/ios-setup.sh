@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build Kinora's web app, copy it into the iPhone project, and open Xcode.
-# Run on a Mac from the chromatic-lut-tool folder:  bash scripts/ios-setup.sh
+# Run on a Mac from the kinora-app folder:  bash scripts/ios-setup.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

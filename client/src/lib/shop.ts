@@ -44,6 +44,6 @@ export async function startOneTimeCheckout(product: ProductId): Promise<Checkout
   }
 }
 
-export const money = (v: number) => (Number.isInteger(v) ? `$${v}` : `$${v.toFixed(2)}`);
+export { formatUsd as money } from "@shared/tiers";
 export const mb = (bytes: number | null | undefined, approx: number) =>
   bytes ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `about ${approx} MB`;

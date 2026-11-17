@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Small sizes: flat amber, no glow, a heavier K so it holds at 16 px -->
+  <rect x="4" y="4" width="92" height="92" rx="22" fill="#FF9A3C"/>
+  <path transform="translate(50 50) scale(.74) translate(-55.5 -50)" d="M34 25H46.5V75H34Z M45 54.5 L61.5 25 H75.5 L52.5 61 Z M51.5 48 L77 75 H62.5 L45.5 58.5 Z" fill="#2B1206"/>
+</svg>

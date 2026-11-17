@@ -1,7 +1,7 @@
 {
   "name": "Kinora",
   "short_name": "Kinora",
-  "description": "Real film emulation and LUTs for photo and video. Develop photos through modelled film stocks, match any reference, export LUTs for any editor.",
+  "description": "Film emulation modelled on real stocks, and LUTs for photo and video. Develop photos through modelled film stocks, match any reference, export LUTs for any editor.",
   "start_url": "/lab",
   "scope": "/",
   "display": "standalone",

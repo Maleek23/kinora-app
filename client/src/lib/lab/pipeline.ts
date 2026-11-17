@@ -127,7 +127,20 @@ export interface LabParams {
   printG?: number;       // (+ green = more magenta)
   printB?: number;       // (+ blue = more yellow)
   aspect: string;      // id from ASPECTS
+  /** Crop framing (per photo, never part of a look): zoom ≥ 1 into the aspect's largest rectangle, and its centre in source UV. */
+  cropZoom?: number;
+  cropX?: number;
+  cropY?: number;
+  /** Swap the aspect's orientation (4:5 → 5:4). */
+  cropTurn?: boolean;
+  /** Straighten, degrees (−15..15), rotating the picture about the crop centre; the frame zooms just enough to hide the corners. */
+  straighten?: number;
+  flipH?: boolean;
+  flipV?: boolean;
 }
+
+/** Per-photo framing keys: the crop and orientation belong to the photo, never to a look. */
+export const FRAMING_KEYS = ["aspect", "cropZoom", "cropX", "cropY", "cropTurn", "straighten", "flipH", "flipV"] as const;
 
 export const DEFAULT_PARAMS: LabParams = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0,
@@ -974,10 +987,37 @@ export const ASPECTS: { id: string; name: string; ratio: number | null }[] = [
   { id: "original", name: "Original", ratio: null },
   { id: "1:1", name: "1:1", ratio: 1 },
   { id: "4:5", name: "4:5", ratio: 4 / 5 },
+  { id: "3:2", name: "3:2", ratio: 3 / 2 },
+  { id: "4:3", name: "4:3", ratio: 4 / 3 },
   { id: "9:16", name: "9:16", ratio: 9 / 16 },
   { id: "16:9", name: "16:9", ratio: 16 / 9 },
   { id: "2.39:1", name: "2.39:1", ratio: 2.39 },
 ];
+
+/**
+ * The crop rectangle (UV of the source) for a photo's framing: the aspect's
+ * largest centred rectangle, zoomed in by cropZoom and moved to (cropX, cropY),
+ * kept inside the picture. With no framing set it equals the centred crop.
+ */
+export function cropRect(p: Partial<Pick<LabParams, (typeof FRAMING_KEYS)[number]>>, w: number, h: number): [number, number, number, number] {
+  let ratio = ASPECTS.find(a => a.id === p.aspect)?.ratio ?? null;
+  if (ratio && p.cropTurn) ratio = 1 / ratio;
+  const src = w / Math.max(h, 1);
+  let cw = 1, ch = 1;
+  if (ratio) { if (src > ratio) cw = ratio / src; else ch = src / ratio; }
+  const z = Math.min(8, Math.max(1, p.cropZoom ?? 1));
+  cw /= z; ch /= z;
+  const cx = Math.min(1 - cw / 2, Math.max(cw / 2, p.cropX ?? 0.5));
+  const cy = Math.min(1 - ch / 2, Math.max(ch / 2, p.cropY ?? 0.5));
+  return [cx - cw / 2, cy - ch / 2, cw, ch];
+}
+
+/** Renderer orientation: [angle (radians), flip x (±1), flip y (±1)], or undefined when upright. */
+export function orientFor(p: Partial<Pick<LabParams, "straighten" | "flipH" | "flipV">>): [number, number, number] | undefined {
+  const a = ((p.straighten ?? 0) * Math.PI) / 180;
+  if (!a && !p.flipH && !p.flipV) return undefined;
+  return [a, p.flipH ? -1 : 1, p.flipV ? -1 : 1];
+}
 
 // ---------- exporters ----------
 export function writeCube(lut: Float32Array, size: number, title: string): string {

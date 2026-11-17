@@ -162,7 +162,7 @@ export const STYLE_RECIPES: StyleRecipe[] = [
     { cdlSat: 1.05, contrast: 0.15, hsl: { yellow: hs(-28, 0.9), green: hs(55, 0.75), blue: hs(-50, 0.8), magenta: hs(45, 0.8), cyan: hs(0, 1.1) },
       curves: { hueHue: c([0, 0.5], [0.12, 0.42], [0.33, 0.62], [0.5, 0.5], [0.66, 0.38], [0.85, 0.6]) } },
     { grain: 0.35, halation: 0.3 }),
-  S("three-strip", "Dye Transfer", "Cinema", "film-5250", "Classic dye-transfer Technicolor-era richness: saturated primaries, ruby reds, deep blue sky, rosy skin.",
+  S("three-strip", "Dye Transfer", "Cinema", "film-5250", "Classic dye-transfer print richness: saturated primaries, ruby reds, deep blue sky, rosy skin.",
     { cdlSat: 1.4, contrast: 0.32, lift: w(200, 0.08), gamma: w(10, 0.08), hsl: { red: hs(-4, 1.3, 0.92), blue: hs(-10, 1.3, 0.85), green: hs(-12, 1.25), yellow: hs(-6, 1.2) } },
     { grain: 0.25, halation: 0.35 }),
   S("noir", "Noir", "Cinema", "mono", "Hard-lit black and white: deep inky blacks, bright pools of light, heavy vignette.",

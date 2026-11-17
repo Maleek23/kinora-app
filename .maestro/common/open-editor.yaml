@@ -1,7 +1,6 @@
-# Develop gallery -> the sample photo open in the editor.
-# First run: "Try the sample photo" (empty gallery) adds it and opens it.
-# Later runs: the photo is already in the gallery; its tile's aria-label is
-# "Develop Welder sample". "Done" is the editor's top-left button.
+# Opens the Develop editor on the sample photo, past the Develop tips.
+# The tips card is a dialog: while it's up, nothing behind it (Done, Export)
+# can be found, so it's skipped before anything else.
 appId: app.kinora.camera
 ---
 - runFlow: open-develop.yaml
@@ -11,8 +10,26 @@ appId: app.kinora.camera
     commands:
       - tapOn: "Try the sample photo"
 - extendedWaitUntil:
-    visible: "Done|Develop Welder sample.*"
+    visible: ".*(Done|Swipe looks|Develop Welder sample).*"
     timeout: 60000
+# The tips arrive about a second after the photo opens
+- extendedWaitUntil:
+    visible: "Swipe looks"
+    timeout: 6000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+# Tap Skip until the card is gone (a tap during its entrance can miss)
+- repeat:
+    while:
+      visible: ".*TIPS.*"
+    times: 3
+    commands:
+      - tapOn:
+          text: "Skip"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
 - runFlow:
     when:
       notVisible: "Done"
@@ -21,6 +38,5 @@ appId: app.kinora.camera
 - extendedWaitUntil:
     visible: "Done"
     timeout: 60000
-# Give WebGL a moment to draw the photo before any screenshot
 - waitForAnimationToEnd:
     timeout: 8000

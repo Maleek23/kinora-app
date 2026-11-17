@@ -15,12 +15,17 @@
     "packs:upload": "tsx scripts/packs/upload-r2.ts",
     "ci:smoke": "node scripts/ci/smoke.mjs",
     "ci:lut-hashes": "tsx scripts/ci/lut-hashes.ts",
+    "test:photos": "tsx scripts/phototest/run.ts",
     "test:server": "tsx --test server/test/*.test.ts",
-    "test:client": "tsx --test client/src/lib/lab/*.test.ts"
+    "test:client": "tsx --test client/src/lib/*.test.ts client/src/lib/lab/*.test.ts client/src/lib/trips/*.test.ts",
+    "test:color": "tsx --test packages/color-core/test/*.test.ts",
+    "brand:icons": "tsx scripts/brand/make-icons.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.0",
+    "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.6.0",
+    "@capacitor/status-bar": "^8.0.4",
     "@hookform/resolvers": "^3.10.0",
     "@jridgewell/trace-mapping": "^0.3.25",
     "@neondatabase/serverless": "^0.10.4",

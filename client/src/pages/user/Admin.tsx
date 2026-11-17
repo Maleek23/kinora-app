@@ -5,6 +5,7 @@ import { AdminExperiments } from "./AdminExperiments";
 import { AdminChannels } from "./AdminChannels";
 import { AdminEmails } from "./AdminEmails";
 import { AdminReferrals } from "./AdminReferrals";
+import { AdminGovernance, AdminOverview, AdminStepUp, useStepUp } from "./AdminFounder";
 
 type EventName = "landing_view" | "open_kinora_click" | "first_look_applied" | "first_export" | "waitlist_signup" | "pack_download" | "plans_view" | "checkout_start" | "purchase_complete" | "feedback_sent"
   | "sign_up" | "export_prompt_view" | "export_prompt_click" | "plans_sheet_view" | "plans_sheet_click";
@@ -45,6 +46,13 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "�
  * The server checks ADMIN_EMAILS on every request; this page only reads.
  */
 export default function Admin() {
+  const { step, reload } = useStepUp();
+  const [opened, setOpened] = useState(0);
+  if (step && step.required && !step.ok) return <AdminStepUp onDone={() => { reload(); setOpened(n => n + 1); }} />;
+  return <AdminBody key={opened} onClosed={reload} />;
+}
+
+function AdminBody({ onClosed }: { onClosed: () => void }) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Growth | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +65,7 @@ export default function Admin() {
         const body = await r.json().catch(() => ({}));
         if (!live) return;
         if (r.ok) setData(body as Growth);
+        else if (r.status === 428) onClosed();
         else if (r.status === 404) setError("The growth numbers need Kinora's server. Open the live site to see them.");
         else setError(body?.error || `Couldn't load the numbers (${r.status}).`);
       })
@@ -97,6 +106,8 @@ export default function Admin() {
         </div>
       </header>
 
+      <AdminOverview />
+
       <AdminChannels />
 
       <AdminReferrals />
@@ -136,6 +147,8 @@ export default function Admin() {
           First look → first export: {pct(t.first_export, t.first_look_applied)} · First export → Plans sheet tap: {pct(t.plans_sheet_click, t.plans_sheet_view)} of sheets shown
         </p>
       </section>
+
+      <AdminGovernance onSignOutAdmin={onClosed} />
 
       <section aria-labelledby="admin-daily" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -13,6 +13,7 @@ import { presignPackDownload, r2Configured } from "./r2";
 import { paymentHappened } from "../channels/hooks";
 import { logger } from "../../utils/logger";
 import { publicUrl } from "../../utils/site";
+import { sendTrialEnding } from "../email/transactional";
 
 /**
  * One-time purchases on the web: LUT packs and the Founder Pro lifetime deal.
@@ -304,6 +305,22 @@ export function registerStripeWebhook(app: Express, stripe: Stripe | null) {
           // A plan switch in the portal (Plus <-> Pro) changes the tier; anything else not live drops to Free.
           // A Founder lifetime holder still reads as Pro: entitlements come from the purchase, not this column.
           await storage.updateUserTier(user.id, live ? tierForSubscription(subscription) : "free", null);
+          break;
+        }
+
+        case "customer.subscription.trial_will_end": {
+          // Stripe sends this 3 days before a trial ends: remind, with the date and amount, so no one is charged by surprise
+          const subscription = event.data.object as Stripe.Subscription;
+          const customerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
+          const user = await storage.getUserByStripeCustomerId(customerId);
+          if (!user?.email || !subscription.trial_end) break;
+          const price = subscription.items?.data?.[0]?.price;
+          const cents = price?.unit_amount ?? 0, cur = (price?.currency ?? "usd").toUpperCase();
+          const per = price?.recurring?.interval === "month" ? "a month" : "a year";
+          const amount = `${new Intl.NumberFormat("en-US", { style: "currency", currency: cur }).format(cents / 100)} ${per}`;
+          const plan = tierForSubscription(subscription) === "pro" ? "Kinora Pro" : "Kinora Plus";
+          const r = await sendTrialEnding(user.email, { plan, endsAt: new Date(subscription.trial_end * 1000), amount, manageUrl: `${publicUrl()}/upgrade` });
+          if (!r.sent) console.warn(`[commerce] trial reminder for user ${user.id} not sent: ${r.reason}`);
           break;
         }
 

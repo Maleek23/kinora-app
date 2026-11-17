@@ -1,0 +1,31 @@
+# Gets to Home: past the first-run landing if it shows, and past the Home tips.
+appId: app.kinora.camera
+---
+- runFlow: launch.yaml
+- runFlow:
+    when:
+      visible: "Open app"
+    commands:
+      - tapOn: "Open app"
+# Home has loaded when its hero card shows ("Edit your first photo", or "Continue editing"
+# once there's a photo), or when the Home tips card is already up: that card is a modal
+# dialog, so while it shows the test tool can't see the hero behind it.
+- extendedWaitUntil:
+    visible: ".*(Edit your first photo|Continue editing|TIPS).*"
+    timeout: 60000
+# The Home tour runs once after first run; skip it so it doesn't cover the screen
+- waitForAnimationToEnd:
+    timeout: 3000
+- repeat:
+    while:
+      visible: ".*TIPS.*"
+    times: 3
+    commands:
+      - tapOn:
+          text: "Skip"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+- extendedWaitUntil:
+    visible: ".*(Edit your first photo|Continue editing).*"
+    timeout: 15000

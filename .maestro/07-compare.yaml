@@ -1,19 +1,15 @@
-# Step 7: the Compare gallery. You tab -> Looks (client/src/components/layout/
-# BottomTabs.tsx) -> "Compare" (client/src/pages/looks/Looks.tsx) ->
-# "Compare looks" heading (client/src/pages/looks/Compare.tsx).
+# Step 7: Compare looks side by side.
 appId: app.kinora.camera
 ---
-- runFlow: common/open-develop.yaml
-- tapOn: "You"
-- tapOn: "Looks.*"
-- extendedWaitUntil:
-    visible: "Compare"
-    timeout: 30000
-- takeScreenshot: 07a-looks
-- tapOn: "Compare"
+- runFlow: common/open-home.yaml
+- scrollUntilVisible:
+    element: "Compare looks.*"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Compare looks.*"
 - extendedWaitUntil:
     visible: "Compare looks"
     timeout: 30000
 - waitForAnimationToEnd:
     timeout: 10000
-- takeScreenshot: 07b-compare
+- takeScreenshot: 07-compare

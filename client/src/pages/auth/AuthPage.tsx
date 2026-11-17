@@ -260,13 +260,13 @@ export default function AuthPage() {
           <aside className="auth-aside">
             <h2 className="studio-kicker">Included</h2>
             <ul className="auth-lines">
-              <li>3 LUTs a month</li>
-              <li>17³ lattice, .cube export</li>
-              <li>Single-image solve with measured ΔE00</li>
-              <li>Everything runs on this machine</li>
+              <li>Every look and tool to edit with</li>
+              <li>Photo export up to 2K</li>
+              <li>3 LUTs a month (33³ .cube)</li>
+              <li>Photos stay on your device</li>
             </ul>
             <p className="studio-note" style={{ marginTop: 18 }}>
-              No card at signup. Move to Creator for pair solve, 33³ or 65³.
+              No card at sign-up. Pay only when you export more: full size, unlimited LUTs, log and 65³.
             </p>
           </aside>
         </div>

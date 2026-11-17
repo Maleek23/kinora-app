@@ -1,6 +1,13 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import "./styles/darkroom.css";
+import "./styles/develop.css";
+import "./styles/onboarding.css";
+import "./styles/looks.css";
+import "./styles/me.css";
+import "./styles/skins.css";
+import "./styles/extras.css";
 import { installApiBase, installNativeSave, installPurchaseVisibility } from "./lib/native/platform";
 import { loadExperiments } from "./lib/experiments";
 

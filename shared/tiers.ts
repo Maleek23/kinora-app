@@ -30,6 +30,9 @@ export function tierAtLeast(tier: string | null | undefined, required: TierType)
   return TIER_RANK[normalizeTier(tier)] >= TIER_RANK[required];
 }
 
+/** Looks in Free's starter set. */
+export const STARTER_LOOK_COUNT = 24;
+
 export type LutFormat = "cube" | "3dl" | "lut" | "look" | "xmp" | "dctl";
 
 export interface TierLimits {
@@ -81,7 +84,7 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
   free: {
     name: "free",
     displayName: "Free",
-    tagline: "Develop in your browser",
+    tagline: "Every look and tool, free to try",
     priceMonthly: 0,
     priceYearly: 0,
     price: "$0",
@@ -95,7 +98,7 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     folderOrganization: false,
     priorityQueue: false,
     prioritySupport: false,
-    lookLibrary: "starter",
+    lookLibrary: "full", // pay at export: every look and tool is free to use; plans unlock the files
     maxExportLongEdge: 2048,
     deepExport: false,
     printLab: "preview",
@@ -107,11 +110,10 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     appStocks: "three",
     logCapture: false,
     features: [
-      "Develop with 24 starter looks",
-      "2K photo export, no watermark",
+      "Every look, grade and texture tool in Develop",
+      "Photo export up to 2K, no watermark",
       "3 Rec.709 LUTs a month (33³ .cube)",
-      "Print Lab preview",
-      "Video up to 15 s at 1080p",
+      "Video export up to 15 s at 1080p",
       "Save 3 LUTs",
     ],
     customBranding: false,
@@ -150,8 +152,8 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     appStocks: "all",
     logCapture: false,
     features: [
-      "The full look library and Print Lab",
       "Full-resolution, 16-bit TIFF and tiled exports",
+      "Print Lab exports",
       "Unlimited 33³ LUTs and Look Lab",
       "Video up to 3 minutes, 4K",
       "All stocks and RAW in the iPhone app",
@@ -169,8 +171,8 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     displayName: "Pro",
     tagline: "For Resolve and log workflows",
     priceMonthly: 9.99,
-    priceYearly: 79,
-    price: "$9.99/mo or $79/yr",
+    priceYearly: 79.99,
+    price: "$9.99/mo or $79.99/yr",
     gridSizes: [17, 33, 65],
     formats: ["cube", "3dl", "lut", "look", "xmp", "dctl"],
     monthlyLuts: -1,
@@ -209,11 +211,28 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
   },
 };
 
-/** Annual saving vs 12 monthly payments, as a whole percent. */
+/**
+ * The one USD price formatter: whole dollars without cents ("$149"), anything
+ * else with two decimals ("$79.99"). Every displayed price goes through this.
+ */
+export function formatUsd(amount: number): string {
+  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+}
+
+/** "$4.99/mo or $39.99/yr", derived from the numbers so it can't drift. */
+export function tierPriceLabel(t: Pick<TierLimits, "priceMonthly" | "priceYearly">): string {
+  return t.priceMonthly ? `${formatUsd(t.priceMonthly)}/mo or ${formatUsd(t.priceYearly)}/yr` : "Free";
+}
+
+/**
+ * Annual saving vs 12 monthly payments, as a whole percent, rounded down so
+ * the copy never overstates it (Plus 33, Pro 33). Always computed from USD.
+ */
 export function annualSavingPercent(tier: TierType): number {
   const t = TIER_CONFIG[tier];
   if (!t.priceMonthly) return 0;
-  return Math.round((1 - t.priceYearly / (t.priceMonthly * 12)) * 100);
+  const m = t.priceMonthly;
+  return Math.floor(((12 * m - t.priceYearly) / (12 * m)) * 100 + 1e-9);
 }
 
 // ---------------------------------------------------------------- billing plans
@@ -282,7 +301,7 @@ export const ONE_TIME: Record<ProductId, OneTimeProduct> = {
     id: "pack_starter",
     name: "Resolve & DJI Starter pack",
     short: "Starter pack",
-    price: 24,
+    price: 24.99,
     envVar: "STRIPE_PRICE_PACK_STARTER",
     legacyEnvVars: [],
     kind: "pack",
@@ -302,7 +321,7 @@ export const ONE_TIME: Record<ProductId, OneTimeProduct> = {
     id: "pack_cineprint",
     name: "Cine Print pack",
     short: "Cine Print pack",
-    price: 49,
+    price: 49.99,
     envVar: "STRIPE_PRICE_PACK_CINEPRINT",
     legacyEnvVars: ["STRIPE_PRICE_PACK_CINE"],
     kind: "pack",
@@ -450,3 +469,66 @@ export function getUpgradeMessage(feature: string, currentTier: string): string 
   };
   return messages[feature] || "This comes with a paid plan.";
 }
+
+// ---------------------------------------------------------------- pay at export
+
+/**
+ * Pay at export: everything in the editor is free to use; a plan is needed
+ * only when a file is made beyond the free tier. Each check returns null when
+ * the plan covers it, or what's needed and why (shown on the export sheet).
+ */
+export interface ExportGate { need: Exclude<TierType, "free">; title: string; reason: string; free?: string }
+
+const gate = (need: ExportGate["need"], title: string, reason: string, free?: string): ExportGate => ({ need, title, reason, free });
+
+/** A finished photo. longEdge: output pixels (after crop and size choice); deep: 16-bit PNG or TIFF. */
+export function photoGate(tier: string | null | undefined, o: { longEdge: number; deep?: boolean }): ExportGate | null {
+  const t = TIER_CONFIG[normalizeTier(tier)];
+  if (t.maxExportLongEdge && o.longEdge > t.maxExportLongEdge + 1) {
+    return gate("plus", "Export it at full resolution", `Free exports are up to ${t.maxExportLongEdge} px on the long edge. This one is ${Math.round(o.longEdge)} px.`, `Export at ${t.maxExportLongEdge} px free`);
+  }
+  if (o.deep && !t.deepExport) return gate("plus", "Export 16-bit", "16-bit PNG and TIFF keep the most grading room. They come with Plus.", "Export 8-bit free");
+  return null;
+}
+
+/** A LUT. used: LUTs already made this month on this device (free tier only). */
+export function lutGate(tier: string | null | undefined, o: { grid: number; format: "cube" | "3dl"; log?: boolean; used: number }): ExportGate | null {
+  const t = TIER_CONFIG[normalizeTier(tier)];
+  if (o.log && !t.logExports) return gate("pro", "Export a log LUT", "LUTs for camera log footage (Apple Log, S-Log3, D-Log M, DaVinci Wide Gamut) come with Pro.");
+  if (!t.gridSizes.includes(o.grid as 17 | 33 | 65)) return gate("pro", `Export a ${o.grid}³ LUT`, `${o.grid}-point LUTs come with Pro.`, "Export 33³ free");
+  if (!t.formats.includes(o.format)) return gate("plus", `Export a .${o.format}`, `.${o.format} files come with Plus.`, "Export .cube free");
+  if (t.monthlyLuts >= 0 && o.used >= t.monthlyLuts) return gate("plus", "Unlimited LUTs", `Free includes ${t.monthlyLuts} LUTs a month, and you've made ${o.used}. Plus makes as many as you like.`);
+  return null;
+}
+
+/** A finished video. seconds: clip length; longEdge: output pixels. */
+export function videoGate(tier: string | null | undefined, o: { seconds: number; longEdge: number }): ExportGate | null {
+  const t = TIER_CONFIG[normalizeTier(tier)];
+  if (t.videoMaxSeconds >= 0 && o.seconds > t.videoMaxSeconds + 0.5) {
+    const need = TIER_CONFIG.plus.videoMaxSeconds < 0 || o.seconds <= TIER_CONFIG.plus.videoMaxSeconds + 0.5 ? "plus" : "pro";
+    return gate(need, "Export the whole clip", `${t.displayName} exports video up to ${t.videoMaxSeconds} s. This clip is ${Math.round(o.seconds)} s.`);
+  }
+  if (!t.video4k && o.longEdge > 1920 + 1) return gate("plus", "Export in 4K", "Free video exports are 1080p. 4K comes with Plus.", "Export 1080p free");
+  return null;
+}
+
+/** Exporting many photos at once from Library. */
+export function batchGate(tier: string | null | undefined): ExportGate | null {
+  return TIER_CONFIG[normalizeTier(tier)].batchProcessing ? null : gate("pro", "Export them all at once", "Batch export comes with Pro. You can still open each photo and export it from Develop.");
+}
+
+// ---------------------------------------------------------------- App Store (in-app purchase)
+
+/**
+ * App Store product IDs for the iPhone app (one subscription group, "Kinora").
+ * Set the same prices in App Store Connect; the yearly ones carry the free trial
+ * as an introductory offer there.
+ */
+export const APPLE_PRODUCTS: Record<string, { tier: Exclude<TierType, "free">; interval: BillingInterval }> = {
+  "app.kinora.plus.monthly": { tier: "plus", interval: "month" },
+  "app.kinora.plus.yearly": { tier: "plus", interval: "year" },
+  "app.kinora.pro.monthly": { tier: "pro", interval: "month" },
+  "app.kinora.pro.yearly": { tier: "pro", interval: "year" },
+};
+export const appleProductFor = (tier: Exclude<TierType, "free">, interval: BillingInterval): string =>
+  Object.entries(APPLE_PRODUCTS).find(([, v]) => v.tier === tier && v.interval === interval)![0];

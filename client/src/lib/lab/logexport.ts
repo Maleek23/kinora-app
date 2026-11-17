@@ -44,7 +44,7 @@ export const RESOLVE_PROJECTS: { id: ResolveProject; label: string; short: strin
   { id: "yrgb", label: "Simple project (DaVinci YRGB)", short: "Simple project",
     explain: "Resolve's default. Pick your camera below; the LUT turns its log into the finished Rec.709 picture." },
   { id: "managed", label: "Color managed (DWG)", short: "Color managed",
-    explain: "For DaVinci YRGB Color Managed with a DaVinci WG/Intermediate timeline, like Filmbox. Resolve converts each camera itself (Apple Log, BRAW, S-Log3...), so one LUT fits every clip. Set Output DRT (tone mapping) to None. DJI D-Log M: pick it under Footage." },
+    explain: "For DaVinci YRGB Color Managed with a DaVinci WG/Intermediate timeline. Resolve converts each camera itself (Apple Log, BRAW, S-Log3...), so one LUT fits every clip. Set Output DRT (tone mapping) to None. DJI D-Log M: pick it under Footage." },
 ];
 
 /**

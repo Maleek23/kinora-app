@@ -6,6 +6,7 @@
  * separate project (docs/LAB.md, "Japanese labels").
  */
 import type { ReactNode } from "react";
+import { preferredLang } from "@/lib/firstrun";
 
 export const STRINGS = {
   // recipe codes
@@ -53,7 +54,8 @@ export const STRINGS = {
 export type StringKey = keyof typeof STRINGS;
 
 /** True when the browser's first language is Japanese: Japanese is shown first. */
-export const prefersJapanese = () => typeof navigator !== "undefined" && /^ja\b/i.test(navigator.language || "");
+/** Japanese first when the person chose it in onboarding, else when the browser is Japanese. */
+export const prefersJapanese = () => preferredLang() === "ja";
 
 /** Plain text, both languages: "Lab time · ラボ時間" (or the other way round for Japanese browsers). */
 export function tr(k: StringKey, sep = " · "): string {

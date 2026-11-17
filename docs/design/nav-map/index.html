@@ -1,0 +1,1044 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>
+<title>Kinora Navigation Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@900&family=Barlow+Condensed:wght@500;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f3eee8; --surface:#fbf8f4; --surface-2:#eee7df; --surface-3:#e4dbd1;
+  --ink:#231c17; --ink-2:#5a4f47; --ink-3:#7f7368; --line:#ddd2c7; --line-2:#c8bbad;
+  --amber:#FF9A3C; --amber-ink:#9a4800; --amber-soft:#ffe6cc; --on-amber:#2a1806;
+  --new:#1f7a52; --new-soft:#d9f0e3;
+  --lcd-bg:#1d1714; --lcd-edge:#3a2f28;
+  --l0:#6e6259; --l1:#e9842a; --l2:#b58c0e; --l3:#22867c; --l4:#c9462b; --l5:#7454c0; --lm:#9b8e83;
+  --lcd-l0:#d8cbbd; --lcd-l1:#ffb066; --lcd-l2:#f2d35c; --lcd-l3:#66d9cb; --lcd-l4:#ff8466; --lcd-l5:#c0abff; --lcd-lx:#c9bcae;
+  --screen:#f6f1ea; --phone:#4a3f37; --ph-block:#d9cec2; --ph-photo:#c7b8a8; --ph-line:#a99a8c; --scrim:rgba(30,20,14,.42);
+  --glass:rgba(255,250,244,.55); --glass-edge:rgba(255,255,255,.7);
+  --shadow:0 1px 0 rgba(60,40,20,.04),0 6px 18px -10px rgba(60,40,20,.25);
+  --focus:#c8620a;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141110; --surface:#1c1815; --surface-2:#241e1a; --surface-3:#2d2620;
+    --ink:#f2e9df; --ink-2:#c5b8aa; --ink-3:#9a8d80; --line:#342c26; --line-2:#4a3f36;
+    --amber-ink:#ffae64; --amber-soft:#3b2614; --on-amber:#2a1806;
+    --new:#6fd3a2; --new-soft:#173528;
+    --lcd-bg:#0d0a09; --lcd-edge:#3a2f28;
+    --l0:#b5a89a; --l1:#FF9A3C; --l2:#dcb840; --l3:#4cc0b3; --l4:#ff6b4d; --l5:#a58ef0; --lm:#8a7d72;
+    --screen:#2a231f; --phone:#9a8d80; --ph-block:#40362f; --ph-photo:#4c4038; --ph-line:#6f6258; --scrim:rgba(0,0,0,.5);
+    --glass:rgba(30,24,20,.55); --glass-edge:rgba(255,255,255,.12);
+    --shadow:0 1px 0 rgba(0,0,0,.3),0 8px 20px -12px rgba(0,0,0,.7);
+    --focus:#ffae64;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141110; --surface:#1c1815; --surface-2:#241e1a; --surface-3:#2d2620;
+  --ink:#f2e9df; --ink-2:#c5b8aa; --ink-3:#9a8d80; --line:#342c26; --line-2:#4a3f36;
+  --amber-ink:#ffae64; --amber-soft:#3b2614; --on-amber:#2a1806;
+  --new:#6fd3a2; --new-soft:#173528;
+  --lcd-bg:#0d0a09; --lcd-edge:#3a2f28;
+  --l0:#b5a89a; --l1:#FF9A3C; --l2:#dcb840; --l3:#4cc0b3; --l4:#ff6b4d; --l5:#a58ef0; --lm:#8a7d72;
+  --screen:#2a231f; --phone:#9a8d80; --ph-block:#40362f; --ph-photo:#4c4038; --ph-line:#6f6258; --scrim:rgba(0,0,0,.5);
+  --glass:rgba(30,24,20,.55); --glass-edge:rgba(255,255,255,.12);
+  --shadow:0 1px 0 rgba(0,0,0,.3),0 8px 20px -12px rgba(0,0,0,.7);
+  --focus:#ffae64;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.page{max-width:1180px;margin:0 auto;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:28px 72px}
+.page > *{min-width:0}
+a{color:var(--amber-ink)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+[hidden]{display:none!important}
+
+.lbl{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.12em;font-weight:600;font-size:12.5px;color:var(--ink-3);line-height:1.2}
+.serif{font-family:'Instrument Serif',serif;font-weight:400}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* Header */
+.mast{display:grid;gap:10px;padding-bottom:28px}
+.mast .row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.mast h1{font-family:'Instrument Serif',serif;font-weight:400;font-size:clamp(46px,9vw,92px);line-height:.92;letter-spacing:-.01em;margin:4px 0 6px}
+.mast h1 em{color:var(--amber-ink)}
+.mast p{margin:0;max-width:60ch;color:var(--ink-2);font-size:16.5px}
+.jump{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding:0;list-style:none}
+.jump a{display:inline-flex;gap:6px;align-items:baseline;text-decoration:none;color:var(--ink-2);border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 11px;font-size:13px}
+.jump a b{font-family:'Barlow Condensed';font-weight:700;color:var(--amber-ink);letter-spacing:.05em}
+.jump a:hover{border-color:var(--amber)}
+
+section{padding-block:40px;border-top:1px solid var(--line)}
+.sh{display:grid;gap:6px;margin-bottom:22px}
+.sh h2{font-family:'Instrument Serif',serif;font-weight:400;font-size:clamp(32px,4.8vw,48px);line-height:1;margin:0;letter-spacing:-.005em}
+.sh p{margin:0;max-width:66ch;color:var(--ink-2)}
+.sh .num{font-family:'Barlow Condensed';font-weight:700;letter-spacing:.14em;color:var(--amber-ink);font-size:13px;text-transform:uppercase}
+h3{font-family:'Instrument Serif',serif;font-weight:400;font-size:26px;line-height:1.1;margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+
+/* LCD level badge */
+.lcd{--lcd:var(--lcd-l1);display:inline-flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:13px;letter-spacing:.08em;line-height:1;padding:4px 6px 3px;min-width:30px;border-radius:4px;background-color:var(--lcd-bg);background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px);color:var(--lcd);box-shadow:inset 0 1px 2px rgba(0,0,0,.6),0 0 0 1px var(--lcd-edge);text-shadow:0 0 6px rgba(255,170,90,.35);white-space:nowrap;flex:none}
+.lcd[data-inf]{outline:1.5px dashed var(--lcd);outline-offset:1px}
+[data-l="L0"]{--lc:var(--l0);--lcd:var(--lcd-l0)}
+[data-l="L1"]{--lc:var(--l1);--lcd:var(--lcd-l1)}
+[data-l="L2"]{--lc:var(--l2);--lcd:var(--lcd-l2)}
+[data-l="L3"]{--lc:var(--l3);--lcd:var(--lcd-l3)}
+[data-l="L4"]{--lc:var(--l4);--lcd:var(--lcd-l4)}
+[data-l="L5"]{--lc:var(--l5);--lcd:var(--lcd-l5)}
+[data-l="M"],[data-l="G"],[data-l="X"],[data-l="WEB"],[data-l="ADMIN"],[data-l="DEV"],[data-l="T"]{--lc:var(--lm);--lcd:var(--lcd-lx)}
+.dl{display:inline-flex;align-items:center;gap:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.3;padding:1px 7px;border-radius:999px;border:1px solid var(--amber);color:var(--amber-ink);background:var(--amber-soft);white-space:nowrap}
+.dl svg{width:10px;height:10px}
+.new{display:inline-block;font-family:'Barlow Condensed';font-weight:700;font-size:11px;letter-spacing:.12em;padding:2px 6px 1px;border-radius:4px;background:var(--new-soft);color:var(--new);border:1px solid var(--new);vertical-align:2px;line-height:1.2}
+
+/* Legend */
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:12px 14px;margin-bottom:16px}
+.legend .it{display:inline-flex;gap:7px;align-items:center;font-size:13px;color:var(--ink-2)}
+.legend .sw{width:14px;height:14px;border-radius:3px;background:var(--lc)}
+.legend .sw.mod{background:transparent;border:2px dashed var(--lm)}
+
+/* 01 Inventory */
+.tabcompare{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:18px;align-items:center;margin-bottom:14px}
+.tabcompare > div{min-width:0}
+.tabcompare .cap{margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.pillbar{display:flex;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 6px 7px;box-shadow:var(--shadow)}
+.tab{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;font-weight:500;color:var(--ink-2);text-align:center;line-height:1.15}
+.tab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tab.gone{color:var(--ink-3)}
+.tab.gone span{text-decoration:line-through;text-decoration-thickness:1.5px}
+.tab.added{color:var(--amber-ink);font-weight:600}
+.tab.raised .ic{width:42px;height:42px;border-radius:50%;background:var(--amber);color:var(--on-amber);display:grid;place-items:center;margin-top:-22px;box-shadow:0 4px 12px -4px rgba(255,154,60,.7)}
+.tab.raised{color:var(--ink);font-weight:600}
+.arrowbig{font-size:26px;color:var(--amber-ink);line-height:1}
+.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;margin:14px 0 24px}
+.why > div{padding:12px 14px;min-width:0}
+.why b{display:block;font-weight:600;margin-bottom:2px}
+.why p{margin:0;color:var(--ink-2);font-size:14px}
+.whyline{font-size:16px;margin:0 0 6px;max-width:72ch}
+.whyline strong{color:var(--amber-ink);font-weight:600}
+
+.summary{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.stat{display:flex;gap:10px;align-items:center;padding:10px 14px}
+.stat .big{font-family:'Barlow Condensed';font-weight:700;font-size:34px;line-height:1;letter-spacing:.02em}
+.stat .big.ok{color:var(--new)}
+.stat .big.amb{color:var(--amber-ink)}
+.stat span:last-child{font-size:13px;color:var(--ink-2);line-height:1.25}
+.filters{display:grid;gap:10px;margin-bottom:12px}
+.search{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line-2);border-radius:10px;padding:0 12px;max-width:520px}
+.search svg{width:16px;height:16px;stroke:var(--ink-3);fill:none;stroke-width:2;flex:none}
+.search input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;padding:10px 0;outline:none}
+.search:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13.5px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;min-height:34px}
+.chip small{font-family:'Barlow Condensed';font-weight:700;font-size:13px;color:var(--ink-3)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip[aria-pressed="true"] small{color:var(--amber)}
+.showing{font-size:13px;color:var(--ink-3)}
+.inv-wrap{overflow:hidden}
+table.inv{width:100%;border-collapse:collapse;font-size:14px}
+.inv th{text-align:left;font-family:'Barlow Condensed';text-transform:uppercase;letter-spacing:.12em;font-weight:600;font-size:12.5px;color:var(--ink-3);padding:10px 12px;border-bottom:1px solid var(--line-2);background:var(--surface-2)}
+.inv td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.inv tr:last-child td{border-bottom:0}
+.inv tr.is-new td{background:color-mix(in srgb, var(--new-soft) 45%, transparent)}
+.inv .feat{font-weight:500}
+.inv .route{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:var(--ink-2)}
+.inv .home{color:var(--ink)}
+.inv .home .crumb{color:var(--ink-3)}
+.inv .lv{white-space:nowrap}
+.inv .lv .lcd{margin:0 2px 2px 0}
+.inv .note{display:block;margin-top:4px;font-size:12.5px;color:var(--amber-ink)}
+.inv-empty{padding:18px;color:var(--ink-2)}
+@media (max-width:760px){
+  table.inv, .inv tbody{display:block}
+  .inv thead{display:none}
+  .inv tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .inv tr:last-child{border-bottom:0}
+  .inv td{display:block;padding:0;border:0;background:transparent!important}
+  .inv tr.is-new{background:color-mix(in srgb, var(--new-soft) 45%, transparent)}
+  .inv td.feat{grid-column:1;grid-row:1;font-size:15px}
+  .inv td.lv{grid-column:2;grid-row:1;text-align:right;white-space:normal;max-width:96px}
+  .inv td.route,.inv td.home{grid-column:1 / -1}
+  .inv td.route::before,.inv td.home::before{content:attr(data-label);display:block;font-family:'Barlow Condensed';text-transform:uppercase;letter-spacing:.12em;font-weight:600;font-size:11.5px;color:var(--ink-3);margin-top:4px}
+}
+
+/* 02 Principle */
+.loopgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center}
+.loopsvg{width:100%;max-width:560px;height:auto;display:block}
+.loopsvg .ring{fill:var(--surface);stroke:var(--line-2);stroke-width:1.5}
+.loopsvg .ring.acc{stroke:var(--amber);stroke-width:2}
+.loopsvg .word{font-family:'Instrument Serif',serif;font-size:27px;fill:var(--ink)}
+.loopsvg .sub{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:11px;letter-spacing:.12em;fill:var(--ink-3);text-transform:uppercase}
+.loopsvg .ar{stroke:var(--ink-3);stroke-width:1.6;fill:none}
+.loopsvg .ret{stroke:var(--amber);stroke-width:2;fill:none;stroke-dasharray:5 4}
+.loopsvg .ah{fill:var(--ink-3)}
+.loopsvg .ah2{fill:var(--amber)}
+.loopsvg .rtxt{font-family:Inter,sans-serif;font-size:12px;fill:var(--ink-2)}
+.loopsteps{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.loopsteps li{padding:12px 14px;display:grid;gap:2px}
+.loopsteps b{font-family:'Instrument Serif',serif;font-weight:400;font-size:22px;line-height:1.1}
+.loopsteps span{color:var(--ink-2);font-size:14.5px}
+
+/* 03 Ladder */
+.ladder{display:grid;gap:10px}
+.rung{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 16px;border-left:4px solid var(--lc)}
+.rung .lcd{font-size:20px;padding:7px 9px 6px;min-width:46px}
+.rung h3{font-size:25px;margin-bottom:2px}
+.rung .pat{margin:0 0 6px;color:var(--ink-2);font-size:14.5px}
+.exs{display:flex;flex-wrap:wrap;gap:5px}
+.ex{font-size:12.5px;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink)}
+.rung .foot{margin:6px 0 0;font-size:13px;color:var(--ink-3)}
+.phone{display:block;flex:none}
+.p-frame{fill:var(--screen);stroke:var(--phone);stroke-width:2}
+.p-notch{fill:var(--phone)}
+.p-blk{fill:var(--ph-block)}
+.p-photo{fill:var(--ph-photo)}
+.p-ln{fill:var(--ph-line)}
+.p-ic{fill:none;stroke:var(--ph-line);stroke-width:1.3}
+.p-bar{fill:var(--surface-3);stroke:var(--ph-line);stroke-width:.6}
+.p-dot{fill:var(--ph-line)}
+.p-raise{fill:var(--amber)}
+.p-scrim{fill:var(--scrim)}
+.p-sheet{fill:var(--surface)}
+.p-txt{font-family:Inter,sans-serif;font-size:6px;fill:var(--ink-2)}
+.p-tick{stroke:var(--ph-line);stroke-width:.8}
+@media (min-width:900px){ .rung{margin-left:calc(var(--i) * 26px)} }
+
+/* 04 Tree */
+.treebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.btn{border:1px solid var(--line-2);background:var(--surface);border-radius:8px;padding:7px 12px;font-size:13.5px;cursor:pointer;min-height:36px}
+.btn:hover{border-color:var(--amber)}
+.tree{padding:14px}
+.shell{display:grid;gap:8px;padding:12px 14px;border-radius:10px;border-left:4px solid var(--l0);background:var(--surface-2);margin-bottom:12px}
+.shell .top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.shell .t{font-family:'Instrument Serif',serif;font-size:24px;line-height:1}
+.shell p{margin:0;font-size:13.5px;color:var(--ink-2)}
+.tabs-list{display:grid;gap:8px}
+details.tn > summary{list-style:none;cursor:pointer;border-radius:9px}
+details.tn > summary::-webkit-details-marker{display:none}
+.tn-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;padding:7px 10px;border-radius:9px;border-left:3px solid var(--lc);background:var(--surface)}
+.tn[data-l="M"] > .tn-row,.tn[data-l="M"] > summary > .tn-row{border-left-style:dashed}
+.tn[data-l="G"] > summary > .tn-row,.tn[data-l="X"] > summary > .tn-row{border-left-style:dotted}
+summary:hover > .tn-row{background:var(--surface-2)}
+.chev{width:14px;height:14px;flex:none;transition:transform .15s ease;stroke:var(--ink-3);fill:none;stroke-width:2}
+details[open] > summary .chev{transform:rotate(90deg)}
+.sp{width:14px;flex:none}
+.tn-t{font-weight:600}
+.tn-n{flex-basis:100%;color:var(--ink-2);font-size:13.5px;line-height:1.45;padding-left:22px}
+.tn.tabnode > summary > .tn-row{padding:10px 12px;background:var(--surface-2);border-left-width:5px}
+.tn.tabnode > summary > .tn-row .tn-t{font-family:'Instrument Serif',serif;font-weight:400;font-size:24px;line-height:1}
+.kids{margin:4px 0 4px 12px;padding-left:12px;border-left:1px dashed var(--line-2);display:grid;gap:4px}
+.tn.tabnode > .kids{margin-left:16px}
+.sitemap-wrap{display:none}
+@media (min-width:960px){
+  .sitemap-wrap{display:block;margin-bottom:26px}
+  .tree{max-width:900px}
+}
+.sm-scroll{overflow-x:auto;padding:16px;border-radius:14px}
+.sitemap{min-width:1320px;display:grid;justify-items:center}
+.sm-root{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center;padding:10px 16px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line-2);border-top:4px solid var(--l0);position:relative;max-width:900px}
+.sm-root .t{font-family:'Instrument Serif',serif;font-size:22px;line-height:1}
+.sm-root::after{content:"";position:absolute;left:50%;bottom:-19px;height:18px;border-left:1.5px solid var(--line-2)}
+.sm-g{font-size:12.5px;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);display:inline-flex;gap:6px;align-items:center}
+.sm-cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,.95fr);width:100%;margin-top:18px}
+.sm-col{position:relative;padding:18px 6px 0}
+.sm-col::before{content:"";position:absolute;top:0;left:0;right:0;border-top:1.5px solid var(--line-2)}
+.sm-col:first-child::before{left:50%}
+.sm-col:nth-child(5)::before{right:50%}
+.sm-col:last-child::before{display:none}
+.sm-col:not(:last-child)::after{content:"";position:absolute;top:0;left:50%;height:18px;border-left:1.5px solid var(--line-2)}
+.sm-col.outside{border-left:1px dashed var(--line-2);margin-left:6px;padding-left:12px}
+.sm-tab{display:flex;gap:7px;align-items:center;justify-content:center;padding:8px 8px;border-radius:9px;background:var(--surface-2);border-top:4px solid var(--lc);margin-bottom:8px}
+.sm-tab .t{font-family:'Instrument Serif',serif;font-size:21px;line-height:1}
+.sm-col ul{list-style:none;margin:0;padding:0 0 0 10px;border-left:1.5px solid var(--line)}
+.sm-col > ul{border-left:0;padding-left:0}
+.sm-col li{margin:4px 0}
+.sm-n{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;padding:4px 7px;border-radius:7px;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--lc);font-size:12.5px;line-height:1.25}
+.sm-n .lcd{font-size:11px;padding:2px 4px 1px;min-width:22px}
+li[data-l="M"] > .sm-n{border-left-style:dashed}
+.sm-n .dl{font-size:10.5px;padding:0 5px}
+
+/* 05 Rules */
+.rules{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:10px}
+.rules li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:14px 16px;align-items:start}
+.box{width:22px;height:22px;border-radius:5px;background:var(--amber);display:grid;place-items:center;margin-top:2px}
+.box svg{width:14px;height:14px;stroke:var(--on-amber);stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.rules .k{margin-bottom:3px}
+.rules p{margin:0;font-size:14.5px}
+.rules .dls{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+
+/* 06 Flows */
+.flowlegend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:13px;color:var(--ink-2);margin-bottom:18px}
+.flow{margin-bottom:26px}
+.flow-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin-bottom:8px}
+.flow-head .n{font-family:'Barlow Condensed';font-weight:700;font-size:15px;color:var(--amber-ink);letter-spacing:.08em}
+.flow-head h3{font-size:24px}
+.strip{display:flex;align-items:stretch;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.step{flex:0 0 118px;display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 8px 10px;background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--lc);border-radius:12px;text-align:center;scroll-snap-align:start}
+.step .sl{font-size:12.5px;line-height:1.3;font-weight:500}
+.step .ss{font-size:11.5px;color:var(--ink-3);line-height:1.25}
+.step.time{background:transparent;border-style:dashed;border-top-style:dashed}
+.sarrow{flex:0 0 22px;display:grid;place-items:center;color:var(--ink-3)}
+.sarrow svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2}
+
+/* 07 Trips */
+.pipe{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);gap:26px;margin-bottom:22px}
+.stage{padding:14px 16px;position:relative;min-width:0}
+.stage .k{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.stage h3{font-size:23px;margin-bottom:8px}
+.stage ul,.stage ol{margin:0;padding-left:18px;font-size:14px;color:var(--ink-2)}
+.stage li{margin:3px 0}
+.stage li b{color:var(--ink);font-weight:600}
+.stage .or{font-family:'Barlow Condensed';font-weight:700;letter-spacing:.14em;font-size:12px;color:var(--ink-3);margin:6px 0}
+.stage:not(:last-child)::after{content:"";position:absolute;right:-20px;top:50%;width:12px;height:12px;border-top:2px solid var(--amber);border-right:2px solid var(--amber);transform:translateY(-50%) rotate(45deg)}
+.badge-ok{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--new-soft);color:var(--new);border:1px solid var(--new)}
+.cluster{width:100%;height:auto;display:block;margin:4px 0 8px}
+.cluster .pn{fill:var(--surface-2);stroke:var(--line);stroke-width:1}
+.cluster .d{fill:var(--ink-2)}
+.cluster .dv{stroke:var(--line-2);stroke-dasharray:3 3}
+.cluster .pc{fill:none;stroke:var(--amber);stroke-width:1.5}
+.cluster .rt{fill:none;stroke:var(--amber);stroke-width:1.8}
+.cluster .pin{fill:var(--amber)}
+.cluster .pt{font:700 8px Inter,sans-serif;fill:var(--on-amber)}
+.cluster .cap{font:600 10.5px 'Barlow Condensed',sans-serif;letter-spacing:.1em;fill:var(--ink-3)}
+.anat{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start;padding:18px;margin-bottom:22px}
+.anat svg{width:190px;height:auto;display:block}
+.anat dl{margin:0;display:grid;gap:12px}
+.anat dt{font-weight:600}
+.anat dd{margin:2px 0 0;color:var(--ink-2);font-size:14.5px}
+.anat dd ul{margin:4px 0 0;padding-left:18px}
+.tm .map{fill:var(--surface-2)}
+.tm .road{stroke:var(--line-2);stroke-width:3;fill:none}
+.tm .route{stroke:var(--amber);stroke-width:2.5;fill:none}
+.tm .pin{fill:var(--amber);stroke:var(--surface);stroke-width:1.5}
+.tm .pt{font:700 9px Inter,sans-serif;fill:var(--on-amber)}
+.tm .scrub{fill:var(--surface);stroke:var(--line-2)}
+.tm .st{font:600 9px Inter,sans-serif;fill:var(--ink)}
+.tm .thumb{fill:var(--ph-photo)}
+.tm .ln{fill:var(--ph-line)}
+.tm .btn2{fill:var(--amber)}
+.tm .back{stroke:var(--l3);stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.tbl-wrap{overflow-x:auto}
+table.priv{width:100%;border-collapse:collapse;font-size:14.5px}
+.priv th{text-align:left;font-family:'Barlow Condensed';text-transform:uppercase;letter-spacing:.12em;font-weight:600;font-size:12.5px;color:var(--ink-3);padding:10px 14px;border-bottom:1px solid var(--line-2);background:var(--surface-2)}
+.priv td{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+.priv tr:last-child td{border-bottom:0}
+.priv .def{font-weight:600}
+.pill-def{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--amber-soft);color:var(--amber-ink);border:1px solid var(--amber);font-size:13px;font-weight:600}
+.callout{margin-top:14px;padding:14px 16px;border-left:4px solid var(--amber);display:grid;gap:4px}
+.callout p{margin:0;font-size:14.5px;color:var(--ink-2)}
+
+/* 08 Layers */
+.layers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.layer{padding:16px;display:grid;gap:12px;align-content:start;min-width:0}
+.layer h3{font-size:28px}
+.layer .use{font-size:14px;color:var(--ink-2);margin:0}
+.layer ul{margin:0;padding-left:18px;font-size:14px;color:var(--ink-2)}
+.inst{background:#17120f;border-radius:10px;padding:14px;display:grid;gap:10px;color:#f3e6d6;border:1px solid #2d241e}
+.inst .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.inst .lab{font-family:'Barlow Condensed';text-transform:uppercase;letter-spacing:.16em;font-size:12px;font-weight:600;color:#b9a796}
+.inst .readout{font-family:'Barlow Condensed';font-weight:700;font-size:30px;letter-spacing:.1em;color:#FF9A3C;text-shadow:0 0 10px rgba(255,154,60,.55);background:#0b0807;padding:2px 10px;border-radius:4px;box-shadow:inset 0 1px 3px #000}
+.inst svg{width:100%;height:46px;display:block}
+.swatches{display:flex;flex-wrap:wrap;gap:10px}
+.swatch{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--ink-2);line-height:1.2}
+.swatch .c{width:34px;height:34px;border-radius:8px;border:1px solid var(--line-2);flex:none}
+.swatch b{display:block;color:var(--ink);font-weight:600}
+.edit{position:relative;height:150px;border-radius:10px;overflow:hidden;background:#3a2c24;isolation:isolate}
+.edit .blob{position:absolute;border-radius:50%;filter:blur(18px)}
+.edit .glass{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(255,248,240,.22);border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff}
+.edit .glass .n{font-family:'Instrument Serif',serif;font-size:26px;line-height:1}
+.edit .glass .s{font-family:'Barlow Condensed';letter-spacing:.14em;text-transform:uppercase;font-size:11.5px;opacity:.9}
+.edit .cover{position:absolute;top:10px;left:12px;font-family:'Archivo',sans-serif;font-weight:900;font-size:22px;letter-spacing:-.01em;color:#fff;line-height:.9;text-transform:uppercase}
+.shared-demo{display:grid;gap:10px}
+.codechips{display:flex;flex-wrap:wrap;gap:6px}
+.code{font-family:'Barlow Condensed';font-weight:700;letter-spacing:.08em;font-size:13px;padding:3px 9px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface-2)}
+.minibar{display:flex;justify-content:space-around;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:6px 8px;height:38px}
+.minibar i{width:6px;height:6px;border-radius:50%;background:var(--ph-line);display:block}
+.minibar i.c{width:26px;height:26px;background:var(--amber);margin-top:-14px}
+.micro{display:flex;flex-wrap:wrap;gap:6px}
+.micro span{font-size:12.5px;padding:3px 9px;border-radius:6px;background:var(--surface-2);border:1px dashed var(--line-2)}
+.specimens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.spec{padding:14px 16px;display:grid;gap:6px;align-content:start;min-width:0}
+.spec .aa{font-size:46px;line-height:1}
+.spec .line{font-size:20px;line-height:1.15;overflow-wrap:anywhere}
+.spec .meta{font-size:12.5px;color:var(--ink-3)}
+.f-is{font-family:'Instrument Serif',serif}
+.f-ar{font-family:'Archivo',sans-serif;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+.f-in{font-family:Inter,sans-serif;font-weight:500}
+.f-bc{font-family:'Barlow Condensed',sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.14em}
+.layer-tag{display:inline-block;font-family:'Barlow Condensed';font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;padding:2px 7px;border-radius:4px;background:var(--surface-2);border:1px solid var(--line-2);color:var(--ink-2);justify-self:start}
+
+footer{border-top:1px solid var(--line);padding-top:20px;color:var(--ink-3);font-size:13px}
+
+@media (max-width:900px){
+  .loopgrid{grid-template-columns:1fr}
+  .pipe{grid-template-columns:1fr;gap:24px}
+  .stage:not(:last-child)::after{right:auto;left:50%;top:auto;bottom:-17px;transform:translateX(-50%) rotate(135deg)}
+  .layers{grid-template-columns:1fr}
+  .specimens{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tabcompare{grid-template-columns:1fr;gap:10px}
+  .tabcompare .arrowbig{transform:rotate(90deg);justify-self:center}
+}
+@media (max-width:560px){
+  .rung{gap:12px;padding:12px;align-items:start}
+  .rung .phone{width:46px;height:auto;margin-top:6px}
+  .rung .lcd{font-size:17px;min-width:40px;padding:6px 7px 5px}
+  .anat{grid-template-columns:1fr}
+  .anat svg{margin:0 auto;width:180px}
+  .specimens{grid-template-columns:1fr}
+  .spec .aa{font-size:38px}
+  .priv th,.priv td{padding:10px 10px}
+  table.priv{font-size:13.5px}
+}
+@media (prefers-reduced-motion: reduce){
+  *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
+</style>
+
+<div class="page">
+  <header class="mast">
+    <div class="row"><span class="lbl">Kinora · Information architecture v2</span><span class="lbl" style="color:var(--amber-ink)">Draft · working document</span></div>
+    <h1>Navigation <em>map</em></h1>
+    <p>Everything Kinora has today and where it lives in the new navigation, from the app shell down to the last bottom sheet. Five tabs, six levels, one loop: Make → Keep → Share.</p>
+    <ul class="jump" aria-label="Sections">
+      <li><a href="#inventory"><b>01</b>Everything → new home</a></li>
+      <li><a href="#principle"><b>02</b>Principle</a></li>
+      <li><a href="#levels"><b>03</b>Levels L0–L5</a></li>
+      <li><a href="#tree"><b>04</b>Navigation tree</a></li>
+      <li><a href="#rules"><b>05</b>Rules</a></li>
+      <li><a href="#flows"><b>06</b>Key flows</a></li>
+      <li><a href="#trips"><b>07</b>Trips</a></li>
+      <li><a href="#layers"><b>08</b>Design layers</a></li>
+    </ul>
+  </header>
+
+  <!-- 01 INVENTORY -->
+  <section id="inventory" aria-labelledby="inv-h">
+    <div class="sh">
+      <span class="num">01 · Nothing is lost</span>
+      <h2 id="inv-h">Everything Kinora has today → where it lives in the new nav</h2>
+      <p>Every screen and feature in the current app, its route today, and its home in the new structure. Rows tagged <span class="new">New</span> don't exist yet.</p>
+    </div>
+
+    <p class="whyline"><strong>Why the tabs change:</strong> Develop now opens from any photo, so it no longer needs a tab. Looks splits in two: community and official looks go to the <strong>Darkroom</strong>, and your own looks go to the <strong>Library</strong>.</p>
+    <div class="tabcompare">
+      <div>
+        <div class="cap"><span class="lbl">Today</span></div>
+        <div class="pillbar" role="img" aria-label="Today's tab bar: Home, Shoot, Develop, Looks, Me">
+          <div class="tab"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/></svg><span>Home</span></div>
+          <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/></svg><span>Shoot</span></div>
+          <div class="tab gone"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--surface)"/><circle cx="15" cy="12" r="2" fill="var(--surface)"/><circle cx="11" cy="18" r="2" fill="var(--surface)"/></svg><span>Develop</span></div>
+          <div class="tab gone"><svg viewBox="0 0 24 24"><circle cx="9" cy="10" r="5"/><circle cx="15" cy="10" r="5"/><circle cx="12" cy="15" r="5"/></svg><span>Looks</span></div>
+          <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg><span>Me</span></div>
+        </div>
+      </div>
+      <div class="arrowbig" aria-hidden="true">→</div>
+      <div>
+        <div class="cap"><span class="lbl">New</span></div>
+        <div class="pillbar" role="img" aria-label="New tab bar: Home, Darkroom, Shoot (raised center), Library, Me">
+          <div class="tab"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/></svg><span>Home</span></div>
+          <div class="tab added"><svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><circle cx="16.5" cy="10" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M15 14.5c3 0 5.5 1.5 5.5 4.5"/></svg><span>Darkroom</span></div>
+          <div class="tab raised"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/></svg></span><span>Shoot</span></div>
+          <div class="tab added"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>Library</span></div>
+          <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg><span>Me</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="why">
+      <div class="card"><b>Develop: tab → anywhere</b><p>The editor opens from any photo as a full-screen task (L4), and from Library › Photos.</p></div>
+      <div class="card"><b>Looks: tab → split in two</b><p>Official and community looks live in Darkroom › Looks. Saved looks, your own looks and packs you own live in Library › Looks.</p></div>
+      <div class="card"><b>Shoot: raised center</b><p>Shoot moves to the center slot, so the camera is reachable from everywhere.</p></div>
+    </div>
+
+    <div class="summary" id="inv-summary"></div>
+    <div class="filters">
+      <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="inv-q" type="search" placeholder="Filter features, routes, new homes" aria-label="Filter features"></label>
+      <div class="chips" id="inv-chips" role="group" aria-label="Filter by new home"></div>
+      <div class="showing" id="inv-showing" aria-live="polite"></div>
+    </div>
+    <div class="card inv-wrap">
+      <table class="inv" id="inv-table">
+        <thead><tr><th scope="col" style="width:34%">Feature</th><th scope="col" style="width:19%">Today's screen (route)</th><th scope="col" style="width:33%">New home (tab › section › level)</th><th scope="col" style="width:14%">Level</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="inv-empty" id="inv-empty" hidden>No feature matches that filter.</div>
+    </div>
+  </section>
+
+  <!-- 02 PRINCIPLE -->
+  <section id="principle" aria-labelledby="p-h">
+    <div class="sh">
+      <span class="num">02 · Principle</span>
+      <h2 id="p-h">Make → Keep → Share</h2>
+      <p>Every part of the navigation serves one loop. The tabs map onto it: Shoot makes, Library keeps, Darkroom shares.</p>
+    </div>
+    <div class="loopgrid">
+      <svg class="loopsvg" viewBox="0 0 360 214" role="img" aria-label="Loop diagram: Make leads to Keep, Keep leads to Share, and Share returns to Make when someone taps Use this look.">
+        <defs>
+          <marker id="mk1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="mk2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah2" d="M0 0 10 5 0 10z"/></marker>
+        </defs>
+        <circle class="ring acc" cx="60" cy="74" r="50"/>
+        <circle class="ring" cx="180" cy="74" r="50"/>
+        <circle class="ring" cx="300" cy="74" r="50"/>
+        <text class="word" x="60" y="76" text-anchor="middle">Make</text>
+        <text class="sub" x="60" y="95" text-anchor="middle">Shoot · import</text>
+        <text class="word" x="180" y="76" text-anchor="middle">Keep</text>
+        <text class="sub" x="180" y="95" text-anchor="middle">Library</text>
+        <text class="word" x="300" y="76" text-anchor="middle">Share</text>
+        <text class="sub" x="300" y="95" text-anchor="middle">Darkroom</text>
+        <path class="ar" d="M113 74 H125" marker-end="url(#mk1)"/>
+        <path class="ar" d="M233 74 H245" marker-end="url(#mk1)"/>
+        <path class="ret" d="M300 126 C 300 190, 60 190, 60 130" marker-end="url(#mk2)"/>
+        <text class="rtxt" x="180" y="205" text-anchor="middle">Someone taps “Use this look”: the loop restarts</text>
+      </svg>
+      <ol class="loopsteps">
+        <li class="card"><b>Make</b><span>Shoot or import, then develop with a look.</span></li>
+        <li class="card"><b>Keep</b><span>Keep it in your Library: rolls, trips.</span></li>
+        <li class="card"><b>Share</b><span>Share it to the Darkroom (community), where someone else taps “Use this look” and the loop restarts.</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 03 LEVELS -->
+  <section id="levels" aria-labelledby="l-h">
+    <div class="sh">
+      <span class="num">03 · Level ladder</span>
+      <h2 id="l-h">Six levels, L0 to L5</h2>
+      <p>Each level has one navigation pattern, so a screen's level tells you how you got there and how you leave.</p>
+    </div>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <!-- 04 TREE -->
+  <section id="tree" aria-labelledby="t-h">
+    <div class="sh">
+      <span class="num">04 · Navigation tree</span>
+      <h2 id="t-h">From the app shell to the last sheet</h2>
+      <p>App shell → 5 tabs → L2 sections → L3 pages → L4 tasks → L5 sheets, including everything from today's app. Tap a tab to open its branch.</p>
+    </div>
+    <div class="legend card" id="legend"></div>
+    <div class="sitemap-wrap">
+      <div class="lbl" style="margin-bottom:8px">Sitemap · scroll sideways</div>
+      <div class="sm-scroll card" tabindex="0" aria-label="Sitemap diagram, scrolls horizontally"><div class="sitemap" id="sitemap"></div></div>
+    </div>
+    <div class="treebar">
+      <span class="lbl">Explore the tree</span>
+      <button class="btn" type="button" id="expand-all">Expand all</button>
+      <button class="btn" type="button" id="collapse-all">Collapse all</button>
+    </div>
+    <div class="tree card" id="treeview"></div>
+  </section>
+
+  <!-- 05 RULES -->
+  <section id="rules" aria-labelledby="r-h">
+    <div class="sh">
+      <span class="num">05 · Rules</span>
+      <h2 id="r-h">Navigation rules</h2>
+      <p>Checks every new screen has to pass.</p>
+    </div>
+    <ul class="rules">
+      <li class="card"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><div class="lbl k">3-tap rule</div><p>Any core action is <strong>at most 3 taps</strong> from a tab root.</p></div></li>
+      <li class="card"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><div class="lbl k">Shoot everywhere</div><p><strong>Shoot is reachable from everywhere</strong> (the center tab). Develop opens from any photo.</p></div></li>
+      <li class="card"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><div class="lbl k">Modal vs push</div><p><strong>Creation is modal (L4) and browsing is pushed (L3).</strong> Users always know whether they're “making” or “looking”.</p></div></li>
+      <li class="card"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><div class="lbl k">Deep links land on L3</div><p><strong>Deep links go to L3</strong> with a back button to the tab root.</p><div class="dls"><span class="dl">/l/CI-03 · look code</span><span class="dl">/r/xxxx · roll invite</span><span class="dl">/t/xxxx · trip share</span><span class="dl">/@handle · profile</span></div></div></li>
+      <li class="card"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><div class="lbl k">One sheet deep</div><p>Sheets never stack more than one deep. A second choice replaces the sheet's content.</p></div></li>
+      <li class="card"><span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><div class="lbl k">Full-bleed media</div><p>The tab bar hides on L3 media pages (post, look) so the photo gets the whole screen. A sticky action dock replaces it.</p></div></li>
+    </ul>
+  </section>
+
+  <!-- 06 FLOWS -->
+  <section id="flows" aria-labelledby="f-h">
+    <div class="sh">
+      <span class="num">06 · Key flows</span>
+      <h2 id="f-h">Six journeys, screen by screen</h2>
+      <p>Each card is one screen, tagged with its level. Strips scroll sideways.</p>
+    </div>
+    <div class="flowlegend">
+      <span style="display:inline-flex;gap:6px;align-items:center"><span class="lcd" data-l="L4">L4</span> level stated in the spec</span>
+      <span style="display:inline-flex;gap:6px;align-items:center"><span class="lcd" data-l="L4" data-inf>L4</span> level inferred from the rules</span>
+      <span style="display:inline-flex;gap:6px;align-items:center"><span class="lcd" data-l="T">··</span> time passes (not a screen)</span>
+    </div>
+    <div id="flowlist"></div>
+  </section>
+
+  <!-- 07 TRIPS -->
+  <section id="trips" aria-labelledby="tr-h">
+    <div class="sh">
+      <span class="num">07 · Trips <span class="new" style="margin-left:4px">New</span></span>
+      <h2 id="tr-h">From a camera roll to a trip page</h2>
+      <p>Trips are built from photo metadata, read on the device. Nothing is uploaded to do this.</p>
+    </div>
+
+    <div class="pipe">
+      <div class="stage card">
+        <div class="k"><span class="lbl">Step 1</span></div>
+        <h3>Trigger</h3>
+        <ul>
+          <li><b>Select photos:</b> Library → Photos → Select → “Make a trip”</li>
+        </ul>
+        <div class="or">OR</div>
+        <ul>
+          <li><b>Auto-detect:</b> Kinora clusters photos by date gap (<b>&gt;36 h</b> breaks a trip) and distance from home (<b>&gt;100 km</b>)</li>
+        </ul>
+      </div>
+      <div class="stage card">
+        <div class="k"><span class="lbl">Step 2</span></div>
+        <h3>Read on device</h3>
+        <ul>
+          <li>EXIF date/time (DateTimeOriginal plus OffsetTime)</li>
+          <li>GPS lat/lng/altitude</li>
+          <li>Camera make/model, lens, focal length</li>
+          <li>Live/HEIC</li>
+        </ul>
+        <span class="badge-ok">Nothing is uploaded</span>
+      </div>
+      <div class="stage card">
+        <div class="k"><span class="lbl">Step 3</span></div>
+        <h3>Cluster</h3>
+        <svg class="cluster" viewBox="0 0 300 104" role="img" aria-label="Photos grouped into days, then clustered into places, then joined by a route">
+          <rect class="pn" x="2" y="2" width="92" height="80" rx="8"/>
+          <line class="dv" x1="33" y1="10" x2="33" y2="74"/><line class="dv" x1="63" y1="10" x2="63" y2="74"/>
+          <circle class="d" cx="14" cy="22" r="3"/><circle class="d" cx="22" cy="34" r="3"/><circle class="d" cx="16" cy="52" r="3"/><circle class="d" cx="44" cy="20" r="3"/><circle class="d" cx="52" cy="44" r="3"/><circle class="d" cx="42" cy="62" r="3"/><circle class="d" cx="74" cy="28" r="3"/><circle class="d" cx="82" cy="40" r="3"/><circle class="d" cx="76" cy="60" r="3"/>
+          <rect class="pn" x="104" y="2" width="92" height="80" rx="8"/>
+          <circle class="pc" cx="128" cy="28" r="14"/><circle class="d" cx="124" cy="24" r="3"/><circle class="d" cx="133" cy="30" r="3"/><circle class="d" cx="125" cy="34" r="3"/>
+          <circle class="pc" cx="170" cy="30" r="12"/><circle class="d" cx="166" cy="28" r="3"/><circle class="d" cx="174" cy="33" r="3"/>
+          <circle class="pc" cx="150" cy="60" r="13"/><circle class="d" cx="146" cy="57" r="3"/><circle class="d" cx="155" cy="62" r="3"/><circle class="d" cx="148" cy="65" r="3"/>
+          <rect class="pn" x="206" y="2" width="92" height="80" rx="8"/>
+          <path class="rt" d="M226 26 C 250 18, 268 22, 276 34 S 262 64, 244 62"/>
+          <circle class="pin" cx="226" cy="26" r="7"/><text class="pt" x="226" y="29" text-anchor="middle">1</text>
+          <circle class="pin" cx="276" cy="34" r="7"/><text class="pt" x="276" y="37" text-anchor="middle">2</text>
+          <circle class="pin" cx="244" cy="62" r="7"/><text class="pt" x="244" y="65" text-anchor="middle">3</text>
+          <text class="cap" x="48" y="98" text-anchor="middle">DAYS</text>
+          <text class="cap" x="150" y="98" text-anchor="middle">PLACES</text>
+          <text class="cap" x="252" y="98" text-anchor="middle">ROUTE</text>
+        </svg>
+        <ol>
+          <li><b>Days:</b> group by local calendar day.</li>
+          <li><b>Places:</b> cluster within a day by distance (~300 m) and time (~45 min).</li>
+          <li><b>Place names:</b> reverse-geocode on device (iOS CLGeocoder; on web, a bundled offline city list, coarse).</li>
+          <li><b>Route:</b> order by time and draw the path.</li>
+        </ol>
+      </div>
+      <div class="stage card">
+        <div class="k"><span class="lcd" data-l="L3">L3</span><span class="dl">/t/xxxx</span></div>
+        <h3>Trip page</h3>
+        <ul>
+          <li>Map hero with numbered pins and route</li>
+          <li>Day timeline, synced with the map</li>
+          <li>Place cards</li>
+          <li>Actions: develop, video, share, shared roll</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="anat card">
+      <svg class="tm" viewBox="0 0 180 340" role="img" aria-label="Trip page sketch: back arrow, map with numbered pins and route, a day scrubber reading Day 3 Kyoto, place cards and an action dock">
+        <rect x="2" y="2" width="176" height="336" rx="24" class="p-frame"/>
+        <rect x="74" y="9" width="32" height="7" rx="3.5" class="p-notch"/>
+        <path class="back" d="M20 30 l-7 6 l7 6"/>
+        <rect x="30" y="32" width="56" height="7" rx="3" class="ln"/>
+        <rect class="map" x="8" y="50" width="164" height="130" rx="10"/>
+        <path class="road" d="M8 120 C 50 110, 70 140, 120 128 S 160 100, 172 104"/>
+        <path class="road" d="M60 50 C 64 90, 90 120, 84 180"/>
+        <path class="route" d="M38 80 C 60 74, 92 84, 110 98 S 128 140, 92 150"/>
+        <circle class="pin" cx="38" cy="80" r="9"/><text class="pt" x="38" y="83.5" text-anchor="middle">1</text>
+        <circle class="pin" cx="110" cy="98" r="9"/><text class="pt" x="110" y="101.5" text-anchor="middle">2</text>
+        <circle class="pin" cx="92" cy="150" r="9"/><text class="pt" x="92" y="153.5" text-anchor="middle">3</text>
+        <rect class="scrub" x="34" y="188" width="112" height="20" rx="10"/>
+        <text class="st" x="90" y="201.5" text-anchor="middle">Day 3 · Kyoto</text>
+        <rect class="thumb" x="12" y="218" width="30" height="30" rx="4"/><rect class="thumb" x="45" y="218" width="30" height="30" rx="4"/><rect class="thumb" x="78" y="218" width="30" height="30" rx="4"/>
+        <rect class="ln" x="114" y="222" width="52" height="5" rx="2.5"/><rect class="ln" x="114" y="232" width="40" height="5" rx="2.5"/><rect class="ln" x="114" y="242" width="46" height="5" rx="2.5"/>
+        <rect class="thumb" x="12" y="256" width="30" height="30" rx="4"/><rect class="thumb" x="45" y="256" width="30" height="30" rx="4"/>
+        <rect class="ln" x="80" y="260" width="60" height="5" rx="2.5"/><rect class="ln" x="80" y="270" width="44" height="5" rx="2.5"/>
+        <rect class="p-bar" x="16" y="302" width="148" height="26" rx="13"/>
+        <rect class="btn2" x="98" y="306" width="62" height="18" rx="9"/>
+        <rect class="ln" x="28" y="312" width="22" height="6" rx="3"/><rect class="ln" x="58" y="312" width="22" height="6" rx="3"/>
+      </svg>
+      <dl>
+        <div><dt>Hero</dt><dd>An interactive map with numbered pins per place and the route line, with a day scrubber under it (“Day 3 · Kyoto”).</dd></div>
+        <div><dt>Map ↔ timeline sync</dt><dd>Tapping a pin scrolls the day timeline, and scrolling the timeline moves the map.</dd></div>
+        <div><dt>Place cards</dt><dd>A photo strip, the time, the camera, and the look used.</dd></div>
+        <div><dt>Actions</dt><dd><ul>
+          <li><b>Develop whole trip</b>: one look for the trip, or one look per day, batch-applied <span class="lcd" data-l="L4">L4</span></li>
+          <li><b>Make trip video</b>: a Studio template (map flyover plus photos, 9:16)</li>
+          <li><b>Share trip</b>: a link with a privacy choice (exact pins / city only / no map)</li>
+          <li><b>Turn into shared roll</b>: invite the people who were there</li>
+        </ul></dd></div>
+      </dl>
+    </div>
+
+    <h3 style="margin-bottom:10px">Privacy defaults</h3>
+    <div class="card tbl-wrap">
+      <table class="priv">
+        <thead><tr><th scope="col">Data</th><th scope="col">Default</th><th scope="col">User choice</th></tr></thead>
+        <tbody>
+          <tr><td>Location for building trips</td><td class="def"><span class="pill-def">On device</span></td><td>Nothing is uploaded</td></tr>
+          <tr><td>Map on a shared trip</td><td class="def"><span class="pill-def">City-level</span></td><td>Exact pins are opt-in. Choices: exact pins / city only / no map</td></tr>
+          <tr><td>GPS in exported photos</td><td class="def"><span class="pill-def">Stripped</span></td><td>A toggle keeps it</td></tr>
+          <tr><td>Location in trips, private rolls</td><td class="def">Me › Settings › Privacy</td><td>Set by the user</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout card">
+      <span class="lbl">Platform note</span>
+      <p>iOS Safari often strips GPS from photos picked via the web file picker. The native app reads <span class="mono">PHAsset.location</span> directly. On the web, desktop or Files-picked originals keep their EXIF.</p>
+    </div>
+  </section>
+
+  <!-- 08 LAYERS -->
+  <section id="layers" aria-labelledby="d-h">
+    <div class="sh">
+      <span class="num">08 · Design layers</span>
+      <h2 id="d-h">Instrument, Editorial, Shared</h2>
+      <p>Tools look like instruments. Browsing looks like a magazine. A shared layer holds them together.</p>
+    </div>
+    <div class="layers">
+      <div class="layer card">
+        <span class="layer-tag">Tools</span>
+        <h3>Instrument</h3>
+        <div class="inst" aria-label="Instrument sample: LCD lab countdown readout and a dial">
+          <div class="row"><span class="lab">Lab countdown</span><span class="readout">23:59:12</span></div>
+          <svg viewBox="0 0 240 46" aria-hidden="true">
+            <g stroke="#6b5a4c" stroke-width="1.4">
+              <line x1="10" y1="12" x2="10" y2="26"/><line x1="22" y1="16" x2="22" y2="26"/><line x1="34" y1="16" x2="34" y2="26"/><line x1="46" y1="16" x2="46" y2="26"/><line x1="58" y1="16" x2="58" y2="26"/><line x1="70" y1="12" x2="70" y2="26"/><line x1="82" y1="16" x2="82" y2="26"/><line x1="94" y1="16" x2="94" y2="26"/><line x1="106" y1="16" x2="106" y2="26"/><line x1="118" y1="16" x2="118" y2="26"/><line x1="130" y1="12" x2="130" y2="26"/><line x1="142" y1="16" x2="142" y2="26"/><line x1="154" y1="16" x2="154" y2="26"/><line x1="166" y1="16" x2="166" y2="26"/><line x1="178" y1="16" x2="178" y2="26"/><line x1="190" y1="12" x2="190" y2="26"/><line x1="202" y1="16" x2="202" y2="26"/><line x1="214" y1="16" x2="214" y2="26"/><line x1="226" y1="16" x2="226" y2="26"/>
+            </g>
+            <line x1="120" y1="6" x2="120" y2="32" stroke="#FF9A3C" stroke-width="2.4"/>
+            <path d="M114 40 h12 l-6 -6z" fill="#FF9A3C"/>
+          </svg>
+          <div class="row"><span class="lab">Dial · detent</span><span class="lab" style="color:#FF9A3C">Barlow Condensed</span></div>
+        </div>
+        <div class="swatches">
+          <div class="swatch"><span class="c" style="background:var(--amber)"></span><span><b>Amber</b><span class="mono">#FF9A3C</span></span></div>
+          <div class="swatch"><span class="c" style="background:#0b0807;box-shadow:inset 0 0 0 3px #17120f"></span><span><b>LCD readout</b>Safelight</span></div>
+        </div>
+        <p class="use"><b>Used in:</b> the camera, editor, export and lab countdowns.</p>
+      </div>
+      <div class="layer card">
+        <span class="layer-tag">Browsing</span>
+        <h3>Editorial</h3>
+        <div class="edit" role="img" aria-label="Editorial sample: frosted glass panel over a blurred photo, with an Archivo cover line and an Instrument Serif title">
+          <span class="blob" style="width:140px;height:120px;left:-20px;top:-20px;background:#d77a3a"></span>
+          <span class="blob" style="width:160px;height:130px;right:-30px;top:10px;background:#5b6f86"></span>
+          <span class="blob" style="width:120px;height:100px;left:90px;bottom:-30px;background:#c9a46a"></span>
+          <span class="cover">Look of<br>the month</span>
+          <div class="glass"><div class="n">Japan, 12–19 Oct</div><div class="s">Trip · 214 photos</div></div>
+        </div>
+        <div class="swatches">
+          <div class="swatch"><span class="c" style="background:var(--glass);backdrop-filter:blur(4px);border-color:var(--glass-edge);box-shadow:inset 0 0 0 1px var(--line-2)"></span><span><b>Frosted glass</b>over blurred photos</span></div>
+        </div>
+        <p class="use"><b>Used on:</b> Home, Darkroom, posts, profiles and trips.</p>
+      </div>
+      <div class="layer card">
+        <span class="layer-tag">Shared</span>
+        <h3>Shared</h3>
+        <div class="shared-demo">
+          <div class="minibar" aria-label="Pill tab bar"><i></i><i></i><i class="c"></i><i></i><i></i></div>
+          <div class="codechips" aria-label="Look-code chips"><span class="code">CI-03</span><span class="code">CF</span><span class="code">BW</span><span class="code">VT</span><span class="code">SE</span><span class="code">NT</span></div>
+          <div class="micro" aria-label="Micro-interactions"><span>shutter</span><span>detent</span><span>bell</span><span>morph-to-check</span></div>
+        </div>
+        <ul>
+          <li>Inter for UI</li>
+          <li>The pill tab bar</li>
+          <li>Look-code chips everywhere</li>
+          <li>Micro-interactions: shutter, detent, bell, morph-to-check</li>
+        </ul>
+        <p class="use"><b>Rule:</b> every look preview is a real engine render.</p>
+      </div>
+    </div>
+    <div class="lbl" style="margin-bottom:10px">Type specimens</div>
+    <div class="specimens">
+      <div class="spec card"><span class="layer-tag">Editorial</span><div class="aa f-is">Aa</div><div class="line f-is">Japan, 12–19 Oct</div><div class="meta"><b>Instrument Serif</b> · names and titles</div></div>
+      <div class="spec card"><span class="layer-tag">Editorial</span><div class="aa f-ar">Aa</div><div class="line f-ar">Look of the month</div><div class="meta"><b>Archivo 900</b> · magazine covers</div></div>
+      <div class="spec card"><span class="layer-tag">Shared</span><div class="aa f-in">Aa</div><div class="line f-in">Use this look</div><div class="meta"><b>Inter</b> · UI</div></div>
+      <div class="spec card"><span class="layer-tag">Instrument</span><div class="aa f-bc">Aa</div><div class="line f-bc">Film stock · 24/36</div><div class="meta"><b>Barlow Condensed</b> · labels</div></div>
+    </div>
+  </section>
+
+  <footer>Source: Kinora information architecture v2 (draft) and today's route inventory. Dashed level badges are inferred from the navigation rules; solid badges are stated.</footer>
+</div>
+
+<script>
+(function(){
+  var LINK='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M5 7 7 5M4.2 5.8 3 7a1.8 1.8 0 0 0 2.5 2.5L6.8 8.3M7.8 6.2 9 5A1.8 1.8 0 0 0 6.5 2.5L5.3 3.7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
+  function badge(l, inf){
+    if(!l || l==='M' || l==='G' || l==='X') return '';
+    var txt = l==='X' ? '' : l;
+    if(l==='T') txt='··';
+    return '<span class="lcd" data-l="'+l+'"'+(inf?' data-inf title="Level inferred from the rules"':'')+'>'+txt+'</span>';
+  }
+  function dl(d){ return d ? '<span class="dl" title="Deep link entry point">'+LINK+d+'</span>' : ''; }
+
+  /* ---------- 01 Inventory ---------- */
+  var TABS=[['all','All'],['home','Home'],['darkroom','Darkroom'],['shoot','Shoot'],['library','Library'],['me','Me'],['web','Web site'],['admin','Admin']];
+  // [feature, route, new home, tags, levels ("*" = inferred), isNew, note]
+  var INV=[
+    ['Landing page (“A film lab in your phone.”)','/welcome','Web site (marketing) + first-run intro (L4)',['web','home'],['WEB','L4']],
+    ['First-run intro (Pick a look → Import or shoot → Develop)','/ (first launch)','Home › first run (L4 onboarding)',['home'],['L4']],
+    ['Home','/','Home (L1)',['home'],['L1']],
+    ['Camera: Photo / Roll / Reel modes, Merge, live look, lab time, exposure counter','/shoot','Shoot (L4 camera)',['shoot'],['L4']],
+    ['Develop editor: Look · Light · Color · Film (grain, halation, push/pull, temp) · Crop · Export tabs, hold to compare','/develop, /develop/photo/:id','Opens from any photo (L4), plus Library › Photos',['library'],['L4']],
+    ['Develop diary (history of developed rolls/photos)','/develop/diary','Library › Rolls › Diary (L3)',['library'],['L3']],
+    ['Looks catalog: Kinora’s picks (48), All looks (154), categories (Color film, Cinematic, B&W, Seasonal…), search','/looks','Darkroom › Looks (official + community) (L2)',['darkroom'],['L2']],
+    ['Match a look (find a look from a photo) / Analyze','/looks (Match), /analyze','Darkroom › Looks › Match a look (L5) and Look Lab',['darkroom','library'],['L5']],
+    ['Compare looks side by side','/looks/compare','Look page › Compare (L5)',['darkroom','library'],['L5']],
+    ['Select multiple looks','/looks (Select)','Library › Looks (select mode)',['library'],['L2*']],
+    ['Import a LUT (.cube)','/looks (Import)','Library › Looks › Import (L5)',['library'],['L5']],
+    ['Look identity: codes (CF/CI/BW/VT/SE/NT), DNA traits, tone strip, emulsion glyph','everywhere on looks','Look page (L3) + chips everywhere',['darkroom','library'],['L3']],
+    ['Look Lab: make a look from reference photos (image / pair studio)','/looks/lab, /lab, /look-lab, /studio','Library › Looks › Make a look (L4); Me › Creator',['library','me'],['L4']],
+    ['Packs (Cine Print, Starter, Plus, Pro…)','/looks/packs','Darkroom › Looks › Packs (L3); Library › Looks › Owned',['darkroom','library'],['L3']],
+    ['LUT tools: check / convert / repair .cube files','/looks/tools/*','Library › Exports › LUT tools (L4)',['library'],['L4']],
+    ['Export LUT by target (CapCut, Resolve, Apple Log, DJI D-Log M, S-Log3, DWG)','Develop › Export','Look page › Get the LUT / Develop › Export (L4)',['darkroom','library'],['L4']],
+    ['PowerGrades + Grade Bench (Resolve)','Pro export / docs','Library › Exports › PowerGrades (Pro)',['library'],['L2*']],
+    ['CapCut recipes','guides','Look page › Get the LUT › CapCut recipe',['darkroom','library'],['L4*']],
+    ['Recipe/share code links','/r/:code','Deep link → Look page (L3)',['darkroom'],['L3'],0,'Route clash: the new spec uses /r/ for roll invites and /l/ for look codes.'],
+    ['Store pages (Get Cine Print, Starter, Plus, Pro)','/get, /get/*','Web site (public) + Me › Plan (L3)',['web','me'],['WEB','L3']],
+    ['Upgrade / plans / paywall','/upgrade, /plans','Paywall (L4) from any locked item; Me › Plan',['me'],['L4']],
+    ['Purchase success, purchases, downloads','/purchase/*, /purchases, /downloads','Library › Exports › Purchases & downloads',['library'],['L2*']],
+    ['Guides & help: install LUTs, editors, how it works, LUT formats','/guides, /help/*, /resources/*','Me › Help & guides; also contextual links in Export',['me'],['L3*']],
+    ['Settings: theme, sounds & haptics, language EN/JA, account','/settings','Me › Settings',['me'],['L3*']],
+    ['Account: sign in, forgot/reset password, delete account','/auth, /forgot-password, /reset-password','Me › Account (L5 sheets)',['me'],['L5']],
+    ['Beta waitlist','/beta','Web site',['web'],['WEB']],
+    ['Legal: privacy, terms, refunds, support, about','/privacy, /terms, /refunds, /support, /about','Me › About & legal; web footer',['me','web'],['L3*','WEB']],
+    ['Learn / color science / technical / workflows (older pages)','/learn, /color-science, /technical, /workflows','Web site › Learn',['web'],['WEB']],
+    ['Admin portal (sales, waitlist, looks curation)','/admin','Admin (separate, staff only)',['admin'],['ADMIN']],
+    ['Studio video portal (planned)','—','Admin › Studio',['admin'],['ADMIN']],
+    ['Design system page (internal)','/design','Dev only',[],['DEV']],
+    ['Darkroom feed, posts, creator profiles, follow','—','Darkroom (L1–L3)',['darkroom'],['L1','L2','L3'],1],
+    ['Use this look','—','Post/Look › L5 → Develop (L4)',['darkroom'],['L5','L4'],1],
+    ['Shared rolls (create, invite, lobby, developing, reveal)','—','Shoot › Shared roll; Library › Rolls',['shoot','library'],['L4','L5','L3'],1],
+    ['Trips (map from photo metadata)','—','Library › Trips; Home suggestions',['library','home'],['L2','L3'],1],
+    ['Challenges, Look of the month','—','Darkroom › Challenges; Home',['darkroom','home'],['L2'],1],
+    ['Lab inbox (developed rolls, invites)','—','L0 bell top-right',[],['L0'],1],
+    ['Creator stats + creator code','—','Me › Creator',['me'],['L3*'],1]
+  ];
+  function crumbs(s){ return s.replace(/ › /g,' <span class="crumb">›</span> '); }
+  function lvBadges(ls){ return ls.map(function(x){ var inf=x.slice(-1)==='*'; return badge(inf?x.slice(0,-1):x, inf); }).join(''); }
+  var tbody=document.querySelector('#inv-table tbody'), rows=[];
+  INV.forEach(function(r){
+    var tr=document.createElement('tr');
+    if(r[5]) tr.className='is-new';
+    tr.innerHTML='<td class="feat">'+(r[5]?'<span class="new">New</span> ':'')+r[0]+'</td>'+
+      '<td class="route" data-label="Today’s route">'+r[1]+'</td>'+
+      '<td class="home" data-label="New home">'+crumbs(r[2])+(r[6]?'<span class="note">'+r[6]+'</span>':'')+'</td>'+
+      '<td class="lv">'+lvBadges(r[4])+'</td>';
+    tbody.appendChild(tr);
+    rows.push({el:tr,tags:r[3],text:(r[0]+' '+r[1]+' '+r[2]+' '+(r[5]?'new ':'')+r[4].join(' ')).toLowerCase()});
+  });
+  var nNew=INV.filter(function(r){return r[5];}).length, nToday=INV.length-nNew;
+  document.getElementById('inv-summary').innerHTML=
+    '<div class="stat card"><span class="big">'+nToday+'</span><span>features<br>today</span></div>'+
+    '<div class="stat card"><span class="big amb">+'+nNew+'</span><span>new<br>features</span></div>'+
+    '<div class="stat card"><span class="big ok">0</span><span>dropped</span></div>'+
+    '<div class="stat card"><span class="big">'+INV.length+'</span><span>rows, every one<br>with a new home</span></div>';
+  var chipsEl=document.getElementById('inv-chips'), cur='all', q='';
+  TABS.forEach(function(t){
+    var n = t[0]==='all' ? INV.length : INV.filter(function(r){return r[3].indexOf(t[0])>-1;}).length;
+    var b=document.createElement('button'); b.type='button'; b.className='chip'; b.dataset.tab=t[0];
+    b.setAttribute('aria-pressed', t[0]==='all'?'true':'false');
+    b.innerHTML=t[1]+' <small>'+n+'</small>';
+    b.addEventListener('click',function(){ cur=t[0]; chipsEl.querySelectorAll('.chip').forEach(function(c){c.setAttribute('aria-pressed', c===b?'true':'false');}); apply(); });
+    chipsEl.appendChild(b);
+  });
+  function apply(){
+    var shown=0;
+    rows.forEach(function(r){ var ok=(cur==='all'||r.tags.indexOf(cur)>-1)&&(!q||r.text.indexOf(q)>-1); r.el.hidden=!ok; if(ok) shown++; });
+    document.getElementById('inv-showing').textContent='Showing '+shown+' of '+INV.length+' features';
+    document.getElementById('inv-empty').hidden=shown>0;
+  }
+  document.getElementById('inv-q').addEventListener('input',function(e){ q=e.target.value.trim().toLowerCase(); apply(); });
+  apply();
+
+  /* ---------- Phone glyphs ---------- */
+  function phone(l, w, label){
+    var h=Math.round(w*112/60), hc = 'var(--l'+l.slice(1)+')';
+    var s='<svg class="phone" width="'+w+'" height="'+h+'" viewBox="0 0 60 112" role="img" aria-label="'+(label||'')+'">';
+    s+='<rect x="1.5" y="1.5" width="57" height="109" rx="10" class="p-frame"/><rect x="24" y="5.5" width="12" height="3" rx="1.5" class="p-notch"/>';
+    function title(c){ return '<rect x="8" y="14" width="20" height="5" rx="2.5" '+(c?'style="fill:'+c+'"':'class="p-ln"')+'/>'; }
+    function globals(c){ var st=c?' style="stroke:'+c+';stroke-width:1.6"':''; return '<circle cx="44" cy="16.5" r="2.6" class="p-ic"'+st+'/><path d="M50 19h5M51 19v-3a1.5 1.5 0 0 1 3 0v3" class="p-ic"'+st+'/>'; }
+    function tabbar(c, active){
+      var st=c?' style="stroke:'+c+';stroke-width:1.6"':'';
+      var t='<rect x="5" y="94" width="50" height="12" rx="6" class="p-bar"'+st+'/>';
+      [12.5,21.5,38.5,47.5].forEach(function(x,i){ t+='<circle cx="'+x+'" cy="100" r="1.8" class="p-dot"'+(active&&i===0?' style="fill:'+active+'"':'')+'/>'; });
+      return t+'<circle cx="30" cy="97" r="5.5" class="p-raise"/>';
+    }
+    if(l==='L0'){ s+=title()+globals(hc)+'<rect x="8" y="26" width="44" height="32" rx="3" class="p-blk"/><rect x="8" y="62" width="44" height="10" rx="3" class="p-blk"/><rect x="8" y="76" width="30" height="10" rx="3" class="p-blk"/>'+tabbar(hc); }
+    if(l==='L1'){ s+=title(hc)+globals()+'<rect x="5" y="23" width="50" height="66" rx="5" fill="none" style="stroke:'+hc+'" stroke-width="1.2" stroke-dasharray="3 2"/><rect x="8" y="26" width="44" height="30" rx="3" class="p-photo"/><rect x="8" y="60" width="44" height="10" rx="3" class="p-blk"/><rect x="8" y="74" width="44" height="10" rx="3" class="p-blk"/>'+tabbar(null,hc); }
+    if(l==='L2'){ s+=title()+globals()+'<rect x="8" y="24" width="44" height="8" rx="4" class="p-blk"/><rect x="9" y="25" width="12" height="6" rx="3" style="fill:'+hc+'"/><rect x="8" y="36" width="21" height="22" rx="3" class="p-photo"/><rect x="31" y="36" width="21" height="22" rx="3" class="p-photo"/><rect x="8" y="61" width="21" height="22" rx="3" class="p-photo"/><rect x="31" y="61" width="21" height="22" rx="3" class="p-photo"/>'+tabbar(); }
+    if(l==='L3'){ s+='<path d="M12 13 8 16.5 12 20" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="stroke:'+hc+'"/><rect x="16" y="14.5" width="18" height="4" rx="2" class="p-ln"/><rect x="4" y="25" width="52" height="46" rx="3" class="p-photo"/><rect x="8" y="76" width="36" height="4" rx="2" class="p-ln"/><rect x="8" y="83" width="26" height="4" rx="2" class="p-ln"/><rect x="8" y="94" width="44" height="12" rx="6" class="p-bar"/><rect x="33" y="96.5" width="17" height="7" rx="3.5" style="fill:'+hc+'"/>'; }
+    if(l==='L4'){ s+='<text x="6" y="19" class="p-txt">Cancel</text><rect x="39" y="12" width="16" height="9" rx="4.5" style="fill:'+hc+'"/><text x="47" y="18.6" text-anchor="middle" style="font:700 5.4px Inter,sans-serif;fill:#fff">Done</text><rect x="4" y="26" width="52" height="48" rx="3" class="p-photo"/>';
+      for(var x=8;x<=52;x+=4) s+='<line x1="'+x+'" y1="'+(x%12===8?82:84)+'" x2="'+x+'" y2="89" class="p-tick"/>';
+      s+='<line x1="30" y1="80" x2="30" y2="91" stroke-width="1.8" style="stroke:'+hc+'"/><circle cx="16" cy="100" r="3.5" class="p-blk"/><circle cx="26" cy="100" r="3.5" class="p-blk"/><circle cx="36" cy="100" r="3.5" class="p-blk"/><circle cx="46" cy="100" r="3.5" class="p-blk"/>'; }
+    if(l==='L5'){ s+=title()+globals()+'<rect x="8" y="26" width="44" height="30" rx="3" class="p-photo"/><rect x="8" y="60" width="44" height="10" rx="3" class="p-blk"/><rect x="1.5" y="1.5" width="57" height="109" rx="10" class="p-scrim"/><rect x="2.5" y="60" width="55" height="49.5" rx="9" class="p-sheet"/><rect x="25" y="63.5" width="10" height="2.4" rx="1.2" class="p-ln"/><rect x="8" y="71" width="44" height="7" rx="3.5" style="fill:'+hc+'"/><rect x="8" y="81" width="44" height="7" rx="3.5" class="p-blk"/><rect x="8" y="91" width="44" height="7" rx="3.5" class="p-blk"/>'; }
+    return s+'</svg>';
+  }
+  function clock(w){ var h=Math.round(w*112/60); return '<svg class="phone" width="'+w+'" height="'+h+'" viewBox="0 0 60 112" aria-hidden="true"><circle cx="30" cy="56" r="20" fill="none" stroke="var(--ph-line)" stroke-width="2" stroke-dasharray="4 3"/><path d="M30 44v12l8 6" fill="none" stroke="var(--amber)" stroke-width="2.4" stroke-linecap="round"/></svg>'; }
+
+  /* ---------- 03 Ladder ---------- */
+  var LEVELS=[
+    ['L0','App shell','Bottom pill tab bar (5 slots, raised center), plus top-right global actions: search, notifications/lab inbox.',['Search','Notifications / lab inbox','Pill tab bar'],'Always visible on tab roots; hidden in editor, camera, post, look page.'],
+    ['L1','Tabs','Tab root. Each tab keeps its own back stack.',['Home','Darkroom','Shoot','Library','Me'],''],
+    ['L2','Sections inside a tab','Segmented control or horizontal chips under the title.',['Darkroom: For you / Following / Looks / Challenges','Library: Photos / Rolls / Trips / Looks / Exports'],''],
+    ['L3','Detail pages','Push (slide from right) with back. Deep links land here.',['Post','Look','Creator profile','Roll','Trip','Pack'],''],
+    ['L4','Focused tasks','Full-screen modal with Cancel/Done (no tab bar).',['Develop editor','Camera','Look Lab','Create shared roll','Trip builder','Export','Paywall'],''],
+    ['L5','Quick choices','Bottom sheet or popover over the current screen.',['Use-this-look picker','Share sheet','Film-stock picker','Compare','Invite'],'']
+  ];
+  var lad=document.getElementById('ladder');
+  lad.innerHTML=LEVELS.map(function(L,i){
+    return '<div class="rung card" data-l="'+L[0]+'" style="--i:'+i+'">'+badge(L[0])+
+      '<div style="min-width:0"><h3>'+L[1]+'</h3><p class="pat">'+L[2]+'</p><div class="exs">'+L[3].map(function(e){return '<span class="ex">'+e+'</span>';}).join('')+'</div>'+(L[4]?'<p class="foot">'+L[4]+'</p>':'')+'</div>'+
+      phone(L[0],62,L[1]+' pattern sketch')+'</div>';
+  }).join('');
+
+  /* ---------- 04 Tree ---------- */
+  function N(t,l,n,o){ o=o||{}; return {t:t,l:l,n:n||'',dl:o.dl,c:o.c,i:o.i,open:o.open,tab:o.tab}; }
+  var LOOKPAGE = N('Look page','L3','Look identity: code (CF/CI/BW/VT/SE/NT), DNA traits, tone strip, emulsion glyph',{dl:'/l/CI-03',c:[
+      N('Use this look','L5','Picker sheet: pick a photo',{c:[N('Develop','L4','With the look pre-applied')]}),
+      N('Compare','L5','Looks side by side'),
+      N('Get the LUT','L4','Target: CapCut, Resolve, Apple Log, DJI D-Log M, S-Log3, DWG → Export → install guide',{c:[N('CapCut recipe','L4','',{i:1})]})
+  ]});
+  var GLOBAL=[
+    N('Search','L0','Top-right, global: looks, creators, places, film stocks'),
+    N('Notifications / lab inbox','L0','Bell, top-right: developed rolls, invites')
+  ];
+  var ANYWHERE=N('From anywhere','G','Not tied to one tab',{c:[
+    N('Develop editor','L4','Opens from any photo. Look · Light · Color · Film (grain, halation, push/pull, temp) · Crop · Export, hold to compare'),
+    N('Paywall','L4','Upgrade / plans, from any locked item'),
+    N('Share sheet','L5','')
+  ]});
+  var TABTREE=[
+    N('Home','L1','“Today”',{tab:'home',open:true,c:[
+      N('Continue','M','The last edit, plus rolls developing (countdown) and rolls ready (reveal)'),
+      N('Trips, auto-suggested','M','“Looks like a trip: Japan, 12–19 Oct · 214 photos”',{c:[N('Trip','L3','',{dl:'/t/xxxx'})]}),
+      N('Look of the month','M','Plus · with this week’s challenge'),
+      N('From the Darkroom','M','3 posts',{c:[N('Post','L3','')]}),
+      N('Welcome / intro','L4','First run only (onboarding): pick a look on a sample → import your photo (or shoot) → develop')
+    ]}),
+    N('Darkroom','L1','Community',{tab:'darkroom',c:[
+      N('For you · Following','L2','Feeds of posts; follow creators',{c:[
+        N('Post','L3','Tab bar hides; sticky action dock',{c:[N('Creator profile','L3','Follow',{dl:'/@handle'}),N('Use this look','L5','→ Develop (L4) with the look pre-applied')]})
+      ]}),
+      N('Looks','L2','Official + community: Kinora’s picks (48), All looks (154), categories (Color film, Cinematic, B&W, Seasonal…), search',{c:[
+        N('Match a look','L5','Find a look from a photo (today: Match / Analyze)'),
+        LOOKPAGE,
+        N('Packs','L3','Cine Print, Starter, Plus, Pro…')
+      ]}),
+      N('Challenges','L2','',{c:[N('Challenge','L3','Entries grid',{c:[N('Enter','L5','Pick a photo')]})]})
+    ]}),
+    N('Shoot','L1','Center tab, raised',{tab:'shoot',c:[
+      N('Camera','L4','Modes: Photo · Roll (24/36 frames, develops later) · Video (today: Reel). Merge, live look, lab time, exposure counter',{c:[
+        N('Film-stock picker','L5','Real renders, Plus locks')
+      ]}),
+      N('Create shared roll','L4','“Start a shared roll”',{c:[
+        N('Invite','L5','',{c:[N('Roll lobby','L3','Shoot together → Send to lab → Developing → Reveal (contact sheet) → share sheet / post',{dl:'/r/xxxx'})]})
+      ]})
+    ]}),
+    N('Library','L1','Yours',{tab:'library',c:[
+      N('Photos','L2','Grid with filters: look, camera, place, date',{c:[
+        N('Multi-select','M','Batch apply a look, add to a trip, export, or “Make a trip”'),
+        N('Develop editor','L4','Opens from any photo')
+      ]}),
+      N('Rolls','L2','Solo and shared rolls',{c:[
+        N('Roll','L3','Contact sheet',{dl:'/r/xxxx'}),
+        N('Diary','L3','History of developed rolls/photos')
+      ]}),
+      N('Trips','L2','Map of all trips',{c:[
+        N('Trip','L3','Map, day timeline and places',{dl:'/t/xxxx',c:[N('Trip builder','L4',''),N('Develop whole trip','L4','One look for the trip or one per day')]})
+      ]}),
+      N('Looks','L2','Saved · Mine (Look Lab creations) · Packs owned · select mode',{c:[
+        N('Look','L3','',{dl:'/l/CI-03',c:[N('Get LUT / Export','L4','')]}),
+        N('Pack','L3','Owned packs'),
+        N('Look Lab · Make a look','L4','From reference photos (image / pair studio)'),
+        N('Import a LUT','L5','.cube file')
+      ]}),
+      N('Exports','L2','LUT files (.cube by target: CapCut, Resolve, Apple Log, D-Log M, S-Log3, DWG), share videos',{c:[
+        N('LUT tools','L4','Check / convert / repair .cube files'),
+        N('PowerGrades','M','Pro. With Grade Bench (Resolve)'),
+        N('Purchases & downloads','M','Purchase success, purchases, downloads')
+      ]})
+    ]}),
+    N('Me','L1','',{tab:'me',c:[
+      N('Profile','L3','Public view, stats (rolls, looks shared, uses, followers) and Edit',{i:1,dl:'/@handle'}),
+      N('Creator','L3','My looks’ uses, creator code and earnings; Look Lab',{i:1}),
+      N('Plan','L3','Free / Plus / Pro, packs, store, restore purchases'),
+      N('Help & guides','L3','Install LUTs, editors, how it works, LUT formats',{i:1}),
+      N('Settings','L3','Appearance, sounds & haptics, language (EN/JA, more coming), privacy (location in trips, private rolls), account, delete account',{i:1}),
+      N('Account','L5','Sheets: sign in, forgot / reset password, delete account'),
+      N('About & legal','L3','Privacy, terms, refunds, support, about',{i:1})
+    ]})
+  ];
+  var OUTSIDE=[
+    N('Web site','X','Outside the app',{c:[
+      N('Landing','M','“A film lab in your phone.”'),
+      N('Store pages','M','Get Cine Print, Starter, Plus, Pro'),
+      N('Beta waitlist','M',''),
+      N('Learn','M','Color science, technical, workflows'),
+      N('Footer','M','Legal pages')
+    ]}),
+    N('Admin','X','Separate, staff only',{c:[
+      N('Admin portal','M','Sales, waitlist, looks curation'),
+      N('Studio','M','Video portal (planned)')
+    ]}),
+    N('Dev only','X','',{c:[N('Design system page','M','Internal')]})
+  ];
+  function xb(n){ return n.l==='X' ? '<span class="lcd" data-l="X">'+(n.t==='Admin'?'ADMIN':n.t==='Web site'?'WEB':'DEV')+'</span>' : ''; }
+  var CHEV='<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>';
+  function tnode(n, depth){
+    var kids=n.c&&n.c.length;
+    var head=(kids?CHEV:'<span class="sp"></span>')+badge(n.l,n.i)+xb(n)+'<span class="tn-t">'+n.t+'</span>'+dl(n.dl)+(n.n?'<span class="tn-n">'+n.n+'</span>':'');
+    if(!kids) return '<div class="tn" data-l="'+n.l+'"><div class="tn-row">'+head+'</div></div>';
+    var top = depth===0;
+    var open = top ? (n.open?' open':'') : ' open';
+    return '<details class="tn'+(top?' tabnode':'')+'" data-l="'+n.l+'"'+open+(n.tab?' data-tab="'+n.tab+'"':'')+'><summary><div class="tn-row">'+head+'</div></summary><div class="kids">'+n.c.map(function(c){return tnode(c,depth+1);}).join('')+'</div></details>';
+  }
+  document.getElementById('treeview').innerHTML=
+    '<div class="shell" data-l="L0"><div class="top">'+badge('L0')+'<span class="t">App shell</span></div><p>Bottom pill tab bar (5 slots, raised center), plus top-right global actions. Visible on tab roots; hidden in editor, camera, post, look page.</p></div>'+
+    '<div class="tabs-list">'+GLOBAL.map(function(n){return tnode(n,1);}).join('')+tnode(ANYWHERE,0)+TABTREE.map(function(n){return tnode(n,0);}).join('')+
+    '<div class="lbl" style="margin:10px 0 2px">Outside the app</div>'+OUTSIDE.map(function(n){return tnode(n,0);}).join('')+'</div>';
+  var allD=function(){return document.querySelectorAll('#treeview details');};
+  document.getElementById('expand-all').addEventListener('click',function(){ allD().forEach(function(d){d.open=true;}); });
+  document.getElementById('collapse-all').addEventListener('click',function(){ document.querySelectorAll('#treeview details.tabnode').forEach(function(d){d.open=false;}); });
+
+  // Legend
+  var LG=[['L0','App shell'],['L1','Tab'],['L2','Section'],['L3','Page (push)'],['L4','Task (modal)'],['L5','Sheet']];
+  document.getElementById('legend').innerHTML=LG.map(function(x){return '<span class="it" data-l="'+x[0]+'"><span class="sw"></span>'+badge(x[0])+x[1]+'</span>';}).join('')+
+    '<span class="it"><span class="sw mod"></span>Block on its parent screen</span>'+
+    '<span class="it">'+badge('L3',1)+'Level inferred</span>'+
+    '<span class="it"><span class="dl">'+LINK+'/l/ /r/ /t/ /@</span>Deep-link entry</span>';
+
+  // Sitemap
+  function snode(n){
+    var kids=n.c&&n.c.length;
+    return '<li data-l="'+n.l+'"><span class="sm-n">'+badge(n.l,n.i)+xb(n)+'<span>'+n.t+'</span>'+dl(n.dl)+'</span>'+(kids?'<ul>'+n.c.map(snode).join('')+'</ul>':'')+'</li>';
+  }
+  document.getElementById('sitemap').innerHTML=
+    '<div class="sm-root">'+badge('L0')+'<span class="t">App shell</span>'+GLOBAL.concat(ANYWHERE.c).map(function(g){return '<span class="sm-g" data-l="'+g.l+'">'+badge(g.l)+g.t+'</span>';}).join('')+'</div>'+
+    '<div class="sm-cols">'+TABTREE.map(function(t){
+      return '<div class="sm-col" data-l="L1"><div class="sm-tab" data-l="L1">'+badge('L1')+'<span class="t">'+t.t+'</span></div><ul>'+t.c.map(snode).join('')+'</ul></div>';
+    }).join('')+
+    '<div class="sm-col outside"><div class="lbl" style="text-align:center;margin-bottom:8px">Outside the app</div><ul>'+OUTSIDE.map(snode).join('')+'</ul></div></div>';
+
+  /* ---------- 06 Flows ---------- */
+  // step: [label, level, inferred, sub]
+  var FLOWS=[
+    ['First run',[['Welcome','L4',0,'Onboarding'],['Pick a look on a sample','L4'],['Import your photo','L4'],['Develop','L4'],['Save','L4',1],['Create an account to keep it','L5',1,'Lazy']]],
+    ['Use a community look',[['Darkroom','L1'],['Post','L3'],['Use this look','L5'],['Pick a photo','L5',1,'Replaces sheet content'],['Develop','L4',0,'Look pre-applied'],['Save / Post to Darkroom','L4',1]]],
+    ['Shared roll',[['Shoot','L1',0,'Center tab'],['Start shared roll','L4',1,'In the camera'],['Create','L4'],['Invite','L5'],['Lobby (shoot)','L3',0,'/r/xxxx'],['Send to lab','L3',1],['Developing','L3',1],['Reveal','L3',1,'Contact sheet'],['Share sheet / Post','L5']]],
+    ['Trip',[['Library','L1'],['Photos','L2'],['Select → Make a trip','L2',1],['Reading metadata','L4',1,'Progress'],['Trip page','L3',0,'Map + days'],['Develop whole trip','L4'],['Make trip video / Share','L5',1]]],
+    ['Make and sell a look',[['Library','L1'],['Looks','L2'],['Look Lab','L4',0,'Reference photo'],['Tune','L4',1],['Publish to Darkroom','L4',1],['Uses grow','T'],['Creator stats','L1',0,'In Me']]],
+    ['Get LUTs for an editor',[['Look page','L3',0,'/l/CI-03'],['Get the LUT','L4'],['Target','L5',1,'CapCut / Resolve / Apple Log / D-Log M / S-Log3 / DWG'],['Export','L4'],['Install guide','L4',1]]]
+  ];
+  var AR='<div class="sarrow" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 8h9M8 4l4 4-4 4"/></svg></div>';
+  document.getElementById('flowlist').innerHTML=FLOWS.map(function(f,i){
+    return '<div class="flow"><div class="flow-head"><span class="n">FLOW '+(i+1)+'</span><h3>'+f[0]+'</h3><span class="lbl">'+f[1].length+' screens</span></div>'+
+      '<div class="strip" tabindex="0" role="list" aria-label="Flow '+(i+1)+': '+f[0]+'">'+f[1].map(function(s,j){
+        var g = s[1]==='T' ? clock(46) : phone(s[1],46,'');
+        return (j?AR:'')+'<div class="step'+(s[1]==='T'?' time':'')+'" role="listitem" data-l="'+s[1]+'">'+g+'<div class="sl">'+s[0]+'</div>'+(s[3]?'<div class="ss">'+s[3]+'</div>':'')+badge(s[1],s[2])+'</div>';
+      }).join('')+'</div></div>';
+  }).join('');
+})();
+</script>
+
+</body></html>

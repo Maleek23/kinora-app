@@ -86,7 +86,7 @@ const PHOTOS = {
   "dish": { title: "Chef's special fish dish at a restaurant.jpg", sha1: "47a7b2cadde76b334c1b587d51c6bf080943c021", what: "Food", focus: [0.45, 0.5] },
   "concrete": { title: "1972 copenhagen brutalism, concrete parking ramp, glostrup, denmark (4732736908).jpg", sha1: "c6323cba4c3ecd9241c41be7a6308df5a799285b", what: "Concrete architecture", focus: [0.5, 0.45] },
 };
-const UA = { "user-agent": "KinoraLandingMedia/1.0 (https://github.com/Viral-Ad-Media/Agentor-AI)" };
+const UA = { "user-agent": "KinoraLandingMedia/1.0" };
 
 async function download(url, dest) {
   if (fs.existsSync(dest)) return;

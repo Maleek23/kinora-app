@@ -36,7 +36,7 @@ export default function Workflows() {
     <PageShell
       icon={<Clapperboard className="w-7 h-7 text-primary" />}
       title="Editor guides"
-      subtitle="Take a Kinora look from Look Lab or Develop into DaVinci Resolve, Premiere Pro, Final Cut Pro, After Effects, Avid, or CapCut — with a step-by-step recipe for each."
+      subtitle="Take a Kinora look from Look Lab or Develop into DaVinci Resolve, Premiere Pro, Final Cut Pro, After Effects, Avid, or CapCut — with step-by-step setup for each."
       width="lg"
       actions={
         <Link href="/studio">
@@ -107,7 +107,7 @@ export default function Workflows() {
               steps: ["Color science DaVinci YRGB; timeline and output Rec.709 Gamma 2.4.",
                 "Export with Simple project and pick your camera (DJI: \"Rec.709 camera video\", with DJI's own D-Log M to Rec.709 LUT on the node before).",
                 "Node 01 balance, node 02 the Kinora LUT, then texture."] },
-            { title: "Color managed (DWG)", when: "DaVinci YRGB Color Managed with a DaVinci WG/Intermediate timeline, like Filmbox. Best when you mix cameras.",
+            { title: "Color managed (DWG)", when: "DaVinci YRGB Color Managed with a DaVinci WG/Intermediate timeline. Best when you mix cameras.",
               steps: ["Automatic color management off, Color processing mode Custom.",
                 "Timeline color space DaVinci WG/Intermediate, output Rec.709 Gamma 2.4.",
                 "Input DRT None and Output DRT None (older versions: tone mapping None); no gamut mapping.",
@@ -137,7 +137,7 @@ export default function Workflows() {
       </h2>
       <div className="grid md:grid-cols-2 gap-5">
         {EDITOR_TARGETS.map((e) => (
-          <Card key={e.id} className="bg-card">
+          <Card key={e.id} id={`editor-${e.id}`} className="bg-card scroll-mt-24">
             <CardContent className="p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">{e.name}</h3>

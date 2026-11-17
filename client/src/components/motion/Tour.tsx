@@ -1,87 +1,200 @@
-import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
-import { advance, haptic } from "@/lib/motion";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useLocation } from "wouter";
+import { haptic, prefersReducedMotion } from "@/lib/motion";
+import { onboarded } from "@/lib/firstrun";
 
 /**
- * First-run tour: four short steps through Kinora's loop. It docks in a
- * corner (above the tab bar on phones) and never blocks the page, so people
- * can ignore it and keep working. Shown once per browser; Skip, Done and
- * Escape all close it for good. Home can open it again.
+ * Coach marks (docs/design/prototype: Coach marks). A spotlight dims the
+ * screen except one control, with a card that says what it does: 1 of n,
+ * Back, Next, Skip. Escape skips, arrow keys step, Tab stays inside the card.
+ *
+ * Each tour runs once by itself (Home after onboarding, Develop the first
+ * time a photo is open); Me → Replay tips and Develop's menu run them again.
+ * A step whose control isn't on screen (a narrow phone, a signed-out page)
+ * is skipped rather than pointing at nothing.
  */
-const KEY = "kinora.tour.v1";
-export const tourSeen = {
-  get(): boolean { try { return localStorage.getItem(KEY) === "done"; } catch { return true; } },
-  set() { try { localStorage.setItem(KEY, "done"); } catch { /* per visit */ } },
-  clear() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } },
+
+export type TourName = "home" | "develop";
+interface Step { sel: string; t: string; d: string; pad?: number; round?: number }
+
+export const TOURS: Record<TourName, Step[]> = {
+  home: [
+    { sel: '[data-testid="tab-create"] .dk-disc', t: "Create", d: "Edit a photo, shoot, or make a look. Press and hold for the camera.", pad: 6, round: 40 },
+    { sel: '[data-testid="tab-looks"]', t: "Looks", d: "Every Kinora look, rendered on real photos. Open one to see it, save it or get the LUT.", pad: 2 },
+    { sel: '[data-testid="tab-library"]', t: "Library", d: "Everything you've made: photos, rolls, looks and exports.", pad: 2 },
+    { sel: '[data-testid="home-continue"], [data-testid="home-first"]', t: "Pick up here", d: "Your last edit waits here. Tap to carry on where you left off.", pad: 6 },
+    { sel: '[data-testid="tab-me"]', t: "Me", d: "Plan, style, settings and help. Replay these tips from Me.", pad: 2 },
+  ],
+  develop: [
+    { sel: '[data-testid="look-strip"]', t: "Swipe looks", d: "Every thumbnail is a real Kinora render of your photo. Swipe, then tap one to try it.", pad: 4, round: 14 },
+    { sel: '[data-testid="wheel-strength"]', t: "Strength wheel", d: "Drag the wheel to blend the look over your original.", pad: 4, round: 14 },
+    { sel: '[data-testid="lab-hold"]', t: "Hold to compare", d: "Press and hold to see the original. Let go to see the look.", pad: 4 },
+    { sel: '[data-testid="lab-export"]', t: "Export", d: "Save the photo, or take the look to CapCut or Resolve as a LUT.", pad: 3, round: 14 },
+  ],
 };
 
-const STEPS: { title: string; body: string; art: "roll" | "dial" | "split" | "print" }[] = [
-  { title: "Load a roll", body: "Import a photo, a clip or a DNG, or shoot one. Everything stays on this device.", art: "roll" },
-  { title: "Turn the dial", body: "Pick a film look and watch it develop on your photo.", art: "dial" },
-  { title: "Compare", body: "Drag the split, or press and hold the photo to see the original.", art: "split" },
-  { title: "Print it", body: "Export the photo, a LUT for Resolve or CapCut, or a recipe card to share.", art: "print" },
-];
+const KEY = "kinora.tours.v2";
+const EVENT = "kinora:tour";
 
-export function Tour({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [i, setI] = useState(0);
-  const card = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const returnTo = useRef<Element | null>(null);
+export const tours = {
+  seen(name: TourName): boolean {
+    try { return (JSON.parse(localStorage.getItem(KEY) || "[]") as string[]).includes(name); } catch { return true; }
+  },
+  mark(name: TourName) {
+    try { const s = new Set(JSON.parse(localStorage.getItem(KEY) || "[]") as string[]); s.add(name); localStorage.setItem(KEY, JSON.stringify([...s])); } catch { /* per visit */ }
+  },
+  reset() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } },
+  start(name: TourName) { window.dispatchEvent(new CustomEvent(EVENT, { detail: name })); },
+};
 
-  useEffect(() => {
-    if (!open) return;
-    setI(0);
-    returnTo.current = document.activeElement;
-    // Move focus into the tour without scrolling the page under it
-    const t = setTimeout(() => card.current?.querySelector<HTMLButtonElement>("[data-tour-next]")?.focus({ preventScroll: true }), 50);
-    return () => clearTimeout(t);
-  }, [open]);
-
-  const close = () => {
-    tourSeen.set(); onClose();
-    const r = returnTo.current as HTMLElement | null;
-    if (r && document.contains(r)) r.focus?.({ preventScroll: true });
-  };
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!open) return null;
-  const s = STEPS[i], last = i === STEPS.length - 1;
-  const next = () => {
-    if (last) { haptic("done"); close(); return; }
-    haptic("advance"); setI(i + 1);
-    requestAnimationFrame(() => advance(body.current, 14));
-  };
-  return (
-    <div ref={card} className="k-tour" role="dialog" aria-modal="false" aria-labelledby="k-tour-title" aria-describedby="k-tour-body" data-testid="tour">
-      <button type="button" className="k-tour-x" onClick={close} aria-label="Skip tour" data-testid="tour-skip-x"><X className="h-4 w-4" aria-hidden /></button>
-      <div ref={body} className="k-tour-body">
-        <TourArt kind={s.art} />
-        <p className="k-eyebrow" aria-hidden>Step {i + 1} of {STEPS.length}</p>
-        <h2 id="k-tour-title" className="k-tour-title">{s.title}</h2>
-        <p id="k-tour-body" className="k-tour-text">{s.body}</p>
-      </div>
-      <div className="k-tour-foot">
-        <span className="k-tour-dots" aria-hidden>{STEPS.map((_, k) => <span key={k} className={k === i ? "on" : k < i ? "past" : ""} />)}</span>
-        <button type="button" className="k-tour-skip" onClick={close} data-testid="tour-skip">Skip tour</button>
-        <button type="button" className="k-btn" onClick={next} data-tour-next data-testid="tour-next">{last ? "Done" : "Next"}</button>
-      </div>
-    </div>
-  );
+/** Automated browsers (tests, the smoke run) and ?notour never get a tour on their own. */
+function autoAllowed(): boolean {
+  if (typeof window === "undefined") return false;
+  if ((navigator as Navigator & { webdriver?: boolean }).webdriver) return false;
+  return !new URLSearchParams(window.location.search).has("notour");
 }
 
-/** Small CSS drawings of each step, in the film vocabulary (no images to load). */
-function TourArt({ kind }: { kind: "roll" | "dial" | "split" | "print" }) {
-  return (
-    <div className={`k-tour-art art-${kind}`} aria-hidden>
-      {kind === "roll" && <span className="k-tour-film">{[0, 1, 2, 3].map(k => <i key={k} />)}</span>}
-      {kind === "dial" && <span className="k-tour-dial"><i /><b /></span>}
-      {kind === "split" && <span className="k-tour-split"><i /><b /></span>}
-      {kind === "print" && <span className="k-tour-print"><i /></span>}
-    </div>
+/** Runs a tour once, a moment after `ready` turns true, if onboarding is done and it hasn't been seen. */
+export function useAutoTour(name: TourName, ready: boolean, delay = 900) {
+  useEffect(() => {
+    if (!ready || !autoAllowed() || !onboarded() || tours.seen(name)) return;
+    const t = setTimeout(() => { if (!tours.seen(name)) tours.start(name); }, prefersReducedMotion() ? 200 : delay);
+    return () => clearTimeout(t);
+  }, [name, ready, delay]);
+}
+
+function visible(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return false;
+  const cs = getComputedStyle(el);
+  if (cs.visibility === "hidden" || cs.display === "none") return false;
+  return (el as HTMLElement).offsetParent !== null || cs.position === "fixed";
+}
+const find = (sel: string) => [...document.querySelectorAll(sel)].find(visible) ?? null;
+
+interface Box { x: number; y: number; w: number; h: number; r: number }
+
+/** Mount once near the root. Listens for tours.start(name). */
+export function TourHost() {
+  const [name, setName] = useState<TourName | null>(null);
+  const [i, setI] = useState(0);
+  const [box, setBox] = useState<Box | null>(null);
+  const [anim, setAnim] = useState(0);
+  const card = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element | null>(null);
+
+  const end = useCallback((done = false) => {
+    if (name) tours.mark(name);
+    if (done) haptic("success");
+    setName(null); setBox(null);
+    const o = opener.current as HTMLElement | null;
+    if (o && document.contains(o)) o.focus?.({ preventScroll: true });
+  }, [name]);
+
+  useEffect(() => {
+    const on = (e: Event) => {
+      const n = (e as CustomEvent<TourName>).detail;
+      if (!TOURS[n]) return;
+      opener.current = document.activeElement;
+      setName(n); setI(-1);
+    };
+    window.addEventListener(EVENT, on);
+    return () => window.removeEventListener(EVENT, on);
+  }, []);
+
+  // Find the step's control, skipping steps whose control isn't on screen.
+  const go = useCallback((from: number, dir: 1 | -1) => {
+    if (!name) return;
+    const steps = TOURS[name];
+    for (let k = from; k >= 0 && k < steps.length; k += dir) {
+      const el = find(steps[k].sel);
+      if (!el) continue;
+      const r0 = el.getBoundingClientRect();
+      if (r0.top < 60 || r0.bottom > window.innerHeight - 20) el.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      setI(k); setAnim((a) => a + 1); haptic("tick");
+      return;
+    }
+    if (dir === 1) end(from > 0); // ran out of steps: finished (or nothing to show)
+  }, [name, end]);
+
+  useEffect(() => { if (name && i === -1) go(0, 1); }, [name, i, go]);
+
+  // A tour belongs to the screen it started on: leaving the screen ends it.
+  const [location] = useLocation();
+  const startedAt = useRef(location);
+  useEffect(() => { if (name) startedAt.current = location; }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (name && location !== startedAt.current) end(); }, [location]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the spotlight on its control while the page scrolls, resizes or settles.
+  useLayoutEffect(() => {
+    if (!name || i < 0) return;
+    const st = TOURS[name][i];
+    let raf = 0;
+    const measure = () => {
+      const el = find(st.sel);
+      if (!el) { setBox(null); return; }
+      const r = el.getBoundingClientRect(), pd = st.pad ?? 8;
+      const h = r.height + pd * 2;
+      const b = { x: r.left - pd, y: r.top - pd, w: r.width + pd * 2, h, r: Math.min(h / 2, st.round ?? 22) };
+      setBox((o) => (o && Math.abs(o.x - b.x) < .5 && Math.abs(o.y - b.y) < .5 && Math.abs(o.w - b.w) < .5 && Math.abs(o.h - b.h) < .5 ? o : b));
+    };
+    const loop = () => { measure(); raf = requestAnimationFrame(loop); };
+    loop(); // follows smooth scrolling and layout shifts; cheap (one rect a frame)
+    return () => cancelAnimationFrame(raf);
+  }, [name, i]);
+
+  useEffect(() => {
+    if (!name) return;
+    const t = setTimeout(() => card.current?.querySelector<HTMLButtonElement>("[data-tour-next]")?.focus({ preventScroll: true }), 60);
+    return () => clearTimeout(t);
+  }, [name, i]);
+
+  useEffect(() => {
+    if (!name) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); end(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); go(i + 1, 1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); if (i > 0) go(i - 1, -1); }
+      else if (e.key === "Tab") {
+        const f = [...(card.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+        if (!f.length) return;
+        e.preventDefault();
+        const at = f.indexOf(document.activeElement as HTMLButtonElement);
+        f[(at + (e.shiftKey ? f.length - 1 : 1) + f.length) % f.length].focus();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [name, i, go, end]);
+
+  if (!name || i < 0) return null;
+  const steps = TOURS[name], st = steps[i], n = steps.length, last = i === n - 1;
+  const W = window.innerWidth, H = window.innerHeight;
+  const cw = Math.min(320, W - 28);
+  const cardStyle: React.CSSProperties = { width: cw };
+  if (box) {
+    cardStyle.left = Math.max(14, Math.min(W - cw - 14, box.x + box.w / 2 - cw / 2));
+    if (box.y + box.h / 2 < H * 0.5) cardStyle.top = Math.min(H - 200, box.y + box.h + 14);
+    else cardStyle.bottom = Math.max(14, H - box.y + 14);
+  } else { cardStyle.left = (W - cw) / 2; cardStyle.bottom = 24; }
+
+  return createPortal(
+    <div className="dk-coach" role="dialog" aria-modal="true" aria-labelledby="dk-coach-t" aria-describedby="dk-coach-d" data-testid="tour">
+      <div className="dk-coach-dim" onClick={(e) => e.stopPropagation()} />
+      {box && <div className="dk-coach-hole" aria-hidden="true" style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.r }} />}
+      <div ref={card} key={anim} className="dk-coach-card dk-glass-hi" style={cardStyle}>
+        <p className="dk-eyebrow-c">{i + 1}/{n} · Tips</p>
+        <b id="dk-coach-t" className="dk-serif">{st.t}</b>
+        <p id="dk-coach-d">{st.d}</p>
+        <div className="dk-coach-act">
+          <button type="button" className="dk-coach-skip" onClick={() => end()} data-testid="tour-skip">Skip</button>
+          <span className="dk-coach-dots" aria-hidden="true">{steps.map((_, j) => <i key={j} className={j === i ? "on" : ""} />)}</span>
+          {i > 0 && <button type="button" className="dk-coach-btn is-ghost" onClick={() => go(i - 1, -1)}>Back</button>}
+          <button type="button" className="dk-coach-btn" onClick={() => (last ? end(true) : go(i + 1, 1))} data-tour-next data-testid="tour-next">{last ? "Done" : "Next"}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

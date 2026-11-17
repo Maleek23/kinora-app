@@ -26,6 +26,10 @@ import { registerGrowthRoutes } from "../features/growth/routes";
 import { registerSeoRoutes } from "../features/growth/seo";
 import { registerCommerceRoutes, registerStripeWebhook } from "../features/commerce/routes";
 import { warmPackCache } from "../features/commerce/packs";
+
+import { annualTrialDays, trialEligible } from "../features/commerce/trial";
+import { registerAdminGovernance } from "../features/admin/governance";
+import { registerAppleRoutes } from "../features/commerce/apple";
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
 import { registerEmailSequenceRoutes, startEmailWorker } from "../features/email/sequences";
@@ -100,6 +104,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Reference: blueprint:javascript_auth_all_persistance
   // Sets up /api/register, /api/login, /api/logout, /api/user
   setupAuth(app);
+  // Founder-only admin: emailed second check and audit log on every /api/admin route (mounted first)
+  registerAdminGovernance(app);
+  // App Store subscriptions (the iPhone app's in-app purchases)
+  registerAppleRoutes(app);
 
   // First-party analytics, the iPhone beta waitlist and the admin growth view
   registerGrowthRoutes(app);
@@ -241,14 +249,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * Plans: which checkout plans have a Stripe Price ID configured.
    * Never returns the IDs themselves.
    */
-  app.get("/api/billing/plans", (_req, res) => {
+  app.get("/api/billing/plans", (req, res) => {
     const plans = Object.values(BILLING_PLANS).map((p) => ({
       id: p.id,
       tier: p.tier,
       interval: p.interval,
       available: !!stripe && !!process.env[p.envVar],
     }));
-    res.json({ checkoutEnabled: !!stripe, plans });
+    // Free-trial days on yearly plans (0 = none), so Plans never promises a trial checkout won't give.
+    // trialEligible: a quick check for the signed-in account (checkout re-checks with Stripe)
+    res.json({ checkoutEnabled: !!stripe, plans, annualTrialDays: annualTrialDays(), trialEligible: !req.user?.stripeSubscriptionId });
   });
 
   /**
@@ -301,7 +311,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.updateUserStripeInfo(user.id, customerId, "");
       }
 
-      const trialDays = plan.interval === "year" ? parseInt(process.env.STRIPE_ANNUAL_TRIAL_DAYS || "0", 10) : 0;
+      const trialDays = plan.interval === "year" && (await trialEligible({ ...user, stripeCustomerId: customerId }, stripe)) ? annualTrialDays() : 0;
       const origin = returnOrigin(req);
       const session = await stripe.checkout.sessions.create({
         customer: customerId,

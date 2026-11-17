@@ -8,8 +8,8 @@ executionOrder:
   flowsOrder:
     - 01-home
     - 02-develop-sample
-    - 03-looks-film-cineprint
-    - 04-grade-print-texture
+    - 03-looks
+    - 04-library-me
     - 05-export
     - 06-shoot
     - 07-compare

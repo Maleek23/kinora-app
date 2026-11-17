@@ -6,16 +6,25 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
+import { startStoreSync } from "@/lib/native/store";
 import { NavBar } from "@/components/layout/NavBar";
 import { AppRoute, ShellRoute } from "@/lib/protected-route";
 import { AppShell } from "@/components/layout/AppShell";
-import { BottomTabs } from "@/components/layout/BottomTabs";
+import { TourHost } from "@/components/motion/Tour";
+import { flagOn } from "@/lib/flags";
+import TripPage from "@/pages/trips/TripPage";
+import GuessPage from "@/pages/play/GuessPage";
+import { TabBar } from "@/components/shell/TabBar";
 import { NAV } from "@/components/layout/nav-items";
 import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { CinemaBackground } from "@/components/visual/CinemaBackground";
 import { ColorParticles3D } from "@/components/visual/ColorParticles3D";
-import Home from "@/pages/Home";
+import DarkroomHome from "@/pages/user/DarkroomHome";
+import Onboarding from "@/pages/onboarding/Onboarding";
+import { DarkroomLanding } from "@/pages/onboarding/DarkroomLanding";
+import { FIRSTRUN_EVENT, onboarded, writeFirstRun } from "@/lib/firstrun";
+import { isNativeApp } from "@/lib/native/platform";
 import Convert from "@/pages/tools/Convert";
 import Analyze from "@/pages/tools/Analyze";
 import Optimize from "@/pages/tools/Optimize";
@@ -24,10 +33,13 @@ import Lab from "@/pages/lab/Lab";
 import Guides from "@/pages/info/Guides";
 import Looks from "@/pages/looks/Looks";
 import Compare from "@/pages/looks/Compare";
+import LookPage from "@/pages/looks/LookPage";
 import AuthPage from "@/pages/auth/AuthPage";
 import ForgotPassword from "@/pages/auth/ForgotPassword";
 import ResetPassword from "@/pages/auth/ResetPassword";
 import Upgrade from "@/pages/user/Upgrade";
+import LibraryHub from "@/pages/user/LibraryHub";
+import MeHub from "@/pages/user/MeHub";
 import { hideWebPurchases } from "@/lib/native/platform";
 import { Link as WLink } from "wouter";
 
@@ -41,7 +53,6 @@ function NotInApp() {
     </div>
   );
 }
-const UpgradePage = hideWebPurchases() ? NotInApp : Upgrade;
 import LearnMore from "@/pages/info/LearnMore";
 import AccountSettings from "@/pages/user/AccountSettings";
 import Admin from "@/pages/user/Admin";
@@ -71,7 +82,11 @@ import NotFound from "@/pages/not-found";
 function Router() {
   const [location] = useLocation();
   const { user } = useAuth();
-  const showTabs = (!!user && isAppRoute(location)) || isPublicAppRoute(location);
+  const [, navigate] = useLocation();
+  const done = useOnboarded();
+  const showTabs = (!!user && isAppRoute(location)) || isPublicAppRoute(location) || (location === "/" && done);
+  // The iPhone app opens on onboarding the first time
+  useEffect(() => { if (isNativeApp() && !done && location === "/") navigate("/start", { replace: true }); }, [done, location]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Lets CSS pad page content above the phone tab bar only while it is shown.
   useEffect(() => {
@@ -83,7 +98,8 @@ function Router() {
     <>
       <NavBar />
       <Switch>
-        <ShellRoute path="/" component={Home} title="Home" description="Your photos, looks and LUTs" />
+        <Route path="/" component={HomeRoute} />
+        <Route path="/start" component={Onboarding} />
         <Route path="/lab" component={LabRoute} />
         {/* Shareable names for the four places; the app keeps /lab and /studio as canonical paths */}
         <Route path="/develop">
@@ -167,6 +183,21 @@ function Router() {
         <Route path="/learn">
           <Redirect to="/guides?tab=learn" replace />
         </Route>
+        <Route path="/library">
+          {() => <AppShell title="Library" description="Your photos, looks and exports"><LibraryHub /></AppShell>}
+        </Route>
+        <Route path="/me">
+          {() => <AppShell title="Me" description="Plan, settings, help"><MeHub /></AppShell>}
+        </Route>
+        <Route path="/trip/:id">
+          {(params: { id: string }) => (flagOn("trips") ? <TripPage tripId={decodeURIComponent(params.id)} /> : <Redirect to="/library" replace />)}
+        </Route>
+        <Route path="/play">
+          {() => (flagOn("guess") ? <GuessPage /> : <Redirect to="/" replace />)}
+        </Route>
+        <Route path="/look/:key">
+          {(params: { key: string }) => <LookPage lookKey={decodeURIComponent(params.key)} />}
+        </Route>
         <Route path="/looks" component={LooksRoute} />
         <Route path="/looks/compare" component={CompareRoute} />
         {/* Legacy routes -> Studio (client-side, so auth state is preserved) */}
@@ -197,13 +228,15 @@ function Router() {
         <Route path="/support">
           <Redirect to="/help#contact" />
         </Route>
-        <ShellRoute path="/upgrade" component={UpgradePage} title={NAV.plans.label} description="Plans & limits" />
+        {/* Plans is a full-screen L4 page with its own close button, signed in or not */}
+        <Route path="/upgrade" component={Upgrade} />
         <Route path="/auth" component={AuthPage} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route path="/reset-password" component={ResetPassword} />
         <Route component={NotFound} />
       </Switch>
-      {showTabs && <BottomTabs />}
+      {showTabs && <TabBar />}
+      <TourHost />
       {/* Activation: "now export it" after the first look, then a gentle Plans sheet after an export */}
       <ExportNudge />
       <PostExportPlans />
@@ -215,6 +248,31 @@ function Router() {
  * Develop (/lab). Signed in, its gallery and My looks sit inside the app shell;
  * signed out it stands alone. Either way the editor and camera go full-screen.
  */
+/** Re-renders when onboarding finishes (in this tab or another). */
+function useOnboarded() {
+  const [done, setDone] = useState(onboarded);
+  useEffect(() => {
+    const on = () => setDone(onboarded());
+    window.addEventListener(FIRSTRUN_EVENT, on); window.addEventListener("storage", on);
+    return () => { window.removeEventListener(FIRSTRUN_EVENT, on); window.removeEventListener("storage", on); };
+  }, []);
+  return done;
+}
+
+/**
+ * Home (/): signed in or onboarded, the Darkroom Home in the app shell; otherwise
+ * the Darkroom landing, the same design on phones and desktops. The long-form
+ * page stays at /welcome.
+ */
+function HomeRoute() {
+  const { user, isLoading } = useAuth();
+  const [, navigate] = useLocation();
+  const done = useOnboarded();
+  if (isLoading) return null;
+  if (user || done) return <AppShell title="Home" description="Your photos, looks and LUTs"><DarkroomHome /></AppShell>;
+  return <DarkroomLanding onStart={() => navigate("/start?s=splash")} onOpenApp={() => writeFirstRun({ done: true })} />;
+}
+
 function LabRoute() {
   const { user, isLoading } = useAuth();
   if (isLoading) return null;
@@ -244,6 +302,13 @@ function CompareRoute() {
   );
 }
 
+/** iPhone app, signed in: pick up App Store renewals, refunds and purchases from other devices. */
+function StoreSync() {
+  const { user } = useAuth();
+  useEffect(() => { if (user) startStoreSync(); }, [user]);
+  return null;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -253,6 +318,7 @@ function App() {
             <div className="min-h-screen bg-background relative">
               <div className="relative z-10">
                 <Toaster />
+                <StoreSync />
                 <Router />
               </div>
             </div>
