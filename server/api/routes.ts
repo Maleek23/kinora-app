@@ -27,11 +27,7 @@ import { registerSeoRoutes } from "../features/growth/seo";
 import { registerCommerceRoutes, registerStripeWebhook } from "../features/commerce/routes";
 import { warmPackCache } from "../features/commerce/packs";
 
-/** Free-trial days on yearly subscriptions (STRIPE_ANNUAL_TRIAL_DAYS, 0 or unset = none). */
-function annualTrialDays(): number {
-  const n = parseInt(process.env.STRIPE_ANNUAL_TRIAL_DAYS || "0", 10);
-  return Number.isFinite(n) && n > 0 ? Math.min(n, 30) : 0;
-}
+import { annualTrialDays, trialEligible } from "../features/commerce/trial";
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
 import { registerEmailSequenceRoutes, startEmailWorker } from "../features/email/sequences";
@@ -247,7 +243,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * Plans: which checkout plans have a Stripe Price ID configured.
    * Never returns the IDs themselves.
    */
-  app.get("/api/billing/plans", (_req, res) => {
+  app.get("/api/billing/plans", (req, res) => {
     const plans = Object.values(BILLING_PLANS).map((p) => ({
       id: p.id,
       tier: p.tier,
@@ -255,7 +251,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       available: !!stripe && !!process.env[p.envVar],
     }));
     // Free-trial days on yearly plans (0 = none), so Plans never promises a trial checkout won't give.
-    res.json({ checkoutEnabled: !!stripe, plans, annualTrialDays: annualTrialDays() });
+    // trialEligible: a quick check for the signed-in account (checkout re-checks with Stripe)
+    res.json({ checkoutEnabled: !!stripe, plans, annualTrialDays: annualTrialDays(), trialEligible: !req.user?.stripeSubscriptionId });
   });
 
   /**
@@ -308,7 +305,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.updateUserStripeInfo(user.id, customerId, "");
       }
 
-      const trialDays = plan.interval === "year" ? annualTrialDays() : 0;
+      const trialDays = plan.interval === "year" && (await trialEligible({ ...user, stripeCustomerId: customerId }, stripe)) ? annualTrialDays() : 0;
       const origin = returnOrigin(req);
       const session = await stripe.checkout.sessions.create({
         customer: customerId,

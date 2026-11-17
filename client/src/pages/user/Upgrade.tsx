@@ -64,7 +64,7 @@ const WHY: Record<string, string> = {
 };
 const PRO_FIRST = new Set(["exportpro", "luttools", "packs"]);
 
-interface BillingInfo { checkoutEnabled: boolean; annualTrialDays?: number }
+interface BillingInfo { checkoutEnabled: boolean; annualTrialDays?: number; trialEligible?: boolean }
 
 export default function Upgrade() {
   useDarkStatusBar();
@@ -102,7 +102,7 @@ export default function Upgrade() {
     staleTime: 300_000,
     enabled: !native,
   });
-  const trialDays = interval === "year" ? billing?.annualTrialDays ?? 0 : 0;
+  const trialDays = interval === "year" && billing?.trialEligible !== false ? billing?.annualTrialDays ?? 0 : 0;
 
   useEffect(() => { track("plans_view"); document.body.dataset.focusTool = "1"; return () => { delete document.body.dataset.focusTool; }; }, []);
   const prevTitle = useRef(typeof document !== "undefined" ? document.title : "");

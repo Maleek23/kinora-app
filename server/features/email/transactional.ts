@@ -135,3 +135,28 @@ export function sendBetaInvite(opts: { to: string; code: string; firstName?: str
 export function sendPurchaseReceipt(to: string, opts: Parameters<typeof receiptEmail>[0]): Promise<SendResult> {
   return send(to, receiptEmail(opts));
 }
+
+/**
+ * The trial reminder: sent when Stripe says a trial ends in 3 days, so nobody
+ * is charged by surprise. Plain about the date, the amount and how to cancel.
+ */
+export function trialEndingEmail(opts: { plan: string; endsAt: Date; amount: string; manageUrl: string }) {
+  const when = opts.endsAt.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const subject = `Your ${opts.plan} trial ends on ${when}`;
+  const preview = `Then ${opts.amount}. Cancel before then and you won't be charged.`;
+  const html = layout(preview, [
+    p("Hi,"),
+    p(`Your free ${esc(opts.plan)} trial ends on <b>${esc(when)}</b>. Then your card is charged <b>${esc(opts.amount)}</b> and ${esc(opts.plan)} carries on.`),
+    p("Want to keep it? You don't need to do anything. Not for you? Cancel before then and you won't be charged. Your edits and photos stay either way."),
+    button(opts.manageUrl, "Manage or cancel"),
+    p(esc(founder())),
+  ].join(""), "You're getting this because you started a Kinora trial. It's a billing notice, not marketing.");
+  const text = [`Hi,`, "", `Your free ${opts.plan} trial ends on ${when}. Then your card is charged ${opts.amount} and ${opts.plan} carries on.`, "",
+    "Want to keep it? You don't need to do anything. Not for you? Cancel before then and you won't be charged. Your edits and photos stay either way.", "",
+    `Manage or cancel: ${opts.manageUrl}`, "", founder()].join("\n");
+  return { subject, html, text };
+}
+
+export function sendTrialEnding(to: string, opts: Parameters<typeof trialEndingEmail>[0]): Promise<SendResult> {
+  return send(to, trialEndingEmail(opts));
+}

@@ -31,14 +31,14 @@ Steps in the dashboard:
 ## 2. Webhook
 
 1. **Developers → Webhooks → Add endpoint**: `https://<your-domain>/api/stripe-webhook`.
-2. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. (`invoice.paid` records plan revenue for /admin Channels and triggers referral rewards; an endpoint created earlier needs it added.)
+2. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid`, `invoice.payment_failed`. (`invoice.paid` records plan revenue for /admin Channels and triggers referral rewards; `trial_will_end` sends the trial reminder email. An endpoint created earlier needs both added.)
 3. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`. In production the server rejects webhook calls when this is unset.
 
 ## 3. Tax, portal and trials
 
 - **Settings → Tax**: turn on Stripe Tax and set the origin address. Add registrations only where your accountant says to. Then set `STRIPE_AUTOMATIC_TAX=true`.
 - **Settings → Billing → Customer portal**: allow cancelling, switching between Plus and Pro, and switching between monthly and yearly.
-- **Trials (optional)**: set `STRIPE_ANNUAL_TRIAL_DAYS=7` to give yearly plans a 7-day trial. Monthly plans never get a trial.
+- **Trials**: yearly plans get a 7-day trial by default (`STRIPE_ANNUAL_TRIAL_DAYS`; `0` turns it off, at most 30). One trial per person: an account that has subscribed before gets none. Kinora emails a reminder 3 days before the trial ends (needs the `customer.subscription.trial_will_end` event below and Resend). Monthly plans never get a trial.
 
 ## 4. Test
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Check } from "lucide-react";
 import { KSheet } from "@/components/shell/KSheet";
@@ -15,6 +15,20 @@ import { track } from "@/lib/analytics";
  * adds, and always offers the free way out when there is one. In the iPhone
  * app there's no purchase link (App Store rules): members just sign in.
  */
+type Billing = { checkoutEnabled: boolean; annualTrialDays?: number; trialEligible?: boolean };
+let billingCache: Promise<Billing | null> | null = null;
+/** The yearly trial on offer (days), or 0: none set up, checkout off, or this account already had one. */
+function useTrialDays(): number {
+  const [b, setB] = useState<Billing | null>(null);
+  useEffect(() => {
+    billingCache ??= fetch("/api/billing/plans", { credentials: "include" }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    let alive = true;
+    billingCache.then(v => alive && setB(v));
+    return () => { alive = false; };
+  }, []);
+  return b?.checkoutEnabled && b.trialEligible !== false ? b.annualTrialDays ?? 0 : 0;
+}
+
 export function ExportPaywall({ gate, onClose, onFree, preview }: {
   gate: ExportGate | null;
   onClose: () => void;
@@ -26,6 +40,7 @@ export function ExportPaywall({ gate, onClose, onFree, preview }: {
   const { user } = useAuth();
   const [loc, navigate] = useLocation();
   const native = hideWebPurchases();
+  const trial = useTrialDays();
   const plan = gate ? TIER_CONFIG[gate.need] : null;
   const jobs = useMemo(() => (preview && gate ? [{ key: "edit", params: { ...DEFAULT_PARAMS, ...preview.params, grain: 0, halation: 0 }, custom: preview.custom }] : []), [preview, gate]);
   const thumbs = useLookThumbs(gate ? preview?.src ?? null : null, jobs);
@@ -33,7 +48,8 @@ export function ExportPaywall({ gate, onClose, onFree, preview }: {
   if (!gate || !plan) return null;
 
   const from = gate.need === "pro" ? "exportpro" : "export";
-  const go = () => { track("export_prompt_click"); navigate(`/upgrade?plan=${gate.need}&billing=year&from=${from}`); };
+  const go = () => { track("export_prompt_click"); navigate(`/upgrade?plan=${gate.need}&billing=year&from=${from}${trial ? "&trial=1" : ""}`); };
+  const trialEnds = new Date(Date.now() + trial * 86400000).toLocaleDateString(undefined, { day: "numeric", month: "long" });
   const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : loc;
   const perMonthYearly = plan.priceYearly / 12;
 
@@ -59,7 +75,16 @@ export function ExportPaywall({ gate, onClose, onFree, preview }: {
         {native ? (
           !user && <Link href={`/auth?next=${encodeURIComponent(here)}`} className="dk-btn-amber xp-go" data-testid="export-paywall-login">Log in to your {plan.displayName} account</Link>
         ) : (
-          <button type="button" className="dk-btn-amber xp-go" onClick={go} data-testid="export-paywall-upgrade">Get {plan.displayName}</button>
+          <>
+            <button type="button" className="dk-btn-amber xp-go" onClick={go} data-testid="export-paywall-upgrade">
+              {trial ? `Try ${plan.displayName} free for ${trial} days` : `Get ${plan.displayName}`}
+            </button>
+            {trial > 0 && (
+              <p className="dk-fine xp-fine" data-testid="export-paywall-trial">
+                Free until {trialEnds}, then {formatUsd(plan.priceYearly)} a year. Cancel before then and you pay nothing. We email you 3 days before it ends.
+              </p>
+            )}
+          </>
         )}
         {gate.free && onFree && (
           <button type="button" className="dk-btn-ghost xp-go" onClick={onFree} data-testid="export-paywall-free">{gate.free}</button>

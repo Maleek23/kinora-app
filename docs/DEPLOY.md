@@ -100,7 +100,7 @@ The region in `render.yaml` is `oregon`. Change it before step 4 if most users a
 | `STRIPE_PRICE_PACK_STARTER`, `STRIPE_PRICE_PACK_CINEPRINT`, `STRIPE_PRICE_LIFETIME` | For packs | One-time products (Checkout in payment mode). See docs/STRIPE_SETUP.md. |
 | `LIFETIME_OPEN` | Optional | `false` ends the Founder lifetime deal (set it at the App Store launch). |
 | `PACKS_DIR` | For packs | Where built pack zips live. Needs a persistent disk (~1 GB; ~2.5 GB free while building). See docs/STRIPE_SETUP.md, "Pack files". |
-| `STRIPE_ANNUAL_TRIAL_DAYS` | Optional | `7` for a 7-day trial on yearly plans, else empty. |
+| `STRIPE_ANNUAL_TRIAL_DAYS` | Optional | Yearly-plan trial in days. Unset = 7; `0` = no trial. |
 | `STRIPE_AUTOMATIC_TAX` | Optional | `true` once Stripe Tax is set up. |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Recommended | Pack zips on Cloudflare R2 (section 0.2). Set all four and the disk and `PACKS_DIR` aren't needed. `R2_URL_TTL` (seconds, 300–900, default 600) and `R2_PREFIX` (default `packs/`) are optional. |
 | `POSTAL_ADDRESS` | With Resend | Shown in every sequence email footer. Real sends wait until it's set. |
@@ -139,7 +139,7 @@ You can also list the domains in `render.yaml` (the commented `domains:` block) 
 Products, prices, currencies and tax: [STRIPE_SETUP.md](STRIPE_SETUP.md). For hosting:
 
 - **Webhook URL:** `https://kinorafilm.com/api/stripe-webhook` (or the `onrender.com` URL until the domain works).
-- **Events:** `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. (`invoice.paid` feeds revenue in /admin Channels and the referral rewards.)
+- **Events:** `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid`, `invoice.payment_failed`. (`invoice.paid` feeds revenue in /admin Channels and the referral rewards.)
 - Copy the endpoint's signing secret into `STRIPE_WEBHOOK_SECRET`.
 - Do it all in test mode first with test keys and test Price IDs, then repeat in live mode and swap the variables.
 
