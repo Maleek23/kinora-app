@@ -17,6 +17,14 @@ export const SAMPLES = {
   lamp: { src: "/media/landing/src-lamp-1280.webp", alt: "A street lamp" },
   closeup: { src: "/media/landing/src-closeup-1280.webp", alt: "A close-up portrait" },
   trio: { src: "/media/landing/src-trio-1280.webp", alt: "Three friends" },
+  // The founder's own frames, Tokyo, October 2026 (shot on a pocket gimbal camera; metadata stripped).
+  tower: { src: "/media/landing/tokyo-tower-a-1280.webp", alt: "Tokyo Tower at night, from the street" },
+  towerHq: { src: "/media/landing/tokyo-tower-a-2400.webp", alt: "Tokyo Tower at night, from the street" },
+  towerWide: { src: "/media/landing/tokyo-tower-b-1280.webp", alt: "Tokyo Tower above a quiet road at night" },
+  street: { src: "/media/landing/tokyo-street-b-1280.webp", alt: "A man in a blue T-shirt on a Tokyo side street" },
+  street2: { src: "/media/landing/tokyo-street-a-1280.webp", alt: "A man checking his phone on a Tokyo side street" },
+  skyline: { src: "/media/landing/tokyo-skyline-1280.webp", alt: "Tokyo from high up, under cloud" },
+  ginza: { src: "/media/landing/tokyo-ginza-1280.webp", alt: "A glass tower with a screen of coloured dots" },
 } as const;
 export type SampleKey = keyof typeof SAMPLES;
 

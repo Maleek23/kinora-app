@@ -23,10 +23,10 @@ export function LandingSections() {
   );
 }
 
-function Head({ n, kicker, title, children }: { n: string; kicker: string; title: React.ReactNode; children?: React.ReactNode }) {
+function Head({ kicker, title, children }: { n?: string; kicker: string; title: React.ReactNode; children?: React.ReactNode }) {
   return (
     <header className="kob-sec-h">
-      <p className="dk-eyebrow-c"><span className="kob-proof-n">{n}</span> · {kicker}</p>
+      <p className="kl-frame">{kicker}</p>
       <h2 className="dk-serif kob-h2">{title}</h2>
       {children && <p className="kob-p">{children}</p>}
     </header>
@@ -70,7 +70,7 @@ function Raw() {
         ))}
       </div>
       <div className="kob-raw">
-        <BeforeAfter key={f.id} sample={f.id as SampleKey} look={f.look} code={f.lookName} label={`${f.alt}: original and ${f.lookName}`} edge={900} />
+        <BeforeAfter key={f.id} sample={f.id as SampleKey} look={f.look} code={f.lookName} label={`${f.alt}: original and ${f.lookName}`} edge={1600} />
         <p className="dk-fine">{f.camera} · {f.lookName}. {f.note} RAW files from <a href={RAWPIXLS_URL} target="_blank" rel="noopener noreferrer" className="underline">raw.pixls.us</a> (CC0).</p>
       </div>
     </section>
@@ -78,9 +78,9 @@ function Raw() {
 }
 
 const LOOK_TILES: [SampleKey, string, string][] = [
-  ["drone", "style-teal-orange", "Teal & Orange"], ["dunes", "style-golden-hour", "Golden Hour"], ["cellar", "style-lith", "Lith Print"],
-  ["closeup", "film-inst", "I-1000 Instant"], ["canal", "style-day-night", "Day for Night"], ["lamp", "style-sodium", "Sodium Street"],
-  ["trio", "style-vhs", "VHS Tape"], ["bridge", "style-airy-japanese", "Airy Japanese"],
+  ["skyline", "style-teal-orange", "Teal & Orange"], ["street2", "style-golden-hour", "Golden Hour"], ["ginza", "style-lith", "Lith Print"],
+  ["closeup", "film-inst", "I-1000 Instant"], ["towerWide", "style-day-night", "Day for Night"], ["tower", "style-sodium", "Sodium Street"],
+  ["trio", "style-vhs", "VHS Tape"], ["street", "style-airy-japanese", "Airy Japanese"],
 ];
 
 function Looks() {
@@ -101,7 +101,7 @@ function Looks() {
 }
 
 function LookCard({ sample, look, name }: { sample: SampleKey; look: string; name: string }) {
-  const px = useSample(SAMPLES[sample].src, 300);
+  const px = useSample(SAMPLES[sample].src, 760);
   const url = useRender(px, look);
   return (
     <Link href="/looks" className="kob-lcard">

@@ -1,28 +1,33 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeftRight } from "lucide-react";
 import { SAMPLES, useRender, useSample, type SampleKey } from "./samples";
 import { LandingSections } from "./LandingSections";
 import { useDarkStatusBar } from "@/lib/native/statusbar";
 
-/** Proof strip: six samples, six looks, each rendered here by the engine. */
-const STRIP: [SampleKey, string, string][] = [
-  ["tallinn", "film-500t", "N-500T"], ["dunes", "film-g200", "G-200"], ["closeup", "film-160s", "P-160S"],
-  ["drone", "film-m400", "M-400"], ["canal", "film-h400", "H-400"], ["lamp", "film-v50", "V-50"],
+/** The contact sheet: one frame of the founder's, through six stocks. */
+const SHEET: [string, string, string][] = [
+  ["kinora-k1", "K-1", "Kinora Print"], ["film-160s", "P-160S", "Portrait"], ["film-500t", "N-500T", "Night cine"],
+  ["film-g200", "G-200", "Golden"], ["film-e100", "E-100", "Slide"], ["film-v50", "V-50", "Vivid"],
 ];
+const PICK = 1; // the grease-pencil circle
 
 /**
- * The Darkroom landing (docs/design/prototype: Landing). One design for every
- * screen: a single column on phones, a two-column hero from 900px. Used as the
- * signed-out front page and as the first screen of onboarding.
+ * The Darkroom landing. A full-bleed frame you develop with your thumb, then a
+ * contact sheet, then the long story (LandingSections). Every picture is
+ * rendered on the visitor's device by the engine; the photos are Kinora's own.
  */
 export function DarkroomLanding({ onStart, onOpenApp, signIn = true }: { onStart: () => void; onOpenApp: () => void; signIn?: boolean }) {
   useDarkStatusBar();
   return (
     <div className="kob kob-landing" data-testid="darkroom-landing">
-      <div className="kob-field is-dusk" aria-hidden="true" />
-      <div className="kob-scroll">
-        <header className="kob-hrow">
+      <div className="kob-field is-dark" aria-hidden="true" />
+
+      <section className="kl-hero" aria-labelledby="kl-h1">
+        <BeforeAfter sample="towerHq" look="film-500t" code="N-500T" graded="/media/landing/tokyo-tower-a-n500t-2400.webp" start={58} bleed label="Tokyo Tower at night: the original, and developed in N-500T Night Cine" />
+        <span className="kl-rebate" aria-hidden="true">KINORA ▸ N-500T ▸ 12 ▸ 12A ▸ SAFETY FILM ▸ 13</span>
+
+        <header className="kl-top">
           <span className="dk-wordmark kob-wm" aria-label="Kinora film lab">KINORA<span>film lab</span></span>
           <span className="flex items-center gap-2">
             {signIn && <Link href="/auth" className="kob-btn is-glass is-sm" data-testid="landing-login">Log in</Link>}
@@ -30,53 +35,40 @@ export function DarkroomLanding({ onStart, onOpenApp, signIn = true }: { onStart
           </span>
         </header>
 
-        <section className="kob-hero">
-          <div className="kob-hero-t">
-            <p className="dk-eyebrow-c">Film emulation · LUTs · your photos and video</p>
-            <h1 className="dk-serif kob-h1">A film lab in your <em>phone.</em></h1>
-            <p className="kob-lede">Film looks modelled on real stocks, rendered by Kinora's engine. Drag to develop.</p>
-            <button type="button" className="kob-btn is-amber kob-cta is-wide-only" onClick={onStart} data-testid="landing-start">Start developing</button>
+        <div className="kl-copy">
+          <p className="kl-frame dk-code" aria-label="Frame 12A, Tokyo, f/2.8, 1/30 second, ISO 6400">FR 12A · TOKYO · ƒ2.8 · 1/30 · ISO 6400</p>
+          <h1 id="kl-h1" className="dk-serif kl-h1">A film lab in your <em>phone.</em></h1>
+          <p className="kl-lede">Drag across the picture to develop it.</p>
+          <button type="button" className="kob-btn is-amber kl-cta" onClick={onStart} data-testid="landing-start">Start developing</button>
+        </div>
+      </section>
+
+      <div className="kob-scroll kl-body">
+        <section className="kl-sheet" aria-labelledby="kl-sheet-h">
+          <h2 id="kl-sheet-h" className="dk-serif kl-h2">One frame. <em>Every stock.</em></h2>
+          <p className="kl-p">Not a filter on top. Each look is a modelled negative and print, rendered by Kinora&rsquo;s engine.</p>
+          <div className="kl-strip" role="list">
+            {SHEET.map(([look, code, name], i) => <SheetFrame key={look} look={look} code={code} name={name} n={14 + i} pick={i === PICK} />)}
           </div>
-          <BeforeAfter sample="dunes" look="film-g200" code="G-200" label="Dunes at dusk, original and the G-200 Golden render" />
-          <button type="button" className="kob-btn is-amber kob-cta is-narrow-only" onClick={onStart} data-testid="landing-start-2">Start developing</button>
         </section>
 
-        <section className="kob-proofs">
-          <div className="kob-proof dk-glass">
-            <span className="kob-proof-n">01</span>
-            <div>
-              <b>Rendered, not filtered</b>
-              <span>Every preview is a render from the Kinora film engine: a modelled negative and print.</span>
-              <div className="kob-strip">{STRIP.map(([s, l, c]) => <StripTile key={l} sample={s} look={l} code={c} />)}</div>
-            </div>
-          </div>
-          <div className="kob-proof dk-glass">
-            <span className="kob-proof-n">02</span>
-            <div>
-              <b>Take the look to your editor</b>
-              <span>Export the LUT for CapCut, DaVinci Resolve, Apple Log, DJI D-Log M, S-Log3 or DWG.</span>
-              <div className="kob-luts">
-                <span className="dk-lcd"><b>.CUBE</b><i>33³</i></span><span className="dk-lcd"><b>CAPCUT</b></span>
-                <span className="dk-lcd"><b>RESOLVE</b><i>65³</i></span><span className="dk-lcd"><b>APPLE LOG</b></span>
-              </div>
-            </div>
-          </div>
-          <div className="kob-proof dk-glass">
-            <span className="kob-proof-n">03</span>
-            <div>
-              <b>Make a look of your own</b>
-              <span>Give Look Lab a still you love; it builds a look you can use on your photos and export as a LUT.</span>
-              <div className="kob-strip is-two"><StripTile sample="bridge" look="film-e100" code="E-100" /><StripTile sample="trio" look="kinora-k1" code="K-1" /></div>
-            </div>
-          </div>
+        <section className="kl-editors" aria-labelledby="kl-ed-h">
+          <h2 id="kl-ed-h" className="dk-serif kl-h2">Then take it <em>to your editor.</em></h2>
+          <p className="kl-p">The same look, baked into one LUT. Photos, video, log footage.</p>
+          <ul className="kl-lcds" aria-label="Export targets">
+            {[["CAPCUT", "REC.709"], ["RESOLVE", "65³"], ["APPLE LOG", "IPHONE"], ["D-LOG M", "DJI"], ["S-LOG3", "SONY"], [".CUBE", ".3DL"]].map(([a, b]) => (
+              <li key={a} className="dk-lcd"><b>{a}</b><i>{b}</i></li>
+            ))}
+          </ul>
+          <p className="kl-p">Or give Look Lab a still you love, and it builds a look of your own.</p>
         </section>
 
         <LandingSections />
 
-        <section className="kob-close dk-glass" aria-labelledby="kob-close">
-          <p className="dk-eyebrow-c">KINORA · ROLL 01 · 36 EXP</p>
-          <h2 id="kob-close" className="dk-serif kob-h2">Load a roll.</h2>
-          <p className="kob-p">Develop runs in your browser. Photos stay on your device, and you don't need an account to start.</p>
+        <section className="kob-close" aria-labelledby="kob-close">
+          <p className="dk-code kl-frame">KINORA · ROLL 01 · 36 EXP</p>
+          <h2 id="kob-close" className="dk-serif kl-h2">Load a roll.</h2>
+          <p className="kl-p">Develop runs on your device. Photos never upload, and you don't need an account to start.</p>
           <button type="button" className="kob-btn is-amber kob-cta kob-cta-end" onClick={onStart}>Start developing</button>
         </section>
         <p className="dk-fine kob-foot">
@@ -87,20 +79,42 @@ export function DarkroomLanding({ onStart, onOpenApp, signIn = true }: { onStart
   );
 }
 
-function StripTile({ sample, look, code }: { sample: SampleKey; look: string; code: string }) {
-  const px = useSample(SAMPLES[sample].src, 220);
-  const url = useRender(px, look);
-  return <span className="kob-tile">{url ? <img src={url} alt={`${SAMPLES[sample].alt}, ${code}`} /> : <i className="kob-dev" aria-hidden="true" />}<em>{code}</em></span>;
+/** Pre-rendered by the engine at full size (scripts/landing/render-tokyo.ts), so the sheet is sharp and instant. */
+function SheetFrame({ look, code, name, n, pick }: { look: string; code: string; name: string; n: number; pick: boolean }) {
+  const url = `/media/landing/tokyo-street-b-${look}-1280.webp`;
+  return (
+    <figure className={`kl-fr${pick ? " is-pick" : ""}`} role="listitem">
+      <span className="kl-fr-img"><img src={url} alt={`${SAMPLES.street.alt}, in ${code} ${name}`} loading="lazy" decoding="async" /></span>
+      <figcaption><b>{n}</b><span>{code}</span><em>{name}</em></figcaption>
+    </figure>
+  );
 }
 
 /** Drag between the original and the engine's render of it. */
-export function BeforeAfter({ sample, look, code, label, edge = 720 }: { sample: SampleKey; look: string; code: string; label: string; edge?: number }) {
-  const px = useSample(SAMPLES[sample].src, edge);
-  const url = useRender(px, look);
-  const [v, setV] = useState(42);
+export function BeforeAfter({ sample, look, code, label, edge = 720, start = 42, bleed = false, graded }: { sample: SampleKey; look: string; code: string; label: string; edge?: number; start?: number; bleed?: boolean; graded?: string }) {
+  // `graded`: a full-size engine render made ahead of time; otherwise render live here.
+  const px = useSample(graded ? null : SAMPLES[sample].src, edge);
+  const live = useRender(px, graded ? null : look);
+  const url = graded ?? live;
+  const [v, setV] = useState(start);
+  // Pointer drag on the whole frame. touch-action: pan-y leaves vertical swipes to the page,
+  // so a full-screen frame still scrolls; the range input below is for keyboards and screen readers.
+  const drag = useRef(false);
+  const at = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setV(Math.round(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100))));
+  };
   return (
-    <div className="kob-ba" style={{ "--v": `${v}%` } as React.CSSProperties}>
-      <img className="kob-ba-raw" src={SAMPLES[sample].src} alt="" draggable={false} />
+    <div
+      className={`kob-ba${bleed ? " is-bleed" : ""}`}
+      style={{ "--v": `${v}%` } as React.CSSProperties}
+      onPointerDown={(e) => { if ((e.target as HTMLElement).closest("a,button")) return; drag.current = true; at(e); }}
+      onPointerMove={(e) => { if (drag.current) at(e); }}
+      onPointerUp={() => { drag.current = false; }}
+      onPointerCancel={() => { drag.current = false; }}
+      onPointerLeave={() => { drag.current = false; }}
+    >
+      <img className="kob-ba-raw" src={SAMPLES[sample].src} alt="" draggable={false} fetchPriority={bleed ? "high" : undefined} />
       {url ? <img className="kob-ba-g" src={url} alt={label} draggable={false} /> : <i className="kob-ba-g kob-dev" aria-hidden="true" />}
       <span className="dk-code kob-ba-tag is-l">Original</span><span className="dk-code kob-ba-tag is-r">{code}</span>
       <span className="kob-ba-line"><span className="kob-ba-knob"><ArrowLeftRight aria-hidden /></span></span>

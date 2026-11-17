@@ -31,14 +31,17 @@ export function useLookThumbs(src: SourcePixels | null, jobs: ThumbJob[]): Recor
       if (!alive) return;
       const job = queue.shift(); if (!job) return;
       try {
-        const lut: CustomLut = { size: 17, data: bakeLut(job.params, job.custom, 17), title: job.key };
+        // Small thumbnails are fine with a 17³ grid; big previews (landing hero, contact sheet)
+        // get the 33³ grid and a higher JPEG quality so they stay sharp on 3x screens.
+        const big = src.width * src.height > 400_000, g = big ? 33 : 17;
+        const lut: CustomLut = { size: g, data: bakeLut(job.params, job.custom, g), title: job.key };
         const out = ctx.createImageData(src.width, src.height), d = src.data;
         for (let i = 0; i < d.length; i += 4) {
           const v = sampleCustom(lut, [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255]);
           out.data[i] = v[0] * 255 + 0.5; out.data[i + 1] = v[1] * 255 + 0.5; out.data[i + 2] = v[2] * 255 + 0.5; out.data[i + 3] = 255;
         }
         ctx.putImageData(out, 0, 0);
-        const url = canvas.toDataURL("image/jpeg", 0.82);
+        const url = canvas.toDataURL("image/jpeg", big ? 0.92 : 0.82);
         done.set(job.key, url);
         setThumbs(t => ({ ...t, [job.key]: url }));
       } catch { /* leave the swatch */ }
