@@ -35,7 +35,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A cheap Linux check first, so no Mac is queued (or billed) until the Apple keys exist.
+  creds:
+    runs-on: ubuntu-latest
+    environment: kinora-ios
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::notice::Apple credentials aren't set up yet, so the TestFlight build was skipped. See docs/IOS.md (No-Xcode route)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
   testflight:
+    needs: creds
+    if: needs.creds.outputs.ready == 'true'
     # App Store Connect only accepts builds made with Xcode 26 (iOS 26 SDK) or later.
     runs-on: macos-26
     environment: kinora-ios
