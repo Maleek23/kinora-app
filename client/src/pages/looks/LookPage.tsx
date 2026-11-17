@@ -9,6 +9,7 @@ import { lookCode, lookIso, lookTitle, processFor } from "@/pages/lab/develop/fi
 import { useLookThumbs, type SourcePixels } from "@/pages/lab/develop/thumbs";
 import { SAMPLES, VIBE, useSample, type SampleKey } from "@/pages/onboarding/samples";
 import { haptic } from "@/lib/motion";
+import { useDarkStatusBar } from "@/lib/native/statusbar";
 
 /**
  * Look (/look/:key), an L3 detail page (docs/design/prototype: Look). One look,
@@ -68,6 +69,7 @@ function useResolved(key: string): Resolved | null | undefined {
 }
 
 export default function LookPage({ lookKey: key }: { lookKey: string }) {
+  useDarkStatusBar();
   const [, navigate] = useLocation();
   const look = useResolved(key);
   const lp = useLookPrefs();

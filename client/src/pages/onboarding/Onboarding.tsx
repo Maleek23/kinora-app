@@ -94,10 +94,12 @@ export default function Onboarding() {
       onSkip={() => finish()} />;
   }
 
-  // ---- the four-step setup ----
-  const steps: [string, string][] = [["Pick your vibe", "3 or more"], ["Try it on a photo", "Real render"], ["Account", "Optional"], ["Choose plan", "Free to start"]];
+  // ---- the four-step setup (three in the iPhone app, which sells nothing: App Store 3.1.1) ----
+  const sells = !hideWebPurchases();
+  const steps: [string, string][] = [["Pick your vibe", "3 or more"], ["Try it on a photo", "Real render"], ["Account", "Optional"], ...(sells ? [["Choose plan", "Free to start"] as [string, string]] : [])];
+  const afterAccount = () => (sells ? setStep(4) : go("personal"));
   return (
-    <Frame field="warm" eyebrow={`Step ${step} of 4`}
+    <Frame field="warm" eyebrow={`Step ${Math.min(step, steps.length)} of ${steps.length}`}
       onBack={() => (step > 1 ? setStep(step - 1) : go("carousel"))}
       right={<button type="button" className="kob-link" onClick={() => finish(true)} data-testid="ob-skip">Skip</button>}>
       <ol className="kob-steps" aria-label="Setup steps">
@@ -121,7 +123,7 @@ export default function Onboarding() {
         <button type="button" className="kob-btn is-dark kob-next" disabled={vibe.length + extra.length < 3} onClick={() => setStep(2)} data-testid="ob-next">Continue</button>
       </>}
 
-      {step === 2 && <TryOnPhoto top={top} onNext={() => setStep(user ? 4 : 3)} />}
+      {step === 2 && <TryOnPhoto top={top} onNext={() => (user ? afterAccount() : setStep(3))} />}
 
       {step === 3 && <>
         <h2 className="dk-serif kob-h2">Your account</h2>
@@ -131,10 +133,11 @@ export default function Onboarding() {
         ) : (
           <button type="button" className="kob-btn is-dark kob-next" onClick={() => navigate(`/auth?next=${encodeURIComponent("/start?s=stepper&step=4")}`)} data-testid="ob-create-account">Create an account or log in</button>
         )}
-        <button type="button" className="kob-link" onClick={() => setStep(4)} data-testid="ob-no-account">{user ? "Continue" : "Continue without an account"}</button>
+        <button type="button" className="kob-link" onClick={afterAccount} data-testid="ob-no-account">{user ? "Continue" : "Continue without an account"}</button>
       </>}
 
-      {step === 4 && <>
+      {step === 4 && !sells && <SkipTo go={() => go("personal")} />}
+      {step === 4 && sells && <>
         <h2 className="dk-serif kob-h2">Choose your plan</h2>
         <div className="dk-seg kob-bill" role="radiogroup" aria-label="Billing" style={{ "--n": 2, "--i": billing === "year" ? 1 : 0 } as React.CSSProperties}>
           <span className="dk-seg-i" aria-hidden="true" />
@@ -160,10 +163,16 @@ export default function Onboarding() {
           {plan === "free" ? "Continue with Free" : `Continue with ${TIER_CONFIG[plan].displayName}`}
         </button>
         <button type="button" className="kob-link" onClick={() => { setPlan("free"); go("personal"); }}>Maybe later</button>
-        <p className="dk-fine">{hideWebPurchases() ? "Plans are bought on the web; anything on your account works here when you sign in." : plan === "free" ? "No card needed." : "You'll check out on the Plans page when setup is done. Prices in US dollars."}</p>
+        <p className="dk-fine">{plan === "free" ? "No card needed." : "You'll check out on the Plans page when setup is done. Prices in US dollars."}</p>
       </>}
     </Frame>
   );
+}
+
+/** Coming back from sign-in to step 4 in the iPhone app (no plan step there): carry on to personalize. */
+function SkipTo({ go }: { go: () => void }) {
+  useEffect(() => { go(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 // ---------------------------------------------------------------- screens

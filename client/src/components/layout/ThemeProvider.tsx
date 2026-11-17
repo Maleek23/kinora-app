@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { setStatusBarTheme } from "@/lib/native/statusbar";
 
 type Theme = "light" | "dark";
 /** What the person chose: follow the device, pin light or dark, or OLED (dark on true black). */
@@ -89,6 +90,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.remove("light", "dark");
     root.classList.add(theme);
     if (mode === "oled") root.dataset.oled = "1"; else delete root.dataset.oled;
+    setStatusBarTheme(theme === "dark");
     try {
       if (mode === "system") localStorage.removeItem(KEY);
       else localStorage.setItem(KEY, mode);

@@ -9,10 +9,10 @@ const config: CapacitorConfig = {
   appId: "app.kinora.camera",
   appName: "Kinora",
   webDir: "dist/public",
-  backgroundColor: "#0f0f10",
+  backgroundColor: "#13100E",
   ios: {
     // Lets the native camera preview show through behind the web controls
-    backgroundColor: "#0f0f10",
+    backgroundColor: "#13100E",
     contentInset: "never",
     scheme: "Kinora",
   },

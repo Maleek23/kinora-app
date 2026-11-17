@@ -12,6 +12,7 @@ import { DEFAULT_PARAMS } from "@/lib/lab/pipeline";
 import { applyLut, bakeStrength, cubeToLut, decodeImage, toDataUrl, writeCube, type CustomLut } from "@/components/lut/lookPreview";
 import { track } from "@/lib/analytics";
 import { betaStep } from "@/lib/beta";
+import { useDarkStatusBar } from "@/lib/native/statusbar";
 
 /**
  * Look Lab (/studio): "make my footage look like these references".
@@ -75,6 +76,7 @@ function download(text: string, name: string) {
 }
 
 export default function LookLab() {
+  useDarkStatusBar();
   const { user } = useAuth();
   const tier = getUserTier(user);
   const buildSize = isGridSizeAllowed(tier, 33) ? 33 : 17;

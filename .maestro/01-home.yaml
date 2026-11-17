@@ -1,4 +1,4 @@
-# Step 1: the app opens and shows the landing page.
+# Step 1: first run. The Darkroom landing, then Home with its first tip.
 # clearState gives every run the same starting point (empty gallery, no saved looks).
 appId: app.kinora.camera
 ---
@@ -8,8 +8,19 @@ appId: app.kinora.camera
     permissions:
       all: allow
 - extendedWaitUntil:
-    visible: "Develop a photo, free"
+    visible: "Start developing"
     timeout: 90000
 - waitForAnimationToEnd:
     timeout: 8000
-- takeScreenshot: 01-home
+- takeScreenshot: 01a-landing
+- tapOn: "Open app"
+- extendedWaitUntil:
+    visible: "Edit a photo.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: 01b-home-tour
+- tapOn:
+    text: "Skip"
+    optional: true
+- takeScreenshot: 01c-home

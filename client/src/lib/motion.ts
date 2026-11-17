@@ -106,19 +106,43 @@ const PATTERN: Record<HapticKind, number | number[]> = {
   // the prototype's set (docs/design/prototype: HAPTIC)
   select: 6, tick: 3, impact: [10, 30, 10], success: [10, 60, 20], warning: [20, 50, 20, 50, 20],
 };
+/** In the iPhone app, Capacitor Haptics (Taptic Engine); loaded once, only there. */
+type NativeHaptics = typeof import("@capacitor/haptics");
+let native: Promise<NativeHaptics | null> | null = null;
+function nativeHaptics(): Promise<NativeHaptics | null> {
+  native ??= import("@capacitor/core")
+    .then(({ Capacitor }) => (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("Haptics") ? import("@capacitor/haptics") : null))
+    .catch(() => null);
+  return native;
+}
+function tapticFor(h: NativeHaptics, kind: HapticKind | number | number[]) {
+  const { Haptics, ImpactStyle, NotificationType } = h;
+  switch (kind) {
+    case "success": case "done": return Haptics.notification({ type: NotificationType.Success });
+    case "warning": return Haptics.notification({ type: NotificationType.Warning });
+    case "impact": case "shutter": return Haptics.impact({ style: ImpactStyle.Medium });
+    case "select": case "detent": case "tick": return Haptics.selectionChanged();
+    case "advance": return Haptics.impact({ style: ImpactStyle.Light });
+    default: return Haptics.impact({ style: typeof kind === "number" && kind >= 12 ? ImpactStyle.Medium : ImpactStyle.Light });
+  }
+}
+
 /**
- * A haptic where the device has one. Capacitor Haptics isn't a dependency, so
- * this is navigator.vibrate (Android, Chrome); iOS ignores it and the visual
- * cue carries the moment on its own. Silent when Sounds & haptics is Off, and
- * never before the person's first tap (browsers block it then anyway).
+ * A haptic where the device has one: the Taptic Engine in the iPhone app,
+ * navigator.vibrate in Android browsers. iPhone Safari has neither, and the
+ * visual cue carries the moment on its own. Silent when Sounds & haptics is
+ * Off, and never before the person's first tap.
  */
 export function haptic(kind: HapticKind | number | number[] = "detent") {
   try {
-    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    if (typeof navigator === "undefined") return;
     if (localStorage.getItem("kinora.sound") === "off") return;
     const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
     if (ua && !ua.hasBeenActive) return;
-    navigator.vibrate(typeof kind === "string" ? PATTERN[kind] : kind);
+    void nativeHaptics().then((h) => {
+      if (h) { void tapticFor(h, kind).catch(() => undefined); return; }
+      if (typeof navigator.vibrate === "function") navigator.vibrate(typeof kind === "string" ? PATTERN[kind] : kind);
+    });
   } catch { /* not allowed or not supported */ }
 }
 

@@ -1,0 +1,21 @@
+# Step 4: Library, Me, and a skin change (Darkroom Red), then back to Safelight.
+appId: app.kinora.camera
+---
+- runFlow: common/open-home.yaml
+- tapOn: "Library"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 04a-library
+- tapOn: "Me"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 04b-me
+- scrollUntilVisible:
+    element: "Darkroom Red"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "Darkroom Red"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04c-me-darkroom-red
+- tapOn: "Safelight"

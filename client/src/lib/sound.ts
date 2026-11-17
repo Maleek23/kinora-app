@@ -117,8 +117,7 @@ const SYNTH: Record<Cue, (a: AudioContext, out: AudioNode, t: number) => void> =
 export function cue(kind: Cue, mode: SoundMode = soundPrefs.get()) {
   if (mode === "off") return;
   const h = HAPTIC[kind];
-  if (typeof h === "string") haptic(h);
-  else { try { navigator.vibrate?.(h); } catch { /* not supported */ } }
+  haptic(h);
   if (mode === "haptics" || (typeof document !== "undefined" && document.hidden)) return;
   const a = audio(); if (!a || !noise) return;
   try {

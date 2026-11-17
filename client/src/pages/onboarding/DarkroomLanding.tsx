@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { ArrowLeftRight } from "lucide-react";
 import { SAMPLES, useRender, useSample, type SampleKey } from "./samples";
 import { LandingSections } from "./LandingSections";
+import { useDarkStatusBar } from "@/lib/native/statusbar";
 
 /** Proof strip: six samples, six looks, each rendered here by the engine. */
 const STRIP: [SampleKey, string, string][] = [
@@ -16,6 +17,7 @@ const STRIP: [SampleKey, string, string][] = [
  * signed-out front page and as the first screen of onboarding.
  */
 export function DarkroomLanding({ onStart, onOpenApp, signIn = true }: { onStart: () => void; onOpenApp: () => void; signIn?: boolean }) {
+  useDarkStatusBar();
   return (
     <div className="kob kob-landing" data-testid="darkroom-landing">
       <div className="kob-field is-dusk" aria-hidden="true" />

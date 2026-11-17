@@ -28,6 +28,78 @@ What the native camera does that a browser can't:
 The Lab, looks, analyzer and exports run offline on the phone. Account
 features (sign-in, saved LUTs on the server) call the hosted API.
 
+## Phase 3: get Kinora on your iPhone (start here)
+
+Four ways, from quickest to the real thing. Branch: `claude/ios`.
+
+### A. In Safari on your iPhone (works today)
+
+With the dev server running on your Mac and the phone on the same Wi-Fi, open
+**http://100.110.66.145:5050** (your Mac's address; it can change when you
+change networks: `ipconfig getifaddr en0`). Share → **Add to Home Screen**
+opens it full-screen. Not available this way: the camera (Safari only allows
+it on https pages), haptics, and photo locations for Trips.
+
+### B. In a simulated iPhone on GitHub (no Mac setup, no Apple account)
+
+Builds the real native app on GitHub's Macs, taps through it and gives you
+screenshots and a video. Needs the `claude/ios` branch pushed to
+`Maleek23/kinora-app`, then Actions → **Kinora iOS (Simulator test)** → Run
+workflow on `claude/ios`. Details: "Test in the iPhone Simulator on GitHub" below.
+
+### C. On your own iPhone with Xcode and a free Apple ID
+
+1. **Make room.** Xcode plus the iOS simulator need about 40 GB free; check
+   with Apple menu → About This Mac → More Info → Storage.
+2. **Install Xcode** from the Mac App Store and open it once (it installs extra
+   components; choose iOS when it asks which platforms).
+3. **Point the command line at Xcode** (asks for your Mac password):
+
+   ```bash
+   sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+   ```
+
+4. **Build and open the project:**
+
+   ```bash
+   cd ~/Downloads/Kinora/kinora-app && git switch claude/ios && bash scripts/ios-setup.sh
+   ```
+
+5. Follow "Install on your iPhone" below: sign in with your Apple ID in Xcode
+   (Personal Team), pick your iPhone, press ▶. A free install lasts 7 days.
+
+### D. TestFlight (to share it, or keep it longer than 7 days)
+
+Checklist, in order:
+
+- [ ] Apple Developer Program ($99/year), approved.
+- [ ] Bundle ID registered (`app.kinora.camera`, or your own).
+- [ ] App record in App Store Connect (name, SKU, primary language).
+- [ ] App Store Connect API key added to GitHub (environment `kinora-ios`,
+      see "No-Xcode route" below), or archive from Xcode instead.
+- [ ] App icon and launch screen: already in `ios/App/App/Assets.xcassets`
+      (from `npm run brand:icons`).
+- [ ] Version and build number: `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`
+      (start at 1.0 / 1; raise the build number for every upload).
+- [ ] App Privacy answers in App Store Connect match `PrivacyInfo.xcprivacy`
+      (table under "App Store review" below).
+- [ ] Export compliance: the app declares no non-exempt encryption
+      (`ITSAppUsesNonExemptEncryption` = NO).
+- [ ] No web purchases in the app (guideline 3.1.1): Plans shows no prices,
+      onboarding skips the plan step, pack cards and Founder deal are hidden.
+- [ ] Account deletion works in the app (Settings → Delete account).
+- [ ] The hosted API the app talks to is your own deployment
+      (`API_BASE` in `client/src/lib/native/platform.ts`, or `VITE_API_BASE`
+      at build time), and it allows `capacitor://localhost` with credentials.
+- [ ] Feature flags for this build decided (`VITE_FLAGS="trips,guess"` turns
+      the Labs extras on; leave unset to ship without them).
+- [ ] TestFlight "What to test" note written (the checklist under "What to test").
+
+**What the native app adds over Safari:** the RAW camera with the live look,
+the Taptic Engine for haptics (`@capacitor/haptics`), a status bar that
+follows Kinora's skin (`@capacitor/status-bar`), saving to Photos, and, once
+the photo picker reads them, photo locations for Trips.
+
 ## No-Xcode route: cloud build to TestFlight (recommended)
 
 GitHub builds the app on its own Macs and uploads it to TestFlight. You never
@@ -58,7 +130,7 @@ API → Team Keys → **+**. Name "GitHub Kinora", Access **Admin**. Download th
 the **Issuer ID** shown above the list. Never paste these anywhere but GitHub.
 
 **5. Add them to GitHub** (only the `kinora-ios` workflow can read them):
-https://github.com/Viral-Ad-Media/Agentor-AI/settings/environments → **New
+https://github.com/Maleek23/kinora-app/settings/environments → **New
 environment** → name it `kinora-ios` → *Environment secrets* → add:
 
 | Secret | Value |
@@ -71,9 +143,9 @@ environment** → name it `kinora-ios` → *Environment secrets* → add:
 If you used a different bundle ID, also add an *Environment variable*
 `KINORA_BUNDLE_ID` with that value.
 
-**6. Run the build:** https://github.com/Viral-Ad-Media/Agentor-AI/actions →
+**6. Run the build:** https://github.com/Maleek23/kinora-app/actions →
 **Kinora iOS (TestFlight)** → **Run workflow** (branch
-`claude/optimistic-brown-k9fbyi`). It takes about 10–20 minutes. After that,
+`claude/ios`, or `main` once it's merged). It takes about 10–20 minutes. After that,
 every push that changes the app builds and uploads automatically.
 
 **7. Install on your iPhone:** install **TestFlight** from the App Store,
@@ -95,13 +167,13 @@ What it walks through (the steps are Maestro flows in `.maestro/`):
 
 | Step | What it does | Screenshot(s) |
 |---|---|---|
-| 01 Home | Opens the app on the landing page | `01-home` |
-| 02 Develop | Opens Develop, taps **Try the sample photo** | `02a-develop-gallery`, `02b-develop-sample-photo` |
-| 03 Looks | Looks tab → **Film** chip, then Styles → **Cine Print** → first CP recipe | `03a-looks-film`, `03b-looks-cine-print` |
-| 04 Grade | Grade tab → **Print** section, then the **Texture** tab | `04a-grade-print`, `04b-texture` |
-| 05 Export | Opens the export sheet | `05-export-sheet` |
-| 06 Shoot | Opens Shoot; the simulator has no camera, so it checks the friendly message ("No camera found on this device.") | `06-shoot` |
-| 07 Compare | You → Looks → **Compare** | `07a-looks`, `07b-compare` |
+| 01 Home | First run: the Darkroom landing, **Open app**, Home with its first tip, then Home | `01a-landing`, `01b-home-tour`, `01c-home` |
+| 02 Develop | Home → **Edit a photo** → **Try the sample photo** (skips the Develop tips) | `02a-develop-gallery`, `02b-develop-sample-photo` |
+| 03 Looks | The Looks tab, rendered on the device | `03-looks` |
+| 04 Library & Me | Library, Me, then the **Darkroom Red** skin and back | `04a-library`, `04b-me`, `04c-me-darkroom-red` |
+| 05 Export | Develop → **Export** (LUT targets) | `05-export-screen` |
+| 06 Shoot | Opens the camera; the simulator has none, so it checks the friendly message | `06-shoot` |
+| 07 Compare | Home → **Compare looks** | `07-compare` |
 
 There is also `00-first-launch` (taken right after install) and a video,
 `walkthrough.mp4`, of the whole walkthrough.
@@ -117,14 +189,8 @@ There is also `00-first-launch` (taken right after install) and a video,
 It also runs by itself on pushes to `main` or any `kinora…` branch, and on pull
 requests, when files under `ios/`, `client/` or `.maestro/` change.
 
-**After moving the code to its own repository** (e.g.
-`Maleek23/chromatic-lut-tool`): the workflow is already at
-`chromatic-lut-tool/.github/workflows/kinora-ios-simulator.yml`, which becomes
-`.github/workflows/kinora-ios-simulator.yml` in the new repository, and it
-finds the app at the root by itself. Nothing to configure. GitHub only shows
-the **Run workflow** button once the workflow file is on the repository's
-default branch (usually `main`). If Actions is switched off for the new
-repository, turn it on under Settings → Actions → General.
+The workflow file has to be on the repository's default branch (`main`) for
+GitHub to show **Run workflow**; it already is in `Maleek23/kinora-app`.
 
 ### Download the screenshots and video
 
@@ -157,10 +223,9 @@ step, and whether the video was recorded.
 - **Maestro install FAIL**: the job still takes a screenshot every 5 seconds
   (`fallback-01.png` …) so you see the app start, and the video still records.
 - Two commands are marked optional because they may not be reliable in the
-  simulator: scrolling to and opening the **Print** section in step 04 (how
-  the web view exposes that heading varies) and waiting for the exact camera
-  message in step 06 (it depends on what the simulator reports). Check those
-  screenshots by eye.
+  simulator: tapping **Skip** on the tips (they only show the first time) and
+  waiting for the exact camera message in step 06 (it depends on what the
+  simulator reports). Check those screenshots by eye.
 
 ### Cost
 
@@ -200,8 +265,9 @@ step, and whether the video was recorded.
 1. **Install Xcode** from the Mac App Store (free, large download). Open it once
    and let it install its extra components.
 2. **Install Node.js 20 or newer** from https://nodejs.org (if `node -v` fails).
-3. **Get the code**: clone the repository and check out the
-   `claude/optimistic-brown-k9fbyi` branch, then `cd chromatic-lut-tool`.
+3. **Get the code**: you already have it in `~/Downloads/Kinora/kinora-app`
+   (branch `claude/ios`). On another Mac: `git clone https://github.com/Maleek23/kinora-app`
+   and check out `claude/ios`.
 4. Run:
 
    ```bash

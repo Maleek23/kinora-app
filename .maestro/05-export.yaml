@@ -1,6 +1,4 @@
-# Step 5: the Export screen. "Export" is the last of Develop's tool tabs
-# (client/src/pages/lab/Lab.tsx); the screen (develop/ExportScreen.tsx) shows the
-# target knob and closes with its "Develop" back button.
+# Step 5: Export from Develop (LUT targets for CapCut, Resolve and log cameras).
 appId: app.kinora.camera
 ---
 - runFlow: common/open-editor.yaml
@@ -11,6 +9,3 @@ appId: app.kinora.camera
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: 05-export-screen
-- tapOn: "DWG.*"
-- takeScreenshot: 05b-export-dwg
-- tapOn: "Develop"

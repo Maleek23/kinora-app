@@ -53,6 +53,7 @@ const PREVIEW_MAX = 1600;
 type Tab = "look" | "light" | "color" | "film" | "crop";
 import { useLookThumbs, type SourcePixels, type ThumbJob } from "./develop/thumbs";
 import { tours, useAutoTour } from "@/components/motion/Tour";
+import { useDarkStatusBar } from "@/lib/native/statusbar";
 
 /* Kinora's own design tokens, so Lab follows the platform palette and its light/dark mode */
 const theme = {
@@ -690,6 +691,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   applyCode?: string | null;
 }) {
   useAutoTour("develop", !openExport, 1100);
+  useDarkStatusBar();
   const [hist, setHist] = useState<{ params: LabParams; past: LabParams[]; future: LabParams[] }>({ params: item.params, past: [], future: [] });
   const params = hist.params;
   // Anonymous count of the first time a look goes on a photo in this browser (see lib/analytics)

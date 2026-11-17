@@ -22,6 +22,7 @@ import {
   type TierType,
 } from "@shared/tiers";
 import { haptic } from "@/lib/motion";
+import { useDarkStatusBar } from "@/lib/native/statusbar";
 
 /**
  * Plans (/upgrade), an L4 full-screen page (docs/design/prototype: Paywall).
@@ -66,6 +67,7 @@ const PRO_FIRST = new Set(["export", "luttools", "packs"]);
 interface BillingInfo { checkoutEnabled: boolean; annualTrialDays?: number }
 
 export default function Upgrade() {
+  useDarkStatusBar();
   const { user, isLoading: authLoading } = useAuth();
   const [, navigate] = useLocation();
   const native = hideWebPurchases();
