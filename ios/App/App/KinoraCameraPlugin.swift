@@ -133,7 +133,7 @@ public class KinoraCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCapturePhotoCapt
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         session.sessionPreset = .photo
-        session.automaticallyConfiguresCaptureDeviceColorSpace = true
+        session.automaticallyConfiguresCaptureDeviceForWideColor = true
         if let old = input { session.removeInput(old) }
         let newInput = try AVCaptureDeviceInput(device: dev)
         guard session.canAddInput(newInput) else {
@@ -163,7 +163,7 @@ public class KinoraCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCapturePhotoCapt
         if appleLog, #available(iOS 17.0, *), let fmt = appleLogFormat(dev) {
             // Apple Log needs a hand-picked format and the colour space set by us
             session.sessionPreset = .inputPriority
-            session.automaticallyConfiguresCaptureDeviceColorSpace = false
+            session.automaticallyConfiguresCaptureDeviceForWideColor = false
             try dev.lockForConfiguration()
             dev.activeFormat = fmt
             dev.activeColorSpace = .appleLog
@@ -172,7 +172,7 @@ public class KinoraCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCapturePhotoCapt
             if proRawWithoutLog && !photoOutput.isAppleProRAWSupported {
                 // Keep ProRAW: it matters more for stills than a log viewfinder
                 session.sessionPreset = .photo
-                session.automaticallyConfiguresCaptureDeviceColorSpace = true
+                session.automaticallyConfiguresCaptureDeviceForWideColor = true
                 photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported
             } else {
                 liveSpace = "apple-log"
@@ -507,8 +507,9 @@ public class KinoraCameraPlugin: CAPPlugin, CAPBridgedPlugin, AVCapturePhotoCapt
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 var result = try self.store(data: data, isRaw: photo.isRawPhoto, format: job.format)
-                if job.graded, let developed = result["developedImage"] as? CGImage {
-                    result["gradedSaved"] = self.saveGraded(developed, kind: photo.isRawPhoto ? "raw" : "heif")
+                // CGImage is a Core Foundation type: check its type ID rather than casting with as?
+                if job.graded, let any = result["developedImage"], CFGetTypeID(any as CFTypeRef) == CGImage.typeID {
+                    result["gradedSaved"] = self.saveGraded(any as! CGImage, kind: photo.isRawPhoto ? "raw" : "heif")
                 }
                 result.removeValue(forKey: "developedImage")
                 job.call.resolve(result)
