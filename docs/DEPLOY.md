@@ -101,6 +101,10 @@ The region in `render.yaml` is `oregon`. Change it before step 4 if most users a
 | `LIFETIME_OPEN` | Optional | `false` ends the Founder lifetime deal (set it at the App Store launch). |
 | `PACKS_DIR` | For packs | Where built pack zips live. Needs a persistent disk (~1 GB; ~2.5 GB free while building). See docs/STRIPE_SETUP.md, "Pack files". |
 | `STRIPE_ANNUAL_TRIAL_DAYS` | Optional | Yearly-plan trial in days. Unset = 7; `0` = no trial. |
+| `APPLE_IAP_KEY_ID` | For the iPhone app | In-App Purchase key ID (App Store Connect → Users and Access → Integrations → In-App Purchase). |
+| `APPLE_IAP_ISSUER_ID` | For the iPhone app | Issuer ID shown on that page. |
+| `APPLE_IAP_KEY_P8` | For the iPhone app | The full text of the downloaded `.p8` key. |
+| `APPLE_BUNDLE_ID` | Optional | Defaults to `app.kinora.camera`. |
 | `STRIPE_AUTOMATIC_TAX` | Optional | `true` once Stripe Tax is set up. |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Recommended | Pack zips on Cloudflare R2 (section 0.2). Set all four and the disk and `PACKS_DIR` aren't needed. `R2_URL_TTL` (seconds, 300–900, default 600) and `R2_PREFIX` (default `packs/`) are optional. |
 | `POSTAL_ADDRESS` | With Resend | Shown in every sequence email footer. Real sends wait until it's set. |

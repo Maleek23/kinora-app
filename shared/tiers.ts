@@ -516,3 +516,19 @@ export function videoGate(tier: string | null | undefined, o: { seconds: number;
 export function batchGate(tier: string | null | undefined): ExportGate | null {
   return TIER_CONFIG[normalizeTier(tier)].batchProcessing ? null : gate("pro", "Export them all at once", "Batch export comes with Pro. You can still open each photo and export it from Develop.");
 }
+
+// ---------------------------------------------------------------- App Store (in-app purchase)
+
+/**
+ * App Store product IDs for the iPhone app (one subscription group, "Kinora").
+ * Set the same prices in App Store Connect; the yearly ones carry the free trial
+ * as an introductory offer there.
+ */
+export const APPLE_PRODUCTS: Record<string, { tier: Exclude<TierType, "free">; interval: BillingInterval }> = {
+  "app.kinora.plus.monthly": { tier: "plus", interval: "month" },
+  "app.kinora.plus.yearly": { tier: "plus", interval: "year" },
+  "app.kinora.pro.monthly": { tier: "pro", interval: "month" },
+  "app.kinora.pro.yearly": { tier: "pro", interval: "year" },
+};
+export const appleProductFor = (tier: Exclude<TierType, "free">, interval: BillingInterval): string =>
+  Object.entries(APPLE_PRODUCTS).find(([, v]) => v.tier === tier && v.interval === interval)![0];

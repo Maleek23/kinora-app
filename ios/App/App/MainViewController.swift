@@ -6,6 +6,7 @@ import Capacitor
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(KinoraCameraPlugin())
+        bridge?.registerPluginInstance(KinoraStorePlugin())
     }
 
     override func viewDidLayoutSubviews() {

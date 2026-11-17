@@ -143,3 +143,16 @@
   .pw-scroll > .pw-feat { grid-column: 2; grid-row: span 3; }
 }
 @media (prefers-reduced-motion: reduce) { .pw-amt b, .me-bd img { animation: none; } .pw-plan, .me-grid img { transition: none; } }
+
+/* ── Plans in the iPhone app (App Store) ─────────────────────────────────────── */
+.pw-iap { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 20px; }
+.pw-iap-card { padding: 18px; border-radius: 22px; display: flex; flex-direction: column; gap: 8px; }
+.pw-iap-card > b { font-size: 30px; line-height: 1; }
+.pw-iap-price { font: 500 15px/1.3 var(--dk-f-ui); color: var(--dk-ink-2); }
+.pw-iap-price span { font: 700 22px/1 var(--dk-f-ui); color: var(--dk-ink); }
+.pw-iap-trial { font: 600 13px/1.3 var(--dk-f-ui); color: var(--dk-amber); }
+.pw-iap-card ul { display: grid; gap: 7px; margin: 6px 0 0; padding: 0; list-style: none; }
+.pw-iap-card li { display: flex; gap: 8px; font: 500 13px/1.35 var(--dk-f-ui); color: var(--dk-ink); }
+.pw-iap-card li svg { flex-shrink: 0; width: 15px; height: 15px; margin-top: 1px; color: var(--dk-amber); }
+.pw-iap-go { width: 100%; }
+.pw-iap-legal { line-height: 1.5; }

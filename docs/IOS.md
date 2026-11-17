@@ -432,13 +432,46 @@ Then press ▶ in Xcode again.
 
 ## App Store review: purchases, privacy and account deletion
 
-**No web purchases in the app.** `hideWebPurchases()` (client/src/lib/native/platform.ts)
-hides Plans, pack cards, the Founder deal, prices, Stripe billing and every
-link to /upgrade inside the app. App Store guideline 3.1.1 requires in-app
-purchase for digital goods sold in an app. Outside the US storefront, an app
-may not link to or advertise other ways to buy (3.1.1(a), 3.1.3). Anything
-bought on the web shows up after sign-in. To check this on the web, set
-localStorage `kinora.simulateNative` to `1`.
+**Plans are bought with Apple in the app.** Plus and Pro use StoreKit 2
+(`ios/App/App/KinoraStorePlugin.swift`, `client/src/lib/native/store.ts`). Web
+purchases stay hidden in the app (`hideWebPurchases()`): no Stripe, no LUT
+packs, no Founder deal, no links to buy elsewhere (guidelines 3.1.1, 3.1.3).
+Anything bought on the web still shows up after sign-in. Every App Store
+purchase is confirmed by the server with Apple before the plan changes
+(`server/features/commerce/apple.ts`), and lands only on the Kinora account it
+was bought for. Restore Purchases, the renewal terms and the Terms/Privacy
+links are on the Plans screen, as App Review expects.
+
+### App Store Connect: set up the subscriptions (once)
+
+1. **Agreements:** App Store Connect → Business → accept the Paid Apps
+   agreement and add bank and tax details. Subscriptions don't load until it's active.
+2. **Subscription group:** Apps → Kinora → Subscriptions → **+** group named
+   `Kinora`. Add four auto-renewable subscriptions with exactly these product IDs:
+
+   | Product ID | Plan | Duration | Price (US) | Introductory offer |
+   |---|---|---|---|---|
+   | `app.kinora.plus.yearly` | Plus | 1 year | $39.99 | Free trial, 1 week |
+   | `app.kinora.plus.monthly` | Plus | 1 month | $4.99 | none |
+   | `app.kinora.pro.yearly` | Pro | 1 year | $79.99 | Free trial, 1 week |
+   | `app.kinora.pro.monthly` | Pro | 1 month | $9.99 | none |
+
+   Rank Pro above Plus in the group (so moving between them is an
+   upgrade/downgrade). Give each a display name, description and the review
+   screenshot Apple asks for (a screenshot of the Plans screen is fine).
+3. **In-App Purchase key** (lets the server ask Apple about purchases): Users
+   and Access → Integrations → **In-App Purchase** → **+**. Download the `.p8`
+   once. Set on the server: `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID` (shown on
+   that page), `APPLE_IAP_KEY_P8` (the whole file text), and `APPLE_BUNDLE_ID`
+   if yours isn't `app.kinora.camera`.
+4. **Server notifications:** Apps → Kinora → App Information → App Store Server
+   Notifications → Version 2, Production and Sandbox URL:
+   `https://<your server>/api/iap/apple/notifications`. Renewals, expiry and
+   refunds then update plans on their own.
+5. **Test:** in TestFlight, purchases use the sandbox and cost nothing. Settings →
+   App Store → Sandbox Account lets you use a sandbox tester from Users and
+   Access → Sandbox. A sandbox year lasts about an hour, so renewals and the
+   trial's end can be tested in an afternoon.
 
 **Account deletion** (5.1.1(v)): Settings → Delete account (`POST /api/account/delete`).
 
@@ -454,7 +487,8 @@ App Privacy should match it:
 | Photos or Videos | No: developed on the device; Look Lab references are processed for that request and not stored | | | |
 
 Everything else (location, contacts, identifiers, diagnostics, financial info):
-not collected. Card details stay with Stripe on the web, never in the app.
+not collected. Card details stay with Stripe on the web or with Apple in the
+app, never with Kinora.
 
 ## Known limits / next steps
 

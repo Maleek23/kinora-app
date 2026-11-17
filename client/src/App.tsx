@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
+import { startStoreSync } from "@/lib/native/store";
 import { NavBar } from "@/components/layout/NavBar";
 import { AppRoute, ShellRoute } from "@/lib/protected-route";
 import { AppShell } from "@/components/layout/AppShell";
@@ -301,6 +302,13 @@ function CompareRoute() {
   );
 }
 
+/** iPhone app, signed in: pick up App Store renewals, refunds and purchases from other devices. */
+function StoreSync() {
+  const { user } = useAuth();
+  useEffect(() => { if (user) startStoreSync(); }, [user]);
+  return null;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -310,6 +318,7 @@ function App() {
             <div className="min-h-screen bg-background relative">
               <div className="relative z-10">
                 <Toaster />
+                <StoreSync />
                 <Router />
               </div>
             </div>

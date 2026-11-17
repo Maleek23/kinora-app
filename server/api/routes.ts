@@ -29,6 +29,7 @@ import { warmPackCache } from "../features/commerce/packs";
 
 import { annualTrialDays, trialEligible } from "../features/commerce/trial";
 import { registerAdminGovernance } from "../features/admin/governance";
+import { registerAppleRoutes } from "../features/commerce/apple";
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
 import { registerEmailSequenceRoutes, startEmailWorker } from "../features/email/sequences";
@@ -105,6 +106,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   setupAuth(app);
   // Founder-only admin: emailed second check and audit log on every /api/admin route (mounted first)
   registerAdminGovernance(app);
+  // App Store subscriptions (the iPhone app's in-app purchases)
+  registerAppleRoutes(app);
 
   // First-party analytics, the iPhone beta waitlist and the admin growth view
   registerGrowthRoutes(app);

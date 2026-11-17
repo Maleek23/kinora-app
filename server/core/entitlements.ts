@@ -1,5 +1,5 @@
 import type { User } from "@shared/schema";
-import { effectiveTier } from "@shared/tiers";
+import { effectiveTier, tierExpired } from "@shared/tiers";
 import { isAdminEmail, withAdminTier } from "./admins";
 import { hasLifetimeCached } from "../features/commerce/store";
 import { isBetaCached } from "../features/beta/store";
@@ -13,6 +13,8 @@ import { isBetaCached } from "../features/beta/store";
 export async function withEntitlements<T extends User>(user: T): Promise<T & { lifetimePro: boolean; beta: boolean }> {
   const base = withAdminTier(user);
   const [lifetimePro, beta] = await Promise.all([hasLifetimeCached(user.id), isBetaCached(user.id)]);
-  const tier = effectiveTier(base.tier, { admin: isAdminEmail(user.email), lifetimePro });
+  const ent = { admin: isAdminEmail(user.email), lifetimePro };
+  // A plan with an end date (App Store subscriptions, referral months) reads as Free once it has passed
+  const tier = tierExpired(base.tierExpiresAt, ent) ? "free" : effectiveTier(base.tier, ent);
   return { ...base, tier, tierExpiresAt: lifetimePro ? null : base.tierExpiresAt, lifetimePro, beta };
 }

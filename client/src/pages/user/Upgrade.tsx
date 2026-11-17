@@ -8,6 +8,8 @@ import { track } from "@/lib/analytics";
 import { useVariant } from "@/lib/experiments";
 import { readFirstRun } from "@/lib/firstrun";
 import { hideWebPurchases } from "@/lib/native/platform";
+import { isAppStore } from "@/lib/native/store";
+import { AppStorePlans } from "./AppStorePlans";
 import { PackCards } from "@/components/shop/PackCards";
 import { ManageBilling } from "@/components/shared/ManageBilling";
 import {
@@ -223,9 +225,13 @@ export default function Upgrade() {
           {headerRow}
           <div className="pw-head">
             <h1 className="dk-serif pw-h1">Your plan: <em>{TIER_CONFIG[currentTier ?? "free"].displayName}</em></h1>
-            <p className="pw-lede" data-testid="not-in-app">The iPhone app doesn't sell plans or packs. Anything already on your Kinora account is here when you sign in.</p>
+            {isAppStore()
+              ? <p className="pw-lede">{WHY[from] ?? "Edit with every look and tool for free. Pay when you export."}</p>
+              : <p className="pw-lede" data-testid="not-in-app">Plans aren't for sale in this version of the app. Anything already on your Kinora account is here when you sign in.</p>}
           </div>
           {note && <p role="status" className="pw-note dk-glass">{note}</p>}
+          {isAppStore() && <AppStorePlans signedIn={!!user} currentTier={currentTier}
+            initial={{ tier: (params.get("plan") === "pro" ? "pro" : params.get("plan") === "plus" ? "plus" : undefined), interval: params.get("billing") === "month" ? "month" : params.get("billing") === "year" ? "year" : undefined }} />}
           {table}
           <Link href="/downloads" className="lk-btn dk-glass">Your downloads</Link>
         </div>
