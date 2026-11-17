@@ -1,4 +1,6 @@
 # Opens the Develop editor on the sample photo, past the Develop tips.
+# The tips card is a dialog: while it's up, nothing behind it (Done, Export)
+# can be found, so it's skipped before anything else.
 appId: app.kinora.camera
 ---
 - runFlow: open-develop.yaml
@@ -8,8 +10,16 @@ appId: app.kinora.camera
     commands:
       - tapOn: "Try the sample photo"
 - extendedWaitUntil:
-    visible: "Done|Develop Welder sample.*"
+    visible: ".*(Done|Swipe looks|Develop Welder sample).*"
     timeout: 60000
+# The tips arrive about a second after the photo opens
+- extendedWaitUntil:
+    visible: "Swipe looks"
+    timeout: 6000
+    optional: true
+- tapOn:
+    text: "Skip"
+    optional: true
 - runFlow:
     when:
       notVisible: "Done"
@@ -20,7 +30,3 @@ appId: app.kinora.camera
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 8000
-# The Develop tour runs the first time a photo opens
-- tapOn:
-    text: "Skip"
-    optional: true
