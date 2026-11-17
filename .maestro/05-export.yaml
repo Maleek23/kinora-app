@@ -1,8 +1,18 @@
 # Step 5: Export from Develop (LUT targets for CapCut, Resolve and log cameras).
+# The tool tabs' labels reach iOS accessibility in capitals (CSS uppercase): "EXPORT".
 appId: app.kinora.camera
 ---
 - runFlow: common/open-editor.yaml
-- tapOn: "Export"
+- tapOn:
+    text: "EXPORT|Export"
+    retryTapIfNoChange: true
+- runFlow:
+    when:
+      notVisible: "READY FOR.*"
+    commands:
+      # the Export tab, last in the tool row at the bottom of the screen
+      - tapOn:
+          point: "91%,93%"
 - extendedWaitUntil:
     visible: "READY FOR.*"
     timeout: 20000
