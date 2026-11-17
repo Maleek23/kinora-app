@@ -160,3 +160,16 @@ export function trialEndingEmail(opts: { plan: string; endsAt: Date; amount: str
 export function sendTrialEnding(to: string, opts: Parameters<typeof trialEndingEmail>[0]): Promise<SendResult> {
   return send(to, trialEndingEmail(opts));
 }
+
+/** The admin sign-in code: proves the admin owns the inbox before /admin opens. */
+export function sendAdminCode(to: string, code: string): Promise<SendResult> {
+  const subject = `Kinora admin code: ${code}`;
+  const html = layout(`Your admin code is ${code}`, [
+    p("Hi,"),
+    p(`Your code to open Kinora admin is <b style="font-size:22px;letter-spacing:4px">${esc(code)}</b>. It works for 10 minutes.`),
+    p("Didn't ask for it? Someone may know your password: change it, and nothing else is needed. The code alone opens nothing."),
+    p(esc(founder())),
+  ].join(""), "Security notice for a Kinora admin account.");
+  const text = [`Your code to open Kinora admin is ${code}. It works for 10 minutes.`, "", "Didn't ask for it? Change your password. The code alone opens nothing.", "", founder()].join("\n");
+  return send(to, { subject, html, text });
+}

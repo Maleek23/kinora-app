@@ -34,6 +34,8 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   /** Delete the account, its saved LUTs and reset tokens (account deletion). */
   deleteUser(userId: number): Promise<void>;
+  /** Founder overview: accounts by stored tier, how many have a subscription, and how many joined since a date. */
+  userSummary(since: Date): Promise<UserSummary>;
   getUserByStripeCustomerId(customerId: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUserTier(userId: number, tier: string, expiresAt: Date | null): Promise<User | undefined>;
@@ -59,6 +61,8 @@ export interface IStorage {
   
   sessionStore: session.Store;
 }
+
+export interface UserSummary { total: number; byTier: Record<string, number>; subscribed: number; newSince: number }
 
 export class MemStorage implements IStorage {
   private users: Map<number, User>;
@@ -152,6 +156,17 @@ export class MemStorage implements IStorage {
     return Array.from(this.users.values()).find(
       (user) => user.email.trim().toLowerCase() === wanted,
     );
+  }
+
+  async userSummary(since: Date): Promise<UserSummary> {
+    const byTier: Record<string, number> = {};
+    let subscribed = 0, newSince = 0;
+    for (const u of this.users.values()) {
+      byTier[u.tier] = (byTier[u.tier] ?? 0) + 1;
+      if (u.stripeSubscriptionId) subscribed++;
+      if (u.createdAt && new Date(u.createdAt) >= since) newSince++;
+    }
+    return { total: this.users.size, byTier, subscribed, newSince };
   }
 
   async deleteUser(userId: number): Promise<void> {
@@ -355,6 +370,16 @@ export class PostgresStorage implements IStorage {
     // lower() on both sides: older rows may have been stored with capitals.
     const [user] = await db.select().from(users).where(sql`lower(${users.email}) = ${wanted}`).limit(1);
     return user;
+  }
+
+  async userSummary(since: Date): Promise<UserSummary> {
+    const rows = await db.select({ tier: users.tier, n: sql<number>`count(*)::int` }).from(users).groupBy(users.tier);
+    const [agg] = await db.select({
+      total: sql<number>`count(*)::int`,
+      subscribed: sql<number>`count(${users.stripeSubscriptionId})::int`,
+      newSince: sql<number>`count(*) filter (where ${users.createdAt} >= ${since})::int`,
+    }).from(users);
+    return { total: agg?.total ?? 0, byTier: Object.fromEntries(rows.map(r => [r.tier, r.n])), subscribed: agg?.subscribed ?? 0, newSince: agg?.newSince ?? 0 };
   }
 
   async deleteUser(userId: number): Promise<void> {
