@@ -17,9 +17,19 @@ appId: app.kinora.camera
     visible: "Swipe looks"
     timeout: 6000
     optional: true
-- tapOn:
-    text: "Skip"
-    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+# Tap Skip until the card is gone (a tap during its entrance can miss)
+- repeat:
+    while:
+      visible: ".*TIPS.*"
+    times: 3
+    commands:
+      - tapOn:
+          text: "Skip"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
 - runFlow:
     when:
       notVisible: "Done"
