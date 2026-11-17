@@ -17,7 +17,10 @@ import { SafeThumb } from "@/components/lab/SafeThumb";
 import { copyEdit, pastePatch, readCopiedEdit } from "@/lib/lab/batch";
 import { histPath, readHistogram, type Histogram } from "@/lib/lab/histogram";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, maxEdgeFor, HDR_VIDEO_NOTE, type VideoChoice } from "@/lib/lab/video";
-import { FORMAT_INFO, exportPhoto, fileSuffix, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
+import { FORMAT_INFO, exportPhoto, exportSize, fileSuffix, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
+import { useAuth } from "@/hooks/use-auth";
+import { TIER_CONFIG, lutGate, normalizeTier, photoGate, videoGate } from "@shared/tiers";
+import { ExportGateError, countLut, lutsUsed } from "@/lib/exportGate";
 import { PhotoFormatSection, VideoQualitySection } from "./ExportFormat";
 import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
@@ -108,7 +111,8 @@ async function decode(blob: Blob, max: number, raw = false, onFull?: (w: number,
 }
 
 type HostSave = (data: Blob, filename: string) => Promise<void>;
-type ExportOpts = { photo?: PhotoChoice; video?: VideoChoice };
+/** fit: export within the free tier instead of asking for a plan (the export sheet's "free" button). */
+type ExportOpts = { photo?: PhotoChoice; video?: VideoChoice; fit?: boolean };
 
 /** Embedded hosts (e.g. a sandboxed preview) can supply their own save; otherwise use a normal browser download. */
 function download(data: Blob, filename: string) {
@@ -753,6 +757,15 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [time, setTime] = useState({ t: 0, d: 0 });
+  // Pay at export: the editor is all free; these plans decide which files can be made
+  const { user } = useAuth();
+  const tier = normalizeTier(user?.tier);
+  const plan = TIER_CONFIG[tier];
+  const freeLuts = plan.monthlyLuts >= 0;
+  const lutCheck = (o: { grid: number; format: "cube" | "3dl"; log?: boolean }) => {
+    const g = lutGate(tier, { ...o, used: freeLuts ? lutsUsed() : 0 });
+    if (g) throw new ExportGateError(g);
+  };
   // HDR clips (the iPhone default) reach WebGL already tone-mapped by the browser: say so
   const [hdrClip, setHdrClip] = useState<string | null>(null);
   useEffect(() => {
@@ -974,6 +987,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // A LUT for camera log footage (Resolve etc.): log in, this look, Rec.709 Gamma 2.4 out
   // In a Resolve Color Managed project (DWG timeline): DWG/Intermediate out instead, for Resolve's own output transform
   const exportLogLut = async (spaceId: string, size: number, name: string, onProgress?: (f: number) => void, project: ResolveProject = "yrgb") => {
+    lutCheck({ grid: size, format: "cube", log: true });
     const space = LOG_SPACES.find(x => x.id === spaceId) ?? LOG_SPACES[0];
     rememberResolveProject(project);
     if (project === "managed") {
@@ -989,6 +1003,13 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   const exportFile = async (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts: ExportOpts = {}) => {
     const base = slug(name);
     if (t.id === "video") {
+      // Free: up to the plan's length; 4K comes with Plus (fit = export at 1080p instead)
+      const srcLong = Math.max(srcSize.w, srcSize.h);
+      let vopts = opts.video;
+      const vg = videoGate(tier, { seconds: time.d, longEdge: vopts?.size === "1080" || opts.fit ? Math.min(1920, srcLong) : srcLong });
+      if (vg && !(opts.fit && vg.free)) throw new ExportGateError(vg);
+      if (vg) vopts = { ...(vopts ?? { quality: "standard", tenBit: false, size: "1080" }), size: "1080" };
+      opts = { ...opts, video: vopts };
       videoRef.current?.pause();
       const { blob, ext, notice, summary } = await exportVideo({
         src: item.blob, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
@@ -1003,6 +1024,10 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
       await download(blob, file.name);
       return [summary, notice].filter(Boolean).join(". ") || undefined;
     }
+    if (t.id === "cube" || t.id === "cube65" || t.id === "3dl" || t.id === "hald") {
+      lutCheck({ grid: t.id === "cube65" ? 65 : t.id === "3dl" ? 17 : 33, format: t.id === "3dl" ? "3dl" : "cube" });
+      if (freeLuts) countLut();
+    }
     if (t.id === "cube") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 33), 33, name)]), `${base}.cube`);
     if (t.id === "cube65") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 65), 65, name)]), `${base}_65.cube`);
     if (t.id === "3dl") return download(new Blob([write3dl(lookOnly(params), custom)]), `${base}.3dl`);
@@ -1015,7 +1040,15 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     }
     // Finished photo: full resolution (rendered in tiles, so even 48-100 MP sources keep every pixel),
     // texture and crop included, no device emulation; in the format, depth and size chosen in the sheet
-    const choice: PhotoChoice = opts.photo ?? loadPhotoChoice();
+    let choice: PhotoChoice = opts.photo ?? loadPhotoChoice();
+    const fs = fullSize.w ? fullSize : srcSize;
+    const outLong = (c: PhotoChoice) => { const o = exportSize(fs.w || 1, fs.h || 1, cropRect(params, fs.w || 1, fs.h || 1), c.size); return Math.max(o.width, o.height); };
+    const deep = (c: PhotoChoice) => c.depth === 16 && FORMAT_INFO[c.format].deep;
+    const pg = photoGate(tier, { longEdge: outLong(choice), deep: deep(choice) });
+    if (pg && !(opts.fit && pg.free)) throw new ExportGateError(pg);
+    if (pg) { // within the free tier: the largest size it allows, 8-bit
+      choice = { ...choice, depth: 8, size: plan.maxExportLongEdge && outLong(choice) > plan.maxExportLongEdge ? "long2048" : choice.size };
+    }
     const res = await exportPhoto({
       src: item.blob, p3: item.params.sourceGamut === "p3",
       lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
@@ -1132,6 +1165,8 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // Export screen: the look's name is the file name; every LUT is baked here from this look
   const exportName = () => `${(params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.name) ?? "Kinora"} look`;
   const exportLut = async (size: number, format: "cube" | "3dl") => {
+    lutCheck({ grid: format === "3dl" ? 17 : size, format });
+    if (freeLuts) countLut();
     const base = slug(exportName());
     if (format === "3dl") { const file = `${base}.3dl`; await download(new Blob([write3dl(lookOnly(params), custom)]), file); return file; }
     const file = `${base}${size === 33 ? "" : `_${size}`}.cube`;
@@ -1384,7 +1419,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
           video={video} fullSize={video ? srcSize : fullSize} params={params} custom={custom} thumbSrc={thumbSrc}
           onLut={exportLut}
           onLog={(spaceId, size, onProgress, project) => exportLogLut(spaceId, size, exportName(), onProgress, project)}
-          onFinished={onProgress => exportFile(EXPORT_TARGETS.find(t => t.id === (video ? "video" : "photo"))!, exportName(), onProgress)}
+          onFinished={(onProgress, o) => exportFile(EXPORT_TARGETS.find(t => t.id === (video ? "video" : "photo"))!, exportName(), onProgress, { fit: o?.fit })}
           onMore={() => { setExportOpen(false); setSheet("export"); }}
           onClose={() => setExportOpen(false)} />
       )}

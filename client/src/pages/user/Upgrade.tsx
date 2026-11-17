@@ -11,7 +11,6 @@ import { hideWebPurchases } from "@/lib/native/platform";
 import { PackCards } from "@/components/shop/PackCards";
 import { ManageBilling } from "@/components/shared/ManageBilling";
 import {
-  STARTER_LOOK_COUNT,
   TIER_CONFIG,
   annualSavingPercent,
   billingPlanFor,
@@ -40,12 +39,12 @@ type Cell = string | boolean;
 const lim = (n: number, unit = "") => (n < 0 ? "∞" : `${n}${unit}`);
 const secs = (s: number) => (s < 0 ? "No limit" : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
 const ROWS: [string, (t: TierLimits) => Cell][] = [
-  ["Kinora looks", (t) => (t.lookLibrary === "full" ? "All" : String(STARTER_LOOK_COUNT))],
+  ["Every look and tool in Develop", () => true],
   ["Photo export", (t) => (t.maxExportLongEdge ? `${Math.round(t.maxExportLongEdge / 1024)}K` : "Full")],
   ["16-bit TIFF and tiled", (t) => t.deepExport],
   ["LUTs a month", (t) => lim(t.monthlyLuts)],
   ["Look Lab looks a month", (t) => lim(t.lookLabPerMonth)],
-  ["Video length", (t) => secs(t.videoMaxSeconds)],
+  ["Video export length", (t) => secs(t.videoMaxSeconds)],
   ["4K video", (t) => t.video4k],
   ["LUT formats", (t) => (t.formats.length === 1 ? ".cube" : t.formats.length < 6 ? t.formats.map((f) => "." + f).join(" ") : "All 6")],
   ["65-point LUTs", (t) => t.gridSizes.includes(65)],
@@ -56,13 +55,14 @@ const ROWS: [string, (t: TierLimits) => Cell][] = [
 ];
 
 const WHY: Record<string, string> = {
-  export: "65-point LUTs and log exports are part of Pro.",
+  export: "Your edit is ready. Plus exports it at full resolution, with unlimited LUTs; Pro adds 65-point and log LUTs.",
+  exportpro: "65-point LUTs, log exports and batch export are part of Pro.",
   luttools: "65-point LUTs and the Check and Repair tools are part of Pro.",
   packs: "Pro includes both LUT packs.",
   looklab: "Plus makes as many Look Lab looks as you like.",
   look: "Plus opens every look at full size.",
 };
-const PRO_FIRST = new Set(["export", "luttools", "packs"]);
+const PRO_FIRST = new Set(["exportpro", "luttools", "packs"]);
 
 interface BillingInfo { checkoutEnabled: boolean; annualTrialDays?: number }
 
@@ -165,7 +165,7 @@ export default function Upgrade() {
   const isCurrent = currentTier === sel;
   const free = TIER_CONFIG.free;
   const terms = useMemo(() => {
-    if (sel === "free") return `Free stays free: ${STARTER_LOOK_COUNT} looks, photos up to ${Math.round(free.maxExportLongEdge / 1024)}K, ${free.monthlyLuts} LUTs a month, ${free.lookLabPerMonth} Look Lab look a month. No card needed.`;
+    if (sel === "free") return `Free stays free: every look and tool to edit with, photos up to ${Math.round(free.maxExportLongEdge / 1024)}K, ${free.monthlyLuts} LUTs a month. No card needed.`;
     const cost = yearly ? `${money(price)} a year` : `${money(price)} a month`;
     return trialDays > 0
       ? `${trialDays}-day free trial, then ${cost} for ${t.displayName} until you cancel. Cancel before the trial ends and you won't be charged.`
@@ -241,7 +241,7 @@ export default function Upgrade() {
 
         <div className="pw-head">
           <h1 className="dk-serif pw-h1">Kinora <em>Plus</em> &amp; <em>Pro</em></h1>
-          <p className="pw-lede">{WHY[from] ?? "Develop for free. Upgrade when a roll needs more."} Exports are yours to use commercially on every plan.</p>
+          <p className="pw-lede">{WHY[from] ?? "Edit with every look and tool for free. Pay when you export."} Exports are yours to use commercially on every plan.</p>
         </div>
 
         {(error || canceled) && (

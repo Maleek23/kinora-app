@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { ChevronLeft, Lock, Check } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { canUseGridSize, normalizeTier } from "@shared/tiers";
+import { TIER_CONFIG, canUseGridSize, normalizeTier, type ExportGate } from "@shared/tiers";
+import { ExportPaywall } from "@/components/shop/ExportPaywall";
+import { isGate, lutsUsed } from "@/lib/exportGate";
 import { EDITOR_TARGETS } from "@shared/resolve-workflows";
 import { cropRect, type CustomLut, type LabParams } from "@/lib/lab/pipeline";
 import { exportSize, loadPhotoChoice, savePhotoChoice, type PhotoChoice, type SizeId } from "@/lib/lab/photoexport";
@@ -21,7 +23,7 @@ export { TARGETS, jobFor, lutBytes };
 const ANG = (i: number) => -135 + i * 45;
 
 export function ExportScreen({
-  lookName, code, strength, video, fullSize, params, custom,
+  lookName, code, strength, video, fullSize, params, custom, thumbSrc,
   onLut, onLog, onFinished, onMore, onClose,
 }: {
   lookName: string;
@@ -34,7 +36,7 @@ export function ExportScreen({
   thumbSrc: SourcePixels | null;
   onLut: (size: number, format: "cube" | "3dl") => Promise<string | void> | void;
   onLog: (spaceId: string, size: number, onProgress: (f: number) => void, project: ResolveProject) => Promise<string | void> | void;
-  onFinished: (onProgress: (f: number) => void) => Promise<string | void> | void;
+  onFinished: (onProgress: (f: number) => void, o?: { fit?: boolean }) => Promise<string | void> | void;
   onMore: () => void;
   onClose: () => void;
 }) {
@@ -49,6 +51,10 @@ export function ExportScreen({
     return s === "rec709-camera" || s === "davinci-intermediate" ? "bmd-film-gen5" : s;
   });
   const [busy, setBusy] = useState(false);
+  const [gate, setGate] = useState<ExportGate | null>(null);
+  const plan = TIER_CONFIG[tier];
+  const [used, setUsed] = useState(() => lutsUsed());
+  useEffect(() => { const on = () => setUsed(lutsUsed()); window.addEventListener("kinora:lut-quota", on); return () => window.removeEventListener("kinora:lut-quota", on); }, []);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [shake, setShake] = useState(0);
@@ -79,17 +85,19 @@ export function ExportScreen({
     setGrid(n);
   };
 
-  const run = async () => {
-    setBusy(true); setStatus(null); setProgress(0);
+  // free: export within the free tier (the pay-at-export sheet's second button)
+  const run = async (free = false) => {
+    setBusy(true); setStatus(null); setProgress(0); setGate(null);
     try {
       let note: string | void;
-      if (job.kind === "finished") note = await onFinished(setProgress);
-      else if (job.kind === "lut") note = await onLut(job.size, job.format);
+      if (job.kind === "finished") note = await onFinished(setProgress, { fit: free });
+      else if (job.kind === "lut") note = free ? await onLut(33, "cube") : await onLut(job.size, job.format);
       else note = await onLog(job.spaceId, job.size, setProgress, job.project);
       setStatus({ ok: true, text: note ? `Saved: ${note}` : "Saved to your device." });
       haptic([8, 50, 14]);
     } catch (e) {
-      setStatus({ ok: false, text: (e as Error).message || "Export failed. Try again." });
+      if (isGate(e)) { setGate(e.gate); haptic("select"); }
+      else setStatus({ ok: false, text: (e as Error).message || "Export failed. Try again." });
     } finally { setBusy(false); }
   };
 
@@ -163,6 +171,7 @@ export function ExportScreen({
               options={[["17", "17"], ["33", "33"], ["65", <>{!can65 && <Lock aria-hidden />}65{!can65 && <span className="dk-pro">Pro</span>}</>]]} />
             {shake > 0 && !can65 && <p className="dk-fine">65-point LUTs are in Pro. <Link href="/upgrade" className="underline">See plans</Link></p>}
             {lutFormat === "3dl" && <p className="dk-fine">.3dl files are always 17-point.</p>}
+            {plan.monthlyLuts >= 0 && <p className="dk-fine" data-testid="export-lut-quota">{Math.max(0, plan.monthlyLuts - used)} of {plan.monthlyLuts} free LUTs left this month.</p>}
           </div>
           {(target.id === "capcut" || (target.id === "resolve" && foot === "normal")) && (
             <div className="dk-exrow">
@@ -176,8 +185,8 @@ export function ExportScreen({
           <div className="dk-exrow">
             <p className="dk-flabel">Size</p>
             <Seg name="Size" value={["original", "long4096", "long2048", "long1080"].includes(photo.size) ? photo.size : "original"} onChange={v => setPhotoChoice({ size: v as SizeId })}
-              options={[["original", "Full"], ["long4096", "4096"], ["long2048", "2048"], ["long1080", "1080"]]} />
-            <p className="dk-fine">Long edge in pixels. 2048 suits Instagram; 1080 suits messages and stories.</p>
+              options={[["original", <>Full{plan.maxExportLongEdge > 0 && <span className="dk-pro">Plus</span>}</>], ["long4096", <>4096{plan.maxExportLongEdge > 0 && plan.maxExportLongEdge < 4096 && <span className="dk-pro">Plus</span>}</>], ["long2048", "2048"], ["long1080", "1080"]]} />
+            <p className="dk-fine">Long edge in pixels. 2048 suits Instagram; 1080 suits messages and stories.{plan.maxExportLongEdge > 0 && " Every look and tool is free to edit with; full size comes with Plus."}</p>
           </div>
           <div className="dk-exrow">
             <p className="dk-flabel">Format</p>
@@ -186,11 +195,13 @@ export function ExportScreen({
           </div>
         </>}
 
-        <button type="button" className={`dk-btn-amber dk-ex-go${busy ? " is-busy" : ""}`} onClick={run} disabled={busy} data-testid="export-go"
+        <button type="button" className={`dk-btn-amber dk-ex-go${busy ? " is-busy" : ""}`} onClick={() => run()} disabled={busy} data-testid="export-go"
           style={{ "--p": `${Math.round(progress * 100)}%` } as React.CSSProperties}>
           {status?.ok && !busy ? <><Check aria-hidden /> Exported</> : buttonText}
         </button>
         {status && <p className={`dk-ex-status${status.ok ? "" : " is-err"}`} role="status">{status.text}</p>}
+        <ExportPaywall gate={gate} onClose={() => setGate(null)} onFree={gate?.free ? () => run(true) : undefined}
+          preview={{ src: thumbSrc, params, custom }} />
 
         <Guide target={target} />
 

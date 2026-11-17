@@ -84,7 +84,7 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
   free: {
     name: "free",
     displayName: "Free",
-    tagline: "Develop in your browser",
+    tagline: "Every look and tool, free to try",
     priceMonthly: 0,
     priceYearly: 0,
     price: "$0",
@@ -98,7 +98,7 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     folderOrganization: false,
     priorityQueue: false,
     prioritySupport: false,
-    lookLibrary: "starter",
+    lookLibrary: "full", // pay at export: every look and tool is free to use; plans unlock the files
     maxExportLongEdge: 2048,
     deepExport: false,
     printLab: "preview",
@@ -110,11 +110,10 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     appStocks: "three",
     logCapture: false,
     features: [
-      `Develop with ${STARTER_LOOK_COUNT} starter looks`,
-      "2K photo export, no watermark",
+      "Every look, grade and texture tool in Develop",
+      "Photo export up to 2K, no watermark",
       "3 Rec.709 LUTs a month (33³ .cube)",
-      "Print Lab preview",
-      "Video up to 15 s at 1080p",
+      "Video export up to 15 s at 1080p",
       "Save 3 LUTs",
     ],
     customBranding: false,
@@ -153,8 +152,8 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     appStocks: "all",
     logCapture: false,
     features: [
-      "The full look library and Print Lab",
       "Full-resolution, 16-bit TIFF and tiled exports",
+      "Print Lab exports",
       "Unlimited 33³ LUTs and Look Lab",
       "Video up to 3 minutes, 4K",
       "All stocks and RAW in the iPhone app",
@@ -469,4 +468,51 @@ export function getUpgradeMessage(feature: string, currentTier: string): string 
     optimizer: "Repair (LUT optimizer) comes with Pro.",
   };
   return messages[feature] || "This comes with a paid plan.";
+}
+
+// ---------------------------------------------------------------- pay at export
+
+/**
+ * Pay at export: everything in the editor is free to use; a plan is needed
+ * only when a file is made beyond the free tier. Each check returns null when
+ * the plan covers it, or what's needed and why (shown on the export sheet).
+ */
+export interface ExportGate { need: Exclude<TierType, "free">; title: string; reason: string; free?: string }
+
+const gate = (need: ExportGate["need"], title: string, reason: string, free?: string): ExportGate => ({ need, title, reason, free });
+
+/** A finished photo. longEdge: output pixels (after crop and size choice); deep: 16-bit PNG or TIFF. */
+export function photoGate(tier: string | null | undefined, o: { longEdge: number; deep?: boolean }): ExportGate | null {
+  const t = TIER_CONFIG[normalizeTier(tier)];
+  if (t.maxExportLongEdge && o.longEdge > t.maxExportLongEdge + 1) {
+    return gate("plus", "Export it at full resolution", `Free exports are up to ${t.maxExportLongEdge} px on the long edge. This one is ${Math.round(o.longEdge)} px.`, `Export at ${t.maxExportLongEdge} px free`);
+  }
+  if (o.deep && !t.deepExport) return gate("plus", "Export 16-bit", "16-bit PNG and TIFF keep the most grading room. They come with Plus.", "Export 8-bit free");
+  return null;
+}
+
+/** A LUT. used: LUTs already made this month on this device (free tier only). */
+export function lutGate(tier: string | null | undefined, o: { grid: number; format: "cube" | "3dl"; log?: boolean; used: number }): ExportGate | null {
+  const t = TIER_CONFIG[normalizeTier(tier)];
+  if (o.log && !t.logExports) return gate("pro", "Export a log LUT", "LUTs for camera log footage (Apple Log, S-Log3, D-Log M, DaVinci Wide Gamut) come with Pro.");
+  if (!t.gridSizes.includes(o.grid as 17 | 33 | 65)) return gate("pro", `Export a ${o.grid}³ LUT`, `${o.grid}-point LUTs come with Pro.`, "Export 33³ free");
+  if (!t.formats.includes(o.format)) return gate("plus", `Export a .${o.format}`, `.${o.format} files come with Plus.`, "Export .cube free");
+  if (t.monthlyLuts >= 0 && o.used >= t.monthlyLuts) return gate("plus", "Unlimited LUTs", `Free includes ${t.monthlyLuts} LUTs a month, and you've made ${o.used}. Plus makes as many as you like.`);
+  return null;
+}
+
+/** A finished video. seconds: clip length; longEdge: output pixels. */
+export function videoGate(tier: string | null | undefined, o: { seconds: number; longEdge: number }): ExportGate | null {
+  const t = TIER_CONFIG[normalizeTier(tier)];
+  if (t.videoMaxSeconds >= 0 && o.seconds > t.videoMaxSeconds + 0.5) {
+    const need = TIER_CONFIG.plus.videoMaxSeconds < 0 || o.seconds <= TIER_CONFIG.plus.videoMaxSeconds + 0.5 ? "plus" : "pro";
+    return gate(need, "Export the whole clip", `${t.displayName} exports video up to ${t.videoMaxSeconds} s. This clip is ${Math.round(o.seconds)} s.`);
+  }
+  if (!t.video4k && o.longEdge > 1920 + 1) return gate("plus", "Export in 4K", "Free video exports are 1080p. 4K comes with Plus.", "Export 1080p free");
+  return null;
+}
+
+/** Exporting many photos at once from Library. */
+export function batchGate(tier: string | null | undefined): ExportGate | null {
+  return TIER_CONFIG[normalizeTier(tier)].batchProcessing ? null : gate("pro", "Export them all at once", "Batch export comes with Pro. You can still open each photo and export it from Develop.");
 }

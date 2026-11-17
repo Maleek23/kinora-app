@@ -13,6 +13,9 @@ import { loadPhotoChoice, savePhotoChoice, type PhotoChoice, type SizeId } from 
 import { useLookThumbs } from "@/pages/lab/develop/thumbs";
 import { useSample } from "@/pages/onboarding/samples";
 import { haptic } from "@/lib/motion";
+import { useAuth } from "@/hooks/use-auth";
+import { batchGate } from "@shared/tiers";
+import { ExportPaywall } from "@/components/shop/ExportPaywall";
 
 /**
  * Library › Photos › Select: the batch bar. Put a look on every selected
@@ -26,7 +29,9 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
   onDone: () => void;
   onChanged: (note: string) => void;
 }) {
-  const [sheet, setSheet] = useState<null | "look" | "export" | "delete">(null);
+  const [sheet, setSheet] = useState<null | "look" | "export" | "delete" | "paywall">(null);
+  const { user } = useAuth();
+  const bg = batchGate(user?.tier);
   const copied = readCopiedEdit();
   const n = items.length;
   const plural = (k: number) => `${k} photo${k === 1 ? "" : "s"}`;
@@ -50,7 +55,7 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
         <div className="lib-batch-acts">
           <button type="button" disabled={!n} onClick={() => setSheet("look")} data-testid="batch-look"><Sparkles /><span>Look</span></button>
           <button type="button" disabled={!n || !copied} onClick={paste} data-testid="batch-paste" title={copied ? `Paste the edit from ${copied.from}` : "Copy an edit in Develop first"}><ClipboardPaste /><span>Paste edit</span></button>
-          <button type="button" disabled={!n} onClick={() => setSheet("export")} data-testid="batch-export"><Download /><span>Export</span></button>
+          <button type="button" disabled={!n} onClick={() => setSheet(bg ? "paywall" : "export")} data-testid="batch-export"><Download /><span>Export</span></button>
           <button type="button" disabled={!n} onClick={() => setSheet("delete")} data-testid="batch-delete" className="is-danger"><Trash2 /><span>Delete</span></button>
         </div>
       </div>, document.body)}
@@ -63,6 +68,7 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
           onChanged(`${lookChoiceName(c)} is on ${plural(k)}. Open one to fine-tune it.`);
         }} />
 
+      <ExportPaywall gate={sheet === "paywall" ? bg : null} onClose={() => setSheet(null)} />
       <ExportSheet open={sheet === "export"} onClose={() => setSheet(null)} items={items} onDone={note => { setSheet(null); onChanged(note); }} />
 
       <KSheet open={sheet === "delete"} onOpenChange={v => !v && setSheet(null)} eyebrow="Delete" title={`Delete ${plural(n)}?`}
