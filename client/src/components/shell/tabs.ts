@@ -26,6 +26,8 @@ export const ROUTE_TABS: [string, TabKey][] = [
   ["/convert", "library"],
   ["/analyze", "library"],
   ["/optimize", "library"],
+  // Shared rolls: frames you shot with friends
+  ["/rolls", "library"],
   // Me: profile, plan, settings, help and guides, admin
   ["/me", "me"],
   // Community and profiles sit with Home

@@ -41,6 +41,7 @@ import Upgrade from "@/pages/user/Upgrade";
 import LibraryHub from "@/pages/user/LibraryHub";
 import MeHub from "@/pages/user/MeHub";
 import CommunityPage from "@/pages/community/CommunityPage";
+import { RollsHome, RollJoin, RollScreen } from "@/pages/rolls/SharedRolls";
 import ProfilePage from "@/pages/community/ProfilePage";
 import EditProfile from "@/pages/community/EditProfile";
 import Guidelines from "@/pages/community/Guidelines";
@@ -190,6 +191,13 @@ function Router() {
         <Route path="/library">
           {() => <AppShell title="Library" description="Your photos, looks and exports"><LibraryHub /></AppShell>}
         </Route>
+        <Route path="/rolls/join/:code">
+          {(params: { code: string }) => <RollJoin code={params.code} />}
+        </Route>
+        <Route path="/rolls/:id">
+          {(params: { id: string }) => <RollScreen id={params.id} />}
+        </Route>
+        <Route path="/rolls" component={RollsHome} />
         <Route path="/community">
           {() => <AppShell title="Community" description="Edits people shared, with their looks"><CommunityPage /></AppShell>}
         </Route>
