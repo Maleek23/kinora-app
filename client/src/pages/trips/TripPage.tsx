@@ -8,7 +8,8 @@ import { builtinParams, useLookPrefs } from "@/lib/lab/looklib";
 import { haptic } from "@/lib/motion";
 import { fmtRange, invalidateTrips, useTrips } from "@/lib/trips/useTrips";
 import { zoneLabel, type Trip } from "@/lib/trips/build";
-import { nameTripPlace, searchCities } from "@/lib/trips/names";
+import { nameTripPlace, pinTripDay, searchCities, tripPins } from "@/lib/trips/names";
+import { Crosshair } from "lucide-react";
 import type { City } from "@/lib/trips/cities";
 import { TripMap, type TripMapHandle } from "@/components/trips/TripMap";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
@@ -31,6 +32,8 @@ export default function TripPage({ tripId }: { tripId: string }) {
   const [day, setDay] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
   const [dev, setDev] = useState(false);
+  // Pinning the exact spot for one day (trips found from time zones)
+  const [picking, setPicking] = useState<string | null>(null);
   const map = useRef<TripMapHandle>(null);
   const cards = useRef<(HTMLElement | null)[]>([]);
 
@@ -91,7 +94,8 @@ export default function TripPage({ tripId }: { tripId: string }) {
         ) : <>
         <div className="tp-map">
           <TripMap ref={map} points={points} active={shown.findIndex(({ i }) => i === active)} label={`Map of ${trip.title}`}
-            onPin={(k) => pick(shown[k].i)} />
+            onPin={(k) => pick(shown[k].i)}
+            onPick={picking ? (ll) => { pinTripDay(trip.id, picking, ll); setPicking(null); } : undefined} />
         </div>
 
         <div className="tp-days" role="radiogroup" aria-label="Day">
@@ -114,6 +118,15 @@ export default function TripPage({ tripId }: { tripId: string }) {
                   <span className="min-w-0"><b>{p.name}</b><small>{dayLabel(p.day)} · {hm(p.start)}{p.end !== p.start ? `–${hm(p.end)}` : ""} · {p.ids.length} {p.ids.length === 1 ? "frame" : "frames"}{cam ? ` · ${cam}` : ""}</small></span>
                   {looks.length > 0 && <span className="dk-code tp-look">{looks[0]}{looks.length > 1 ? ` +${looks.length - 1}` : ""}</span>}
                 </button>
+                {trip.zone && (
+                  <div className="tp-pinrow">
+                    <button type="button" className={`tp-pinbtn${picking === p.day ? " is-on" : ""}`} data-testid="trip-pin-spot"
+                      onClick={() => { setPicking(picking === p.day ? null : p.day); haptic("select"); document.querySelector(".tp-map")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>
+                      <Crosshair aria-hidden /> {picking === p.day ? "Tap the map… (cancel)" : tripPins()[trip.id]?.[p.day] ? "Move the exact spot" : "Pin the exact spot"}
+                    </button>
+                    {tripPins()[trip.id]?.[p.day] && picking !== p.day && <button type="button" className="tp-pinbtn" onClick={() => pinTripDay(trip.id, p.day, null)}>Remove pin</button>}
+                  </div>
+                )}
                 <div className="tp-strip">
                   {p.ids.slice(0, 6).map((id) => urls.get(id) && (
                     <Link key={id} href={`/lab?photo=${encodeURIComponent(id)}`} aria-label="Open in Develop"><img src={urls.get(id)} alt="" loading="lazy" decoding="async" /></Link>
@@ -125,7 +138,7 @@ export default function TripPage({ tripId }: { tripId: string }) {
           })}
         </ol>
         </>}
-        <p className="dk-fine tp-c">{trip.zone ? "Found from the time zone in your photos (they have no location). " : ""}Places come from each photo's location, named from an offline city list on this device. Nothing is uploaded. Map: Natural Earth.</p>
+        <p className="dk-fine tp-c">{trip.zone ? "Found from the time zone in your photos (they have no location); pin the exact spots yourself. " : ""}Places come from each photo's location, read on this device; your photos are never uploaded. Map: OpenStreetMap contributors via OpenFreeMap (it sees the area shown, not your photos).</p>
       </div>
 
       <div className="lk-dock dk-glass-hi">

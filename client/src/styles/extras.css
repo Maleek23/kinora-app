@@ -6,14 +6,16 @@
 .tm canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .tm canvas:active { cursor: grabbing; }
 .tm canvas:focus-visible { outline: 2px solid var(--dk-focus); outline-offset: -2px; }
-.tm-pins { position: absolute; inset: 0; pointer-events: none; }
 .tm-pin {
   position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 8px; pointer-events: auto;
   background: var(--dk-lcd-bg); color: var(--dk-lcd-ink); font: 700 12.5px/26px var(--dk-f-cond); text-align: center; letter-spacing: .02em;
   text-shadow: 0 0 6px rgba(255, 140, 40, .6); box-shadow: 0 0 0 2px var(--dk-map-pin-ring), 0 6px 12px -4px rgba(0, 0, 0, .5);
-  transition: opacity .3s, background .2s, color .2s, scale .25s var(--dk-spring);
+  min-height: 0; padding: 0;
+  transition: opacity .3s, background .2s, color .2s, width .25s var(--dk-spring), height .25s var(--dk-spring), line-height .25s var(--dk-spring);
 }
-.tm-pin.is-on { background: var(--dk-amber); color: var(--dk-amber-ink); text-shadow: none; scale: 1.22; z-index: 2; }
+/* Bigger by size, not `scale`: MapLibre positions markers with `transform`, and `scale` would multiply that offset */
+.tm-pin.is-on { background: var(--dk-amber); color: var(--dk-amber-ink); text-shadow: none; width: 32px; height: 32px; line-height: 32px; font-size: 14px; z-index: 2; }
+.tm-pin::after { content: ""; position: absolute; inset: -9px; }
 .tm-ctrl { position: absolute; right: 10px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
 .tm-btn, .tm-fit {
   display: grid; place-items: center; background: var(--dk-glass-hi); color: var(--dk-ink);
@@ -167,3 +169,18 @@
 .tp-where-done { margin: 0; }
 .tp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; border-radius: 16px; overflow: hidden; }
 .tp-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+
+/* Trip map on MapLibre (street map) */
+.tm-gl { position: absolute; inset: 0; }
+.tm .maplibregl-marker.tm-pin { margin: 0; cursor: pointer; }
+.tm.is-picking { box-shadow: inset 0 0 0 2px var(--dk-amber); }
+.tm-pickhint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 3; padding: 7px 12px; border-radius: 999px; background: var(--dk-amber); color: var(--dk-amber-ink); font: 600 12.5px/1 var(--dk-f-ui); pointer-events: none; white-space: nowrap; }
+.tm-fail { position: absolute; inset: auto 12px 56px 12px; z-index: 3; padding: 10px 12px; border-radius: 12px; background: rgba(10, 8, 7, .8); color: var(--dk-ink); font: 500 12.5px/1.4 var(--dk-f-ui); }
+.tm .maplibregl-ctrl-attrib { background: rgba(10, 8, 7, .6) !important; color: rgba(255, 247, 238, .7); font-size: 10px; }
+.tm .maplibregl-ctrl-attrib a { color: rgba(255, 247, 238, .85); }
+.tm .maplibregl-ctrl-bottom-right { bottom: 52px; }
+.tp-pinrow { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 12px 4px; }
+.tp-pinbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--dk-field); color: var(--dk-ink); font: 600 12.5px/1 var(--dk-f-ui); }
+.tp-pinbtn svg { width: 14px; height: 14px; color: var(--dk-amber); }
+.tp-pinbtn.is-on { background: var(--dk-amber); color: var(--dk-amber-ink); }
+.tp-pinbtn.is-on svg { color: currentColor; }

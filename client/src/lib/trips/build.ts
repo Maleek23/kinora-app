@@ -203,7 +203,10 @@ export function buildZoneTrips(photos: ZonePhoto[], home: string[]): Trip[] {
 }
 
 /** A trip with a place the person named: one stop per day at that city, so the map and cards work. */
-export function placeTrip(t: Trip, c: { n: string; c: string; lat: number; lng: number }): Trip {
-  const places: Place[] = t.days.map((d) => ({ lat: c.lat, lng: c.lng, start: `${d.day}T00:00:00`, end: `${d.day}T23:59:59`, day: d.day, ids: d.ids, name: c.n, country: c.c }));
+export function placeTrip(t: Trip, c: { n: string; c: string; lat: number; lng: number }, pins: Record<string, { lat: number; lng: number }> = {}): Trip {
+  const places: Place[] = t.days.map((d) => {
+    const pin = pins[d.day];
+    return { lat: pin?.lat ?? c.lat, lng: pin?.lng ?? c.lng, start: `${d.day}T00:00:00`, end: `${d.day}T23:59:59`, day: d.day, ids: d.ids, name: pin ? `${c.n} · pinned` : c.n, country: c.c };
+  });
   return { ...t, title: c.n, sub: c.c, places, days: t.days.map((d, i) => ({ ...d, places: [i] })) };
 }
