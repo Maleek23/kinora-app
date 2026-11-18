@@ -198,7 +198,7 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
       "Everything in Plus",
       "65³ LUTs, log and DaVinci Wide Gamut exports, .dctl",
       "Resolve node kit, Resolve & DJI and Cine Print packs included",
-      "Check and Repair tools, batch export",
+      "Check and Repair tools",
       "Unlimited video length and saved LUTs",
       "Log capture in the iPhone app",
     ],

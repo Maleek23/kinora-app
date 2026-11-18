@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Film, Image as ImageIcon, Clapperboard, Images } from "lucide-react";
 import { canvasPng, drawContactSheet, renderRoll, revealVideo, type RevealFrame, type RevealMeta, type SheetSize } from "@/lib/lab/rollreveal";
-import { deliverFiles, exportMany } from "@/lib/lab/batch";
+import { choiceForTier, deliverFiles, exportMany } from "@/lib/lab/batch";
+import { loadPhotoChoice } from "@/lib/lab/photoexport";
 import { useAuth } from "@/hooks/use-auth";
-import { batchGate } from "@shared/tiers";
-import { ExportPaywall } from "@/components/shop/ExportPaywall";
 import { siteOrigin } from "@/lib/native/platform";
 import { lookCode } from "./develop/film";
 import { LOOKS } from "@/lib/lab/pipeline";
@@ -113,7 +112,6 @@ export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Dat
  */
 function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }) {
   const { user } = useAuth();
-  const [paywall, setPaywall] = useState(false);
   const [busy, setBusy] = useState<null | string>(null);
   const [pct, setPct] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
@@ -138,10 +136,9 @@ function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }
   };
   /** Every frame as its own full-quality file (each with its own edit, crop, grain and halation). */
   const photos = async () => {
-    if (batchGate(user?.tier)) { setPaywall(true); return; }
     setBusy("photos"); setMsg(null); setPct(0);
     try {
-      const { files, skipped } = await exportMany(frames, p => setPct(Math.round(((p.index + p.fraction) / Math.max(1, p.total)) * 100)));
+      const { files, skipped } = await exportMany(frames, p => setPct(Math.round(((p.index + p.fraction) / Math.max(1, p.total)) * 100)), choiceForTier(loadPhotoChoice(), user?.tier));
       if (!files.length) { setMsg("No photos on this roll to save."); return; }
       const how = await deliverFiles(files, meta.rollName);
       setMsg(`${files.length} photo${files.length === 1 ? "" : "s"} ${how === "shared" ? "shared" : "saved"}${skipped.length ? `; ${skipped.length} skipped (videos export from Develop)` : ""}.`);
@@ -178,7 +175,6 @@ function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }
       </div>
       {busy && <p role="status" className="mt-2 font-mono text-xs text-amber-300/90">{busy === "video" ? "Developing the reveal" : busy === "photos" ? "Exporting the photos" : "Laying out the sheet"} · {pct}%</p>}
       {msg && !busy && <p role="status" className="mt-2 text-xs text-white/70">{msg}</p>}
-      <ExportPaywall gate={paywall ? batchGate(user?.tier) : null} onClose={() => setPaywall(false)} />
     </section>
   );
 }

@@ -11,6 +11,7 @@ import { estimateSceneKelvin } from "./filmbalance";
 import { SkinMeter, skinSettings, sourceLut } from "./skin";
 import { frameSeed, textureState } from "./texture";
 import { FORMAT_INFO, exportPhoto, fileSuffix, loadPhotoChoice, type PhotoChoice } from "./photoexport";
+import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
 
 const KEY = "kinora.copiedEdit.v1";
 
@@ -147,6 +148,19 @@ export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExpo
     }
   }
   return { files, skipped };
+}
+
+/**
+ * Exporting several photos is open to every plan; each photo keeps the plan's
+ * own limits, exactly as if it were exported on its own from Develop:
+ * Free is held to its long edge (2048 px) and 8-bit.
+ */
+export function choiceForTier(c: PhotoChoice, tier: string | null | undefined): PhotoChoice {
+  const t = TIER_CONFIG[normalizeTier(tier)];
+  let out = c;
+  if (t.maxExportLongEdge > 0 && !(c.size === "long2048" || c.size === "long1080")) out = { ...out, size: t.maxExportLongEdge >= 2048 ? "long2048" : "long1080" };
+  if (!t.deepExport && out.depth === 16) out = { ...out, depth: 8 };
+  return out;
 }
 
 /** Share the files (iOS share sheet saves them to Photos), or download them one by one. */
