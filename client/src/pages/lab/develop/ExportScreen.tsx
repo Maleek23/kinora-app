@@ -190,7 +190,7 @@ export function ExportScreen({
             <p className="dk-flabel">Size</p>
             <Seg name="Size" value={["original", "long4096", "long2048", "long1080"].includes(photo.size) ? photo.size : "original"} onChange={v => setPhotoChoice({ size: v as SizeId })}
               options={[["original", <>Full{plan.maxExportLongEdge > 0 && <span className="dk-pro">Plus</span>}</>], ["long4096", <>4096{plan.maxExportLongEdge > 0 && plan.maxExportLongEdge < 4096 && <span className="dk-pro">Plus</span>}</>], ["long2048", "2048"], ["long1080", "1080"]]} />
-            <p className="dk-fine">Long edge in pixels. 2048 suits Instagram; 1080 suits messages and stories.{plan.maxExportLongEdge > 0 && " Every look and tool is free to edit with; full size comes with Plus."}</p>
+            <p className="dk-fine">Long edge in pixels. 2048 suits Instagram; 1080 suits messages and stories.</p>
           </div>
           <div className="dk-exrow">
             <p className="dk-flabel">Format</p>

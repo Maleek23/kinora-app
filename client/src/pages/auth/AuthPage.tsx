@@ -249,7 +249,7 @@ export default function AuthPage() {
             <h2 className="studio-kicker">Included</h2>
             <ul className="auth-lines">
               <li>Every look and tool to edit with</li>
-              <li>Photo export up to 2K</li>
+              <li>Full-resolution photo and video export</li>
               <li>3 LUTs a month (33³ .cube)</li>
               <li>Photos stay on your device</li>
             </ul>

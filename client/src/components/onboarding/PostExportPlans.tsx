@@ -90,7 +90,7 @@ export function PostExportPlans() {
         <SheetHeader className="text-left">
           <SheetTitle>Exported. Keep developing?</SheetTitle>
           <SheetDescription id="plans-sheet-desc">
-            Free stays free. Plus opens every look and full-resolution exports; Pro adds log and Resolve exports and both LUT packs.
+            Free stays free, at full resolution. Plus adds unlimited LUTs and Look Lab; Pro adds log and Resolve exports and both LUT packs.
           </SheetDescription>
         </SheetHeader>
         <div className="mt-4 grid gap-3">

@@ -39,15 +39,12 @@ const BACKDROP = "/media/landing/src-lamp-1280.webp";
 
 type Cell = string | boolean;
 const lim = (n: number, unit = "") => (n < 0 ? "∞" : `${n}${unit}`);
-const secs = (s: number) => (s < 0 ? "No limit" : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
 const ROWS: [string, (t: TierLimits) => Cell][] = [
   ["Every look and tool in Develop", () => true],
-  ["Photo export", (t) => (t.maxExportLongEdge ? `${Math.round(t.maxExportLongEdge / 1024)}K` : "Full")],
-  ["16-bit TIFF and tiled", (t) => t.deepExport],
+  ["Full-resolution, 16-bit photo export", (t) => !t.maxExportLongEdge && t.deepExport],
   ["LUTs a month", (t) => lim(t.monthlyLuts)],
   ["Look Lab looks a month", (t) => lim(t.lookLabPerMonth)],
-  ["Video export length", (t) => secs(t.videoMaxSeconds)],
-  ["4K video", (t) => t.video4k],
+  ["Video export, any length, 4K", (t) => t.videoMaxSeconds < 0 && t.video4k],
   ["LUT formats", (t) => (t.formats.length === 1 ? ".cube" : t.formats.length < 6 ? t.formats.map((f) => "." + f).join(" ") : "All 6")],
   ["65-point LUTs", (t) => t.gridSizes.includes(65)],
   ["Log and DaVinci Wide Gamut", (t) => t.logExports],
@@ -57,12 +54,12 @@ const ROWS: [string, (t: TierLimits) => Cell][] = [
 ];
 
 const WHY: Record<string, string> = {
-  export: "Your edit is ready. Plus exports it at full resolution, with unlimited LUTs; Pro adds 65-point and log LUTs.",
+  export: "Your edit is ready. Plus makes unlimited LUTs; Pro adds 65-point and log LUTs.",
   exportpro: "65-point LUTs and log exports are part of Pro.",
   luttools: "65-point LUTs and the Check and Repair tools are part of Pro.",
   packs: "Pro includes both LUT packs.",
   looklab: "Plus makes as many Look Lab looks as you like.",
-  look: "Plus opens every look at full size.",
+  look: "Every look exports at full size on every plan. Plus adds unlimited LUTs and Look Lab.",
 };
 const PRO_FIRST = new Set(["exportpro", "luttools", "packs"]);
 
@@ -292,7 +289,7 @@ export default function Upgrade() {
                     <small>{id === "free" ? "forever" : yearly ? "a year" : "a month"}</small>
                   </span>
                 </span>
-                <span className="pw-tag">{id === "free" ? "Try it all on your own photos" : id === "plus" ? "Every look, full size, as many LUTs as you like" : "For log footage and DaVinci Resolve"}</span>
+                <span className="pw-tag">{id === "free" ? "Every look, full-quality photo and video export" : id === "plus" ? "As many LUTs and Look Lab looks as you like" : "For log footage and DaVinci Resolve"}</span>
                 {id !== "free" && (
                   <span className="pw-pnote" data-testid={`price-note-${id}`}>
                     {yearly ? `${money(+(p.priceYearly / 12).toFixed(2))} a month, billed yearly · save ${annualSavingPercent(id)}%` : `or ${money(p.priceYearly)} a year`}

@@ -153,7 +153,7 @@ export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExpo
 /**
  * Exporting several photos is open to every plan; each photo keeps the plan's
  * own limits, exactly as if it were exported on its own from Develop:
- * Free is held to its long edge (2048 px) and 8-bit.
+ * (Today every plan exports full resolution and 16-bit, so nothing is held back.)
  */
 export function choiceForTier(c: PhotoChoice, tier: string | null | undefined): PhotoChoice {
   const t = TIER_CONFIG[normalizeTier(tier)];
