@@ -29,8 +29,10 @@ export interface SharedRoll {
   /** Set when the host develops it early (or it's marked developed). */
   developedAt: number | null;
   createdAt: number;
+  /** When the "it developed" emails went out (set before sending, so they go once). */
+  notifiedAt?: number | null;
 }
-export interface RollMember { rollId: string; userId: number; joinedAt: number }
+export interface RollMember { rollId: string; userId: number; joinedAt: number; /** When they first opened the developed roll. */ seenDevelopedAt?: number | null }
 export interface RollFrame { id: string; rollId: string; userId: number; key: string; width: number; height: number; createdAt: number }
 
 export const ROLL_SIZES = [12, 24, 36] as const;
@@ -74,6 +76,12 @@ export interface RollStore {
   removeFrame(id: string): Promise<void>;
   /** Account deletion: rolls they host (whole), their memberships and frames. Returns media keys. */
   detachUser(userId: number): Promise<string[]>;
+  /** They opened the developed roll (first time only is kept). */
+  markSeen(rollId: string, userId: number, at: number): Promise<void>;
+  /** Claims the roll's develop notice: true for exactly one caller, ever. */
+  claimNotify(rollId: string, at: number): Promise<boolean>;
+  /** Developed rolls (since `since`) whose notice hasn't gone out. */
+  dueForNotify(now: number, since: number): Promise<SharedRoll[]>;
 }
 
 // ---------------------------------------------------------------- file store
@@ -124,6 +132,19 @@ class FileRolls implements RollStore {
     for (const m of this.d.members.filter((x) => x.userId === userId)) keys.push(...(await this.removeMember(m.rollId, userId)));
     return keys;
   }
+  async markSeen(rollId: string, userId: number, at: number) {
+    const m = this.d.members.find((x) => x.rollId === rollId && x.userId === userId);
+    if (m && !m.seenDevelopedAt) { m.seenDevelopedAt = at; this.f.save(); }
+  }
+  async claimNotify(rollId: string, at: number) {
+    const r = this.d.rolls.find((x) => x.id === rollId);
+    if (!r || r.notifiedAt) return false;
+    r.notifiedAt = at; this.f.save(true);
+    return true;
+  }
+  async dueForNotify(now: number, since: number) {
+    return this.d.rolls.filter((r) => !r.notifiedAt && isDeveloped(r, now) && (developTime(r) ?? 0) >= since);
+  }
 }
 
 // ---------------------------------------------------------------- Postgres store
@@ -131,6 +152,7 @@ class FileRolls implements RollStore {
 const toRoll = (x: Record<string, unknown>): SharedRoll => ({
   id: String(x.id), code: String(x.code), ownerId: Number(x.owner_id), name: String(x.name), look: String(x.look), size: Number(x.size),
   developAt: x.develop_at == null ? null : Number(x.develop_at), developedAt: x.developed_at == null ? null : Number(x.developed_at), createdAt: Number(x.created_at),
+  notifiedAt: x.notified_at == null ? null : Number(x.notified_at),
 });
 const toFrame = (x: Record<string, unknown>): RollFrame => ({
   id: String(x.id), rollId: String(x.roll_id), userId: Number(x.user_id), key: String(x.key), width: Number(x.width), height: Number(x.height), createdAt: Number(x.created_at),
@@ -145,6 +167,8 @@ class DbRolls implements RollStore {
       await db.execute(sql`CREATE INDEX IF NOT EXISTS shared_roll_members_user ON shared_roll_members (user_id)`);
       await db.execute(sql`CREATE TABLE IF NOT EXISTS shared_roll_frames (id text PRIMARY KEY, roll_id text NOT NULL, user_id integer NOT NULL, key text NOT NULL, width integer NOT NULL, height integer NOT NULL, created_at bigint NOT NULL)`);
       await db.execute(sql`CREATE INDEX IF NOT EXISTS shared_roll_frames_roll ON shared_roll_frames (roll_id, created_at)`);
+      await db.execute(sql`ALTER TABLE shared_rolls ADD COLUMN IF NOT EXISTS notified_at bigint`);
+      await db.execute(sql`ALTER TABLE shared_roll_members ADD COLUMN IF NOT EXISTS seen_developed_at bigint`);
     })());
   }
   async create(r: SharedRoll) {
@@ -166,7 +190,7 @@ class DbRolls implements RollStore {
   }
   async members(rollId: string) {
     await this.ensure();
-    return rowsOf(await db.execute(sql`SELECT * FROM shared_roll_members WHERE roll_id = ${rollId} ORDER BY joined_at`)).map((x) => ({ rollId: String(x.roll_id), userId: Number(x.user_id), joinedAt: Number(x.joined_at) }));
+    return rowsOf(await db.execute(sql`SELECT * FROM shared_roll_members WHERE roll_id = ${rollId} ORDER BY joined_at`)).map((x) => ({ rollId: String(x.roll_id), userId: Number(x.user_id), joinedAt: Number(x.joined_at), seenDevelopedAt: x.seen_developed_at == null ? null : Number(x.seen_developed_at) }));
   }
   async isMember(rollId: string, userId: number) { await this.ensure(); return rowsOf(await db.execute(sql`SELECT 1 FROM shared_roll_members WHERE roll_id = ${rollId} AND user_id = ${userId}`)).length > 0; }
   async addMember(rollId: string, userId: number) { await this.ensure(); await db.execute(sql`INSERT INTO shared_roll_members (roll_id, user_id, joined_at) VALUES (${rollId}, ${userId}, ${Date.now()}) ON CONFLICT DO NOTHING`); }
@@ -201,6 +225,20 @@ class DbRolls implements RollStore {
     for (const x of mine) keys.push(...(await this.removeMember(String(x.roll_id), userId)));
     keys.push(...rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE user_id = ${userId} RETURNING key`)).map((x) => String(x.key)));
     return keys;
+  }
+  async markSeen(rollId: string, userId: number, at: number) {
+    await this.ensure();
+    await db.execute(sql`UPDATE shared_roll_members SET seen_developed_at = ${at} WHERE roll_id = ${rollId} AND user_id = ${userId} AND seen_developed_at IS NULL`);
+  }
+  async claimNotify(rollId: string, at: number) {
+    await this.ensure();
+    return rowsOf(await db.execute(sql`UPDATE shared_rolls SET notified_at = ${at} WHERE id = ${rollId} AND notified_at IS NULL RETURNING id`)).length > 0;
+  }
+  async dueForNotify(now: number, since: number) {
+    await this.ensure();
+    return rowsOf(await db.execute(sql`SELECT * FROM shared_rolls WHERE notified_at IS NULL
+      AND ((developed_at IS NOT NULL AND developed_at >= ${since}) OR (developed_at IS NULL AND develop_at IS NOT NULL AND develop_at <= ${now} AND develop_at >= ${since}))
+      ORDER BY created_at LIMIT 100`)).map(toRoll);
   }
 }
 

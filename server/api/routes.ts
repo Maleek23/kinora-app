@@ -32,6 +32,7 @@ import { registerAdminGovernance } from "../features/admin/governance";
 import { registerAppleRoutes } from "../features/commerce/apple";
 import { detachCommunityUser, registerCommunityRoutes } from "../features/community/routes";
 import { detachRollUser, registerRollRoutes } from "../features/rolls/routes";
+import { startRollNotifier } from "../features/rolls/notify";
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
 import { registerEmailSequenceRoutes, startEmailWorker } from "../features/email/sequences";
@@ -124,6 +125,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Sequence emails (waitlist, beta, pack buyers, nudges): unsubscribe, the cron route, the worker
   registerEmailSequenceRoutes(app);
   startEmailWorker();
+  startRollNotifier();
 
   // Get usage statistics for current user
   app.get("/api/usage", requireAuth, async (req, res) => {

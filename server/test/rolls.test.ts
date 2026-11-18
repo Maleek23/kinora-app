@@ -186,3 +186,66 @@ test("leave, host removes someone, frame removal, delete, account deletion", asy
   const { rollStore } = await import("../features/rolls/store");
   assert.equal(await rollStore.get(r3.id), null);
 });
+
+test("develop notices: once per roll, never to the host who developed it, skip unsubscribed; seen and myFrames", async () => {
+  const { setRollMailer, notifyDeveloped } = await import("../features/rolls/notify");
+  const { rollStore } = await import("../features/rolls/store");
+  const { emailStore } = await import("../features/email/sendStore");
+  const sent: { to: string; subject: string; url: string; frames: number; people: number }[] = [];
+  setRollMailer(async (to, o) => { sent.push({ to, subject: o.rollName, url: o.url, frames: o.frames, people: o.people }); return { sent: true }; });
+  try {
+    const host = await person("n-host@example.test"), a = await person("n-a@example.test"), b = await person("n-b@example.test");
+    await emailStore.suppress("n-b@example.test", "unsubscribed");
+    const { body: r } = await host("POST", "/api/rolls", { name: "Notice me", look: "kinora-k1", size: 12, developAt: later() });
+    for (const c of [a, b]) await c("POST", `/api/rolls/invite/${r.code}/join`);
+    await frames(a, r.id, 2); await frames(host, r.id, 1);
+
+    const before = (await a("GET", "/api/rolls")).body.rolls[0];
+    assert.equal(before.myFrames, 2); assert.equal(before.unseen, false, "not developed yet");
+    assert.equal((await b("GET", "/api/rolls")).body.rolls[0].myFrames, 0);
+
+    await host("POST", `/api/rolls/${r.id}/develop`);
+    await new Promise((res) => setTimeout(res, 100)); // the notice goes out after the response
+    assert.deepEqual(sent.map((s) => s.to), ["n-a@example.test"], "not the host (it was them), not the unsubscribed friend");
+    assert.equal(sent[0].frames, 3); assert.equal(sent[0].people, 3);
+    assert.match(sent[0].url, new RegExp(`/rolls/${r.id}$`));
+
+    // A second notice (another server, a sweep) does nothing
+    const again = await notifyDeveloped((await rollStore.get(r.id))!);
+    assert.equal(again.claimed, false); assert.equal(sent.length, 1);
+
+    // Unseen until they open it; the host's own view counts too
+    assert.equal((await a("GET", "/api/rolls")).body.rolls[0].unseen, true);
+    await a("GET", `/api/rolls/${r.id}`);
+    assert.equal((await a("GET", "/api/rolls")).body.rolls[0].unseen, false);
+    assert.equal((await b("GET", "/api/rolls")).body.rolls[0].unseen, true);
+  } finally { setRollMailer(null); }
+});
+
+test("the sweep announces timed rolls once their time passes, everyone included; old rolls stay quiet", async () => {
+  const { setRollMailer, sweepDevelopedRolls } = await import("../features/rolls/notify");
+  const { rollStore } = await import("../features/rolls/store");
+  const sent: string[] = [];
+  setRollMailer(async (to) => { sent.push(to); return { sent: true }; });
+  try {
+    const host = await person("s-host@example.test"), a = await person("s-a@example.test");
+    const { body: r } = await host("POST", "/api/rolls", { name: "Overnight", look: "kinora-k1", size: 12, developAt: later() });
+    await a("POST", `/api/rolls/invite/${r.code}/join`);
+    await frames(a, r.id, 1);
+    const other = await person("s-old@example.test");
+    const made = await other("POST", "/api/rolls", { name: "Old", look: "kinora-k1", size: 12, developAt: later() });
+    assert.equal(made.status, 201); const old = made.body;
+
+    const now = Date.now();
+    assert.equal((await sweepDevelopedRolls(now)).rolls, 0, "nothing due yet");
+    // Time passes: one roll developed a minute ago, the other two days ago (before this feature, say)
+    await rollStore.update({ ...(await rollStore.get(r.id))!, developAt: now - 60_000 });
+    await rollStore.update({ ...(await rollStore.get(old.id))!, developAt: now - 2 * 86400000 });
+
+    assert.equal((await sweepDevelopedRolls(now)).rolls, 1);
+    assert.deepEqual(sent.sort(), ["s-a@example.test", "s-host@example.test"]);
+    assert.equal((await sweepDevelopedRolls(now + 60_000)).rolls, 0, "announced once");
+    assert.equal(sent.length, 2, "the two-day-old roll is never emailed");
+    assert.equal((await rollStore.get(old.id))!.notifiedAt ?? null, null);
+  } finally { setRollMailer(null); }
+});
