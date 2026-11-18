@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import multer from "multer";
+import sharp from "sharp";
 import rateLimit from "express-rate-limit";
 import type { User } from "@shared/schema";
 import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
@@ -12,7 +13,7 @@ import { communityStore } from "../community/store";
 import { media, validKey } from "../community/media";
 import { prep } from "../community/routes";
 import { notifyDeveloped } from "./notify";
-import { rollStore as rs, isDeveloped, developTime, newRollId, newFrameId, newInviteCode, ROLL_SIZES, MAX_MEMBERS, type SharedRoll, type RollFrame } from "./store";
+import { frameKeys, rollStore as rs, isDeveloped, developTime, newRollId, newFrameId, newInviteCode, ROLL_SIZES, MAX_MEMBERS, type SharedRoll, type RollFrame } from "./store";
 
 /**
  * Shared rolls API.
@@ -98,7 +99,16 @@ async function memberRoll(req: Request, res: Response): Promise<SharedRoll | nul
 const frameDto = (r: SharedRoll, f: RollFrame, viewer: User) => ({
   id: f.id, by: f.userId, mine: f.userId === viewer.id, width: f.width, height: f.height, createdAt: f.createdAt,
   url: `/api/rolls/${r.id}/frames/${f.id}/image`,
+  /** The grid's small copy (falls back to the full frame for frames added before thumbnails). */
+  thumb: `/api/rolls/${r.id}/frames/${f.id}/image?size=thumb`,
 });
+
+/** Long edge of the grid copy: sharp on a phone's 2-3x screen at about 160 px wide. */
+export const THUMB_EDGE = 480;
+/** The roll grid's copy of a frame: about a tenth of the bytes of the full one. */
+export async function thumbOf(fullJpeg: Buffer): Promise<Buffer> {
+  return sharp(fullJpeg).resize(THUMB_EDGE, THUMB_EDGE, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 74, mozjpeg: true }).toBuffer();
+}
 
 export function registerRollRoutes(app: Express) {
   app.post("/api/rolls", requireAuth, actLimiter, async (req, res) => {
@@ -187,10 +197,11 @@ export function registerRollRoutes(app: Express) {
     for (const file of files) {
       let img;
       try { img = await prep(file.buffer, FRAME_EDGE); } catch { bad++; continue; }
-      const key = `${randomBytes(16).toString("hex")}.jpg`;
-      const frame: RollFrame = { id: newFrameId(), rollId: r.id, userId: u.id, key, width: img.width, height: img.height, createdAt: Date.now() };
+      const key = `${randomBytes(16).toString("hex")}.jpg`, thumbKey = `${randomBytes(16).toString("hex")}.jpg`;
+      const frame: RollFrame = { id: newFrameId(), rollId: r.id, userId: u.id, key, thumbKey, width: img.width, height: img.height, createdAt: Date.now() };
       await media().put(key, img.data, "image/jpeg");
-      if (!(await rs.addFrame(frame, r.size))) { await media().remove(key); full = true; break; }
+      await media().put(thumbKey, await thumbOf(img.data), "image/jpeg");
+      if (!(await rs.addFrame(frame, r.size))) { for (const k of frameKeys(frame)) await media().remove(k); full = true; break; }
       added.push(frame.id);
     }
     const exposed = await rs.frameCount(r.id);
@@ -205,7 +216,7 @@ export function registerRollRoutes(app: Express) {
     if (!f || f.rollId !== r.id) return res.status(404).json({ error: "That frame isn't on this roll." });
     if (f.userId !== u.id && r.ownerId !== u.id) return res.status(403).json({ error: "Only the person who shot it, or the host, can remove a frame." });
     await rs.removeFrame(f.id);
-    await media().remove(f.key).catch(() => undefined);
+    for (const k of frameKeys(f)) await media().remove(k).catch(() => undefined);
     res.json({ ok: true });
   });
 
@@ -225,9 +236,10 @@ export function registerRollRoutes(app: Express) {
     const r = await memberRoll(req, res); if (!r) return;
     const u = viewerOf(req);
     if (r.ownerId === u.id) return res.status(400).json({ error: "You're hosting this roll: delete it instead." });
+    const removed = (await rs.frames(r.id)).filter((f) => f.userId === u.id).length;
     const keys = await rs.removeMember(r.id, u.id);
     for (const k of keys) await media().remove(k).catch(() => undefined);
-    res.json({ ok: true, removedFrames: keys.length });
+    res.json({ ok: true, removedFrames: removed });
   });
 
   app.delete("/api/rolls/:id/members/:userId", requireAuth, actLimiter, async (req, res) => {
@@ -237,9 +249,10 @@ export function registerRollRoutes(app: Express) {
     const who = Number(req.params.userId);
     if (who === u.id) return res.status(400).json({ error: "You're the host: delete the roll instead." });
     if (!(await rs.isMember(r.id, who))) return res.status(404).json({ error: "They're not in this roll." });
+    const removed = (await rs.frames(r.id)).filter((f) => f.userId === who).length;
     const keys = await rs.removeMember(r.id, who);
     for (const k of keys) await media().remove(k).catch(() => undefined);
-    res.json({ ok: true, removedFrames: keys.length });
+    res.json({ ok: true, removedFrames: removed });
   });
 
   app.delete("/api/rolls/:id", requireAuth, actLimiter, async (req, res) => {
@@ -255,8 +268,10 @@ export function registerRollRoutes(app: Express) {
     const f = await rs.getFrame(String(req.params.frameId));
     if (!f || f.rollId !== r.id || !validKey(f.key)) return res.status(404).json({ error: "No such frame." });
     if (!isDeveloped(r)) return res.status(403).json({ error: "The roll hasn't developed yet." });
+    // ?size=thumb: the grid's small copy when there is one (older frames only have the full one)
+    const key = req.query.size === "thumb" && f.thumbKey && validKey(f.thumbKey) ? f.thumbKey : f.key;
     try {
-      const m = await media().get(f.key);
+      const m = await media().get(key);
       if (!m) return res.status(404).json({ error: "That frame is gone." });
       res.setHeader("Content-Type", m.type);
       res.setHeader("Cache-Control", "private, max-age=86400");

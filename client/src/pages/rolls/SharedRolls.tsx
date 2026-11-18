@@ -472,7 +472,24 @@ function Developed({ roll, onChange }: { roll: RollDetail; onChange: () => Promi
   const byName = useMemo(() => new Map(roll.people.map((p, i) => [p.id, personLabel(p, i)])), [roll.people]);
   const key = roll.frames.map((f) => f.id).join("|");
 
-  // Fetch each frame once, then render it through the roll's look on this device
+  // The grid uses each frame's small copy (about a tenth of the bytes), rendered through the roll's look on this device.
+  // Full frames are fetched only when someone saves, shares or opens one in Develop.
+  const fullCache = useRef(new Map<string, Blob>());
+  const fullItem = useCallback(async (f: RollDetail["frames"][number], n: number): Promise<GalleryItem> => {
+    let blob = fullCache.current.get(f.id);
+    if (!blob) {
+      const r = await fetch(mediaUrl(f.url), { credentials: "include" });
+      if (!r.ok) throw new Error("Couldn't load a frame. Try again.");
+      blob = await r.blob(); fullCache.current.set(f.id, blob);
+    }
+    return { id: `sr-${f.id}`, name: `${roll.name} ${n}`, created: f.createdAt, blob, params, rollName: roll.name };
+  }, [roll.name, params]);
+  const fullItems = useCallback(async () => {
+    const out: GalleryItem[] = [];
+    for (const [i, f] of roll.frames.entries()) out.push(await fullItem(f, i + 1));
+    return out;
+  }, [roll.frames, fullItem]);
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -480,7 +497,7 @@ function Developed({ roll, onChange }: { roll: RollDetail; onChange: () => Promi
       for (const f of roll.frames) {
         if (!alive) return;
         try {
-          const r = await fetch(mediaUrl(f.url), { credentials: "include" });
+          const r = await fetch(mediaUrl(f.thumb ?? f.url), { credentials: "include" });
           if (!r.ok) continue;
           const blob = await r.blob();
           const it: GalleryItem = { id: `sr-${f.id}`, name: `${roll.name} ${out.length + 1}`, created: f.createdAt, blob, params, rollName: roll.name };
@@ -495,13 +512,21 @@ function Developed({ roll, onChange }: { roll: RollDetail; onChange: () => Promi
     return () => { alive = false; };
   }, [key, params]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openInDevelop = async (it: GalleryItem) => {
-    await gallery.put({ ...it, rollName: undefined });
-    navigate(`/lab?photo=${encodeURIComponent(it.id)}`);
+  const openInDevelop = async (i: number) => {
+    try {
+      setMsg("Getting the full photo…");
+      const it = await fullItem(roll.frames[i], i + 1);
+      await gallery.put({ ...it, rollName: undefined });
+      navigate(`/lab?photo=${encodeURIComponent(it.id)}`);
+    } catch (e) { setMsg((e as Error).message); }
   };
   const saveAll = async () => {
-    for (const it of items) await gallery.put({ ...it, rollName: undefined });
-    setMsg(`${items.length} frames added to your Library.`);
+    try {
+      setMsg("Getting the full photos…");
+      const all = await fullItems();
+      for (const it of all) await gallery.put({ ...it, rollName: undefined });
+      setMsg(`${all.length} frames added to your Library.`);
+    } catch (e) { setMsg((e as Error).message); }
   };
   const removeFrame = async (fid: string) => {
     if (!confirm("Remove this frame from the roll for everyone?")) return;
@@ -538,7 +563,7 @@ function Developed({ roll, onChange }: { roll: RollDetail; onChange: () => Promi
           const src = it && thumbs[it.id];
           return (
             <div key={f.id} className="group relative flex flex-col gap-1">
-              <button type="button" disabled={!it} onClick={() => it && openInDevelop(it)} aria-label={`Open frame ${i + 1} in Develop`} className="relative block aspect-[3/2] overflow-hidden rounded-[3px] bg-white/5">
+              <button type="button" disabled={!it} onClick={() => openInDevelop(i)} aria-label={`Open frame ${i + 1} in Develop`} className="relative block aspect-[3/2] overflow-hidden rounded-[3px] bg-white/5">
                 {src ? <img src={src} alt="" className="h-full w-full object-cover" draggable={false} /> : <span className="absolute inset-0 animate-pulse bg-gradient-to-b from-[#3a2214] to-[#1c120c]" aria-hidden />}
               </button>
               <span className="flex items-center justify-between font-mono text-[10px] tracking-wider">
@@ -554,7 +579,7 @@ function Developed({ roll, onChange }: { roll: RollDetail; onChange: () => Promi
       </div>
 
       {items.length > 0 && items.length === roll.frames.length && (<>
-        <div className="-mx-[max(16px,env(safe-area-inset-left))]"><RollShare frames={items} meta={meta} /></div>
+        <div className="-mx-[max(16px,env(safe-area-inset-left))]"><RollShare frames={items} meta={meta} resolve={fullItems} /></div>
         <button type="button" onClick={saveAll} className="rounded-[10px] bg-white/[0.08] py-3 text-sm" data-testid="roll-to-library">Add every frame to my Library</button>
       </>)}
       {msg && <p role="status" className="text-center text-xs text-white/70">{msg}</p>}
