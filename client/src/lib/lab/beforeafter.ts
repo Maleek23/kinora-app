@@ -321,7 +321,7 @@ export interface BAExportCommon {
 export interface BAResult { blob: Blob; ext: "mp4" | "webm"; w: number; h: number; notice?: string }
 
 /** H.264 MP4 where possible, else VP9 WebM, at the quality preset chosen for video export (Standard by default). */
-async function pickCodec(mb: typeof import("mediabunny"), w: number, h: number, fps = 30) {
+export async function pickCodec(mb: typeof import("mediabunny"), w: number, h: number, fps = 30) {
   const q = loadVideoChoice().quality;
   let bitrate = videoBitrate(w, h, fps, q, "avc");
   if (await mb.canEncodeVideo("avc", { width: w, height: h, bitrate })) return { codec: "avc" as const, ext: "mp4" as const, bitrate, format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }) };

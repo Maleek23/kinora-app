@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Film } from "lucide-react";
+import { ArrowLeft, Film, Image as ImageIcon, Clapperboard } from "lucide-react";
+import { canvasPng, drawContactSheet, renderRoll, revealVideo, type RevealFrame, type RevealMeta, type SheetSize } from "@/lib/lab/rollreveal";
+import { deliverFiles } from "@/lib/lab/batch";
+import { siteOrigin } from "@/lib/native/platform";
+import { lookCode } from "./develop/film";
 import { LOOKS } from "@/lib/lab/pipeline";
 import type { GalleryItem } from "@/lib/lab/gallery";
 import { renderThumb, toPixels } from "@/lib/lab/looklib";
@@ -70,6 +74,14 @@ export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Dat
         <p className="mt-1 text-center text-sm" data-testid="roll-look">{LOOKS.find(l => l.id === look)?.name ?? "Custom look"}</p>
       </section>
 
+      {frames.some(f => !isVideo(f.blob)) && !stillShooting && (
+        <RollShare frames={frames} meta={{
+          rollName: name, lookName: LOOKS.find(l => l.id === look)?.name ?? "your look", lookCode: lookCode(LOOKS.find(l => l.id === look)?.name),
+          date: new Date(lab?.finishedAt ?? frames[frames.length - 1]?.created ?? now).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+          link: siteOrigin(), total: frames.length,
+        }} />
+      )}
+
       <main className="flex-1 px-[max(16px,env(safe-area-inset-left))] pb-[max(24px,env(safe-area-inset-bottom))] pt-4">
         {frames.length === 0 && <p className="py-16 text-center text-sm text-white/60">No frames on this roll yet.</p>}
         {/* contact sheet: frames on a strip of film with edge numbers */}
@@ -89,5 +101,63 @@ export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Dat
       </main>
       </>)}
     </div>
+  );
+}
+
+/**
+ * Share the roll: a contact sheet (post or story) and a 9:16 develop-reveal
+ * video, made on the device from the roll's own frames.
+ */
+function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }) {
+  const [busy, setBusy] = useState<null | string>(null);
+  const [pct, setPct] = useState(0);
+  const [msg, setMsg] = useState<string | null>(null);
+  const cache = useMemo(() => ({ key: "", frames: null as RevealFrame[] | null }), []);
+  const key = frames.map(f => `${f.id}:${f.params.look}`).join("|");
+  const rendered = async () => {
+    if (cache.key === key && cache.frames) return cache.frames;
+    const r = await renderRoll(frames, f => setPct(Math.round(f * 40)));
+    cache.key = key; cache.frames = r;
+    return r;
+  };
+  const slug = meta.rollName.replace(/[^\w-]+/g, "_").slice(0, 40) || "roll";
+  const sheet = async (size: SheetSize) => {
+    setBusy(size === "post" ? "sheet" : "story"); setMsg(null); setPct(0);
+    try {
+      const r = await rendered();
+      const png = await canvasPng(drawContactSheet(r, meta, size));
+      const how = await deliverFiles([new File([png], `${slug}_contact_sheet_${size}.png`, { type: "image/png" })], meta.rollName);
+      setMsg(how === "shared" ? "Shared." : "Saved.");
+    } catch (e) { setMsg((e as Error).message || "Couldn't make the contact sheet."); }
+    finally { setBusy(null); }
+  };
+  const video = async () => {
+    setBusy("video"); setMsg(null); setPct(0);
+    try {
+      const r = await rendered();
+      const { blob, ext } = await revealVideo(r, meta, f => setPct(40 + Math.round(f * 60)));
+      const how = await deliverFiles([new File([blob], `${slug}_reveal.${ext}`, { type: blob.type })], meta.rollName);
+      setMsg(how === "shared" ? "Shared." : "Saved.");
+    } catch (e) { setMsg((e as Error).message || "Couldn't make the reveal video."); }
+    finally { setBusy(null); }
+  };
+  return (
+    <section className="mx-[max(16px,env(safe-area-inset-left))] mt-4 rounded-[14px] border border-amber-300/25 bg-amber-300/[0.06] p-3" aria-label="Share the roll" data-testid="roll-share">
+      <p className="text-sm font-medium">Share the roll</p>
+      <p className="mt-0.5 text-xs text-white/60">A contact sheet of every frame, and a vertical video of the roll developing. Made on this device.</p>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <button type="button" disabled={!!busy} onClick={() => sheet("post")} className="flex flex-col items-center gap-1 rounded-[10px] bg-white/[0.06] px-2 py-2.5 text-xs disabled:opacity-50" data-testid="roll-share-sheet">
+          <ImageIcon className="h-5 w-5 text-amber-300" aria-hidden /> Contact sheet
+        </button>
+        <button type="button" disabled={!!busy} onClick={() => sheet("story")} className="flex flex-col items-center gap-1 rounded-[10px] bg-white/[0.06] px-2 py-2.5 text-xs disabled:opacity-50" data-testid="roll-share-story">
+          <ImageIcon className="h-5 w-5 text-amber-300" aria-hidden /> Story sheet
+        </button>
+        <button type="button" disabled={!!busy} onClick={video} className="flex flex-col items-center gap-1 rounded-[10px] bg-white/[0.06] px-2 py-2.5 text-xs disabled:opacity-50" data-testid="roll-share-video">
+          <Clapperboard className="h-5 w-5 text-amber-300" aria-hidden /> Reveal video
+        </button>
+      </div>
+      {busy && <p role="status" className="mt-2 font-mono text-xs text-amber-300/90">{busy === "video" ? "Developing the reveal" : "Laying out the sheet"} · {pct}%</p>}
+      {msg && !busy && <p role="status" className="mt-2 text-xs text-white/70">{msg}</p>}
+    </section>
   );
 }
