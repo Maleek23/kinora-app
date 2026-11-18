@@ -70,6 +70,8 @@ export interface TierLimits {
   resolvePacks: boolean; // Resolve node kit, DWG and Cine Print packs included
   appStocks: "three" | "all";
   logCapture: boolean;
+  /** Shared rolls you can host at once (joining is always free); -1 = unlimited. */
+  sharedRolls: number;
   features: string[];
   // --- legacy flags kept so existing callers keep compiling
   customBranding: boolean;
@@ -110,12 +112,15 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     resolvePacks: false,
     appStocks: "three",
     logCapture: false,
+    sharedRolls: 1,
     features: [
       "Every look, grade and texture tool in Develop",
       "Full-resolution, 16-bit photo export, no watermark",
       "Video export at full quality, any length, up to 4K",
       "3 Rec.709 LUTs a month (33³ .cube)",
       "Save 3 LUTs",
+      "Shared rolls: join any, host one at a time",
+      "Shared rolls: join any, host one at a time",
     ],
     customBranding: false,
     teamSharing: false,
@@ -152,12 +157,14 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     resolvePacks: false,
     appStocks: "all",
     logCapture: false,
+    sharedRolls: -1,
     features: [
       "Unlimited 33³ LUTs and Look Lab",
       ".3dl and .look LUTs",
       "Print Lab exports",
       "All stocks and RAW in the iPhone app",
       "Save 30 LUTs",
+      "Host as many shared rolls as you like",
     ],
     customBranding: false,
     teamSharing: false,
@@ -194,6 +201,7 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
     resolvePacks: true,
     appStocks: "all",
     logCapture: true,
+    sharedRolls: -1,
     features: [
       "Everything in Plus",
       "65³ LUTs, log and DaVinci Wide Gamut exports, .dctl",

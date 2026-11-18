@@ -50,7 +50,7 @@ const postLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, standardHea
 const actLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, message: { error: "Slow down a little." } });
 
 /** Resize and re-encode: strips EXIF, GPS and every other bit of metadata. */
-async function prep(buf: Buffer, edge: number) {
+export async function prep(buf: Buffer, edge: number) {
   const img = sharp(buf, { failOn: "error" }).rotate();
   const meta = await img.metadata();
   if (!meta.width || !meta.height || meta.width < 64 || meta.height < 64) throw new Error("That image is too small.");
