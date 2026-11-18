@@ -116,6 +116,14 @@ test("invite, join, add frames; nothing shows until the host develops it; then e
   assert.equal(meta.exif, undefined, "EXIF and GPS are stripped");
   assert.equal((await stranger("GET", after.body.frames[0].url)).status, 404);
 
+  // The grid's thumbnail: much smaller, also stripped, and also members-only
+  const th = await friend("GET", after.body.frames[0].thumb);
+  assert.equal(th.status, 200);
+  const tm = await sharp(th.body as Buffer).metadata();
+  assert.ok(Math.max(tm.width!, tm.height!) <= 480, `thumb is ${tm.width}x${tm.height}`);
+  assert.equal(tm.exif, undefined);
+  assert.equal((await stranger("GET", after.body.frames[0].thumb)).status, 404);
+
   // Developed rolls take no more frames
   assert.equal((await frames(friend, id, 1)).status, 409);
 });
@@ -248,4 +256,31 @@ test("the sweep announces timed rolls once their time passes, everyone included;
     assert.equal(sent.length, 2, "the two-day-old roll is never emailed");
     assert.equal((await rollStore.get(old.id))!.notifiedAt ?? null, null);
   } finally { setRollMailer(null); }
+});
+
+test("removing a frame deletes its thumbnail too; frames from before thumbnails fall back to the full photo", async () => {
+  const host = await person("thumbs@example.test");
+  const { body: r } = await host("POST", "/api/rolls", { name: "Thumbs", look: "kinora-k1", size: 12 });
+  // A phone-sized, detailed photo (noise compresses badly, like real texture)
+  const big = await sharp({ create: { width: 2400, height: 1600, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 30 } } } as never).jpeg({ quality: 90 }).toBuffer();
+  const fd = new FormData(); fd.append("photos", new Blob([big], { type: "image/jpeg" }), "big.jpg");
+  assert.equal((await host("POST", `/api/rolls/${r.id}/frames`, undefined, fd)).status, 201);
+  const { rollStore } = await import("../features/rolls/store");
+  const { media } = await import("../features/community/media");
+  const [f] = await rollStore.frames(r.id);
+  assert.ok(f.thumbKey, "new frames get a thumbnail");
+  const full = (await media().get(f.key))!.data, thumb = (await media().get(f.thumbKey!))!.data;
+  const tm = await sharp(thumb).metadata();
+  assert.equal(Math.max(tm.width!, tm.height!), 480);
+  assert.ok(thumb.length * 4 < full.length, `thumb ${thumb.length} B vs full ${full.length} B`);
+  // An older frame without a thumbnail: ?size=thumb serves the full photo
+  await rollStore.addFrame({ id: "oldframe1", rollId: r.id, userId: f.userId, key: f.key, width: f.width, height: f.height, createdAt: Date.now() }, 12);
+  await host("POST", `/api/rolls/${r.id}/develop`);
+  const old = await host("GET", `/api/rolls/${r.id}/frames/oldframe1/image?size=thumb`);
+  assert.equal(old.status, 200);
+  assert.equal((old.body as Buffer).length, (await media().get(f.key))!.data.length);
+  await rollStore.removeFrame("oldframe1");
+  assert.equal((await host("DELETE", `/api/rolls/${r.id}/frames/${f.id}`)).status, 200);
+  assert.equal(await media().get(f.thumbKey!), null, "thumbnail deleted with its frame");
+  assert.equal(await media().get(f.key), null);
 });

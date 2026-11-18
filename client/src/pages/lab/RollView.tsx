@@ -110,7 +110,11 @@ export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Dat
  * Share the roll: a contact sheet (post or story) and a 9:16 develop-reveal
  * video, made on the device from the roll's own frames.
  */
-export function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }) {
+export function RollShare({ frames, meta, resolve }: {
+  frames: GalleryItem[]; meta: RevealMeta;
+  /** Full-quality frames when `frames` are only light previews (a shared roll's grid): fetched on the first action. */
+  resolve?: () => Promise<GalleryItem[]>;
+}) {
   const { user } = useAuth();
   const [busy, setBusy] = useState<null | string>(null);
   const [pct, setPct] = useState(0);
@@ -119,7 +123,7 @@ export function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: Revea
   const key = frames.map(f => `${f.id}:${f.params.look}`).join("|");
   const rendered = async () => {
     if (cache.key === key && cache.frames) return cache.frames;
-    const r = await renderRoll(frames, f => setPct(Math.round(f * 40)));
+    const r = await renderRoll(resolve ? await resolve() : frames, f => setPct(Math.round(f * 40)));
     cache.key = key; cache.frames = r;
     return r;
   };
@@ -138,7 +142,7 @@ export function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: Revea
   const photos = async () => {
     setBusy("photos"); setMsg(null); setPct(0);
     try {
-      const { files, skipped } = await exportMany(frames, p => setPct(Math.round(((p.index + p.fraction) / Math.max(1, p.total)) * 100)), choiceForTier(loadPhotoChoice(), user?.tier));
+      const { files, skipped } = await exportMany(resolve ? await resolve() : frames, p => setPct(Math.round(((p.index + p.fraction) / Math.max(1, p.total)) * 100)), choiceForTier(loadPhotoChoice(), user?.tier));
       if (!files.length) { setMsg("No photos on this roll to save."); return; }
       const how = await deliverFiles(files, meta.rollName);
       setMsg(`${files.length} photo${files.length === 1 ? "" : "s"} ${how === "shared" ? "shared" : "saved"}${skipped.length ? `; ${skipped.length} skipped (videos export from Develop)` : ""}.`);

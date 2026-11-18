@@ -18,7 +18,13 @@ export interface RollSummary {
   unseen?: boolean;
 }
 export interface RollPerson { id: number; name: string | null; handle: string | null; avatarUrl: string | null; frames: number; host: boolean; me: boolean }
-export interface RollFrameDto { id: string; by: number; mine: boolean; width: number; height: number; createdAt: number; url: string }
+export interface RollFrameDto {
+  id: string; by: number; mine: boolean; width: number; height: number; createdAt: number;
+  /** The full frame (2048 px): for saving, sharing and Develop. */
+  url: string;
+  /** The grid's small copy (480 px), about a tenth of the bytes. */
+  thumb?: string;
+}
 export interface RollDetail extends RollSummary { code: string; people: RollPerson[]; mine: number; frames: RollFrameDto[] }
 export interface RollInvite {
   id: string; name: string; look: string; size: number; exposed: number; members: number; full: boolean;

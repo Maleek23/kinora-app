@@ -33,7 +33,13 @@ export interface SharedRoll {
   notifiedAt?: number | null;
 }
 export interface RollMember { rollId: string; userId: number; joinedAt: number; /** When they first opened the developed roll. */ seenDevelopedAt?: number | null }
-export interface RollFrame { id: string; rollId: string; userId: number; key: string; width: number; height: number; createdAt: number }
+export interface RollFrame {
+  id: string; rollId: string; userId: number; key: string; width: number; height: number; createdAt: number;
+  /** A small copy for the roll's grid (about 40 KB instead of about 370 KB); older frames have none. */
+  thumbKey?: string | null;
+}
+/** Every media key a frame uses (the photo and its thumbnail). */
+export const frameKeys = (f: Pick<RollFrame, "key" | "thumbKey">) => (f.thumbKey ? [f.key, f.thumbKey] : [f.key]);
 
 export const ROLL_SIZES = [12, 24, 36] as const;
 export const MAX_MEMBERS = 20;
@@ -96,7 +102,7 @@ class FileRolls implements RollStore {
   async byCode(code: string) { return this.d.rolls.find((r) => r.code === code) ?? null; }
   async update(r: SharedRoll) { const i = this.d.rolls.findIndex((x) => x.id === r.id); if (i >= 0) { this.d.rolls[i] = r; this.f.save(); } }
   async remove(id: string) {
-    const keys = this.d.frames.filter((f) => f.rollId === id).map((f) => f.key);
+    const keys = this.d.frames.filter((f) => f.rollId === id).flatMap(frameKeys);
     this.d.frames = this.d.frames.filter((f) => f.rollId !== id);
     this.d.members = this.d.members.filter((m) => m.rollId !== id);
     this.d.rolls = this.d.rolls.filter((r) => r.id !== id);
@@ -107,7 +113,7 @@ class FileRolls implements RollStore {
   async isMember(rollId: string, userId: number) { return this.d.members.some((m) => m.rollId === rollId && m.userId === userId); }
   async addMember(rollId: string, userId: number) { if (!(await this.isMember(rollId, userId))) { this.d.members.push({ rollId, userId, joinedAt: Date.now() }); this.f.save(); } }
   async removeMember(rollId: string, userId: number) {
-    const keys = this.d.frames.filter((f) => f.rollId === rollId && f.userId === userId).map((f) => f.key);
+    const keys = this.d.frames.filter((f) => f.rollId === rollId && f.userId === userId).flatMap(frameKeys);
     this.d.frames = this.d.frames.filter((f) => !(f.rollId === rollId && f.userId === userId));
     this.d.members = this.d.members.filter((m) => !(m.rollId === rollId && m.userId === userId));
     this.f.save(true);
@@ -155,7 +161,7 @@ const toRoll = (x: Record<string, unknown>): SharedRoll => ({
   notifiedAt: x.notified_at == null ? null : Number(x.notified_at),
 });
 const toFrame = (x: Record<string, unknown>): RollFrame => ({
-  id: String(x.id), rollId: String(x.roll_id), userId: Number(x.user_id), key: String(x.key), width: Number(x.width), height: Number(x.height), createdAt: Number(x.created_at),
+  id: String(x.id), rollId: String(x.roll_id), userId: Number(x.user_id), key: String(x.key), width: Number(x.width), height: Number(x.height), createdAt: Number(x.created_at), thumbKey: x.thumb_key == null ? null : String(x.thumb_key),
 });
 
 class DbRolls implements RollStore {
@@ -166,6 +172,7 @@ class DbRolls implements RollStore {
       await db.execute(sql`CREATE TABLE IF NOT EXISTS shared_roll_members (roll_id text NOT NULL, user_id integer NOT NULL, joined_at bigint NOT NULL, PRIMARY KEY (roll_id, user_id))`);
       await db.execute(sql`CREATE INDEX IF NOT EXISTS shared_roll_members_user ON shared_roll_members (user_id)`);
       await db.execute(sql`CREATE TABLE IF NOT EXISTS shared_roll_frames (id text PRIMARY KEY, roll_id text NOT NULL, user_id integer NOT NULL, key text NOT NULL, width integer NOT NULL, height integer NOT NULL, created_at bigint NOT NULL)`);
+      await db.execute(sql`ALTER TABLE shared_roll_frames ADD COLUMN IF NOT EXISTS thumb_key text`);
       await db.execute(sql`CREATE INDEX IF NOT EXISTS shared_roll_frames_roll ON shared_roll_frames (roll_id, created_at)`);
       await db.execute(sql`ALTER TABLE shared_rolls ADD COLUMN IF NOT EXISTS notified_at bigint`);
       await db.execute(sql`ALTER TABLE shared_roll_members ADD COLUMN IF NOT EXISTS seen_developed_at bigint`);
@@ -183,7 +190,7 @@ class DbRolls implements RollStore {
   }
   async remove(id: string) {
     await this.ensure();
-    const keys = rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE roll_id = ${id} RETURNING key`)).map((x) => String(x.key));
+    const keys = rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE roll_id = ${id} RETURNING key, thumb_key`)).flatMap((x) => frameKeys({ key: String(x.key), thumbKey: x.thumb_key == null ? null : String(x.thumb_key) }));
     await db.execute(sql`DELETE FROM shared_roll_members WHERE roll_id = ${id}`);
     await db.execute(sql`DELETE FROM shared_rolls WHERE id = ${id}`);
     return keys;
@@ -196,7 +203,7 @@ class DbRolls implements RollStore {
   async addMember(rollId: string, userId: number) { await this.ensure(); await db.execute(sql`INSERT INTO shared_roll_members (roll_id, user_id, joined_at) VALUES (${rollId}, ${userId}, ${Date.now()}) ON CONFLICT DO NOTHING`); }
   async removeMember(rollId: string, userId: number) {
     await this.ensure();
-    const keys = rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE roll_id = ${rollId} AND user_id = ${userId} RETURNING key`)).map((x) => String(x.key));
+    const keys = rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE roll_id = ${rollId} AND user_id = ${userId} RETURNING key, thumb_key`)).flatMap((x) => frameKeys({ key: String(x.key), thumbKey: x.thumb_key == null ? null : String(x.thumb_key) }));
     await db.execute(sql`DELETE FROM shared_roll_members WHERE roll_id = ${rollId} AND user_id = ${userId}`);
     return keys;
   }
@@ -209,8 +216,8 @@ class DbRolls implements RollStore {
   async addFrame(f: RollFrame, size: number) {
     await this.ensure();
     // One statement: inserts only while the roll has room, so two people adding at once can't overfill it.
-    const r = rowsOf(await db.execute(sql`INSERT INTO shared_roll_frames (id, roll_id, user_id, key, width, height, created_at)
-      SELECT ${f.id}, ${f.rollId}, ${f.userId}, ${f.key}, ${f.width}, ${f.height}, ${f.createdAt}
+    const r = rowsOf(await db.execute(sql`INSERT INTO shared_roll_frames (id, roll_id, user_id, key, width, height, created_at, thumb_key)
+      SELECT ${f.id}, ${f.rollId}, ${f.userId}, ${f.key}, ${f.width}, ${f.height}, ${f.createdAt}, ${f.thumbKey ?? null}
       WHERE (SELECT count(*) FROM shared_roll_frames WHERE roll_id = ${f.rollId}) < ${size} RETURNING id`));
     return r.length > 0;
   }
@@ -223,7 +230,7 @@ class DbRolls implements RollStore {
     for (const x of owned) keys.push(...(await this.remove(String(x.id))));
     const mine = rowsOf(await db.execute(sql`SELECT roll_id FROM shared_roll_members WHERE user_id = ${userId}`));
     for (const x of mine) keys.push(...(await this.removeMember(String(x.roll_id), userId)));
-    keys.push(...rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE user_id = ${userId} RETURNING key`)).map((x) => String(x.key)));
+    keys.push(...rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE user_id = ${userId} RETURNING key, thumb_key`)).flatMap((x) => frameKeys({ key: String(x.key), thumbKey: x.thumb_key == null ? null : String(x.thumb_key) })));
     return keys;
   }
   async markSeen(rollId: string, userId: number, at: number) {
