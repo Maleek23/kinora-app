@@ -18,6 +18,8 @@ export interface Trip {
   id: string; title: string; sub: string;
   start: string; end: string;
   days: TripDay[]; places: Place[]; ids: string[];
+  /** Found from the photos' time zone (no GPS in them): the zone, e.g. "+09:00". */
+  zone?: string;
 }
 
 export const TRIP_GAP_H = 36;
@@ -115,4 +117,93 @@ export function buildTrips(photos: TripPhoto[], cities: City[]): Trip[] {
       days, places, ids: seg.map((p) => p.id),
     };
   }).reverse(); // newest trip first
+}
+
+// ---------------------------------------------------------------- trips from time zones
+
+/**
+ * Many cameras record no position (no GPS, or 0,0 with no fix) but do record
+ * the time zone they were set to. A run of photos in a zone that isn't home is
+ * a trip too; the person can then say where it was (see placeTrip).
+ */
+export interface ZonePhoto { id: string; at: string; tz?: string; /** Camera model: photos with no zone join a trip shot on the same camera. */ cam?: string }
+
+/** A photo with no zone joins a trip from the same camera when it's within this many days of the trip's last photo. */
+export const LOOSE_GAP_DAYS = 5;
+
+export function fmtOffset(minutesEast: number): string {
+  const s = minutesEast < 0 ? "-" : "+", a = Math.abs(minutesEast);
+  return `${s}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
+}
+
+/** This device's home offsets: winter and summer time, from its own clock. */
+export function homeOffsets(now = new Date()): string[] {
+  const y = now.getFullYear();
+  return [...new Set([new Date(y, 0, 1), new Date(y, 6, 1)].map((d) => fmtOffset(-d.getTimezoneOffset())))];
+}
+
+const normTz = (tz?: string) => { const m = tz ? /^([+-])(\d{2}):?(\d{2})$/.exec(tz) : null; return m ? `${m[1]}${m[2]}:${m[3]}` : null; };
+
+/** A likely place for a time zone, only as a hint ("Japan or Korea?"). */
+export const ZONE_HINT: Record<string, string> = {
+  "+09:00": "Japan or Korea", "+08:00": "China, Taiwan or Singapore", "+07:00": "Thailand or Vietnam", "+05:30": "India",
+  "+04:00": "the UAE", "+03:00": "Turkey, Saudi Arabia or East Africa", "+02:00": "Eastern Europe or South Africa",
+  "+01:00": "Central Europe or West Africa", "+00:00": "the UK, Ireland or Portugal", "+10:00": "Eastern Australia",
+  "+12:00": "New Zealand", "-03:00": "Brazil or Argentina", "-04:00": "the US East Coast (summer) or the Caribbean",
+  "-05:00": "the US East or Central (summer)", "-06:00": "the US Central or Mexico", "-07:00": "the US Mountain or West (summer)",
+  "-08:00": "the US West Coast", "-10:00": "Hawaii",
+};
+
+export const zoneLabel = (z: string) => `UTC${z.replace(/:00$/, "").replace(/^([+-])0/, "$1")}`;
+
+export const ZONE_GAP_DAYS = 10;
+
+export function buildZoneTrips(photos: ZonePhoto[], home: string[]): Trip[] {
+  const homeSet = new Set(home.map((h) => normTz(h)).filter(Boolean) as string[]);
+  const ps = photos
+    .map((p) => ({ ...p, z: normTz(p.tz) }))
+    .filter((p): p is typeof p & { z: string } => !!p.z && !homeSet.has(p.z) && Number.isFinite(epoch(p)))
+    .map((p) => ({ ...p, t: epoch(p) }))
+    .sort((a, b) => a.t - b.t || a.id.localeCompare(b.id));
+  const segs: (typeof ps)[] = [];
+  for (const p of ps) {
+    const cur = segs[segs.length - 1];
+    // Still in the same away zone within ZONE_GAP_DAYS: the same trip (days without photos don't end it)
+    if (cur && cur[cur.length - 1].z === p.z && p.t - cur[cur.length - 1].t <= ZONE_GAP_DAYS * 86400000) cur.push(p); else segs.push([p]);
+  }
+  // Photos with neither a zone nor a place: the same camera, just after a trip's photos, belongs to that trip
+  const loose = photos.filter((p) => !normTz(p.tz) && p.cam && /^\d{4}-\d{2}-\d{2}T/.test(p.at));
+  const used = new Set<string>();
+  for (const seg of segs) {
+    const cams = new Set(seg.map((p) => p.cam).filter(Boolean));
+    if (!cams.size) continue;
+    const z = seg[0].z;
+    const cand = loose.filter((p) => !used.has(p.id) && cams.has(p.cam)).map((p) => ({ ...p, z, t: epoch({ at: p.at, tz: z }) })).sort((a, b) => a.t - b.t);
+    for (const p of cand) {
+      const first = seg[0].t, last = seg[seg.length - 1].t;
+      if (p.t >= first - 86400000 && p.t <= last + LOOSE_GAP_DAYS * 86400000) { seg.push(p); seg.sort((a, b) => a.t - b.t); used.add(p.id); }
+    }
+  }
+
+  return segs.filter((s) => s.length >= MIN_PHOTOS).map((seg) => {
+    const days: TripDay[] = [];
+    for (const p of seg) {
+      const day = p.at.slice(0, 10);
+      let d = days.find((x) => x.day === day);
+      if (!d) { d = { day, ids: [], places: [] }; days.push(d); }
+      d.ids.push(p.id);
+    }
+    const z = seg[0].z;
+    return {
+      id: `z-${seg[0].id}`, title: `A trip · ${zoneLabel(z)}`, sub: ZONE_HINT[z] ? `${ZONE_HINT[z]}?` : "",
+      start: seg[0].at.slice(0, 10), end: seg[seg.length - 1].at.slice(0, 10),
+      days, places: [], ids: seg.map((p) => p.id), zone: z,
+    };
+  }).reverse();
+}
+
+/** A trip with a place the person named: one stop per day at that city, so the map and cards work. */
+export function placeTrip(t: Trip, c: { n: string; c: string; lat: number; lng: number }): Trip {
+  const places: Place[] = t.days.map((d) => ({ lat: c.lat, lng: c.lng, start: `${d.day}T00:00:00`, end: `${d.day}T23:59:59`, day: d.day, ids: d.ids, name: c.n, country: c.c }));
+  return { ...t, title: c.n, sub: c.c, places, days: t.days.map((d, i) => ({ ...d, places: [i] })) };
 }

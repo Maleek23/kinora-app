@@ -8,6 +8,7 @@ import { KSheet } from "./KSheet";
 import { IconCreate, IconHome, IconLibrary, IconLooks, IconMe } from "./icons";
 import { TABS, tabFor, type TabKey } from "./tabs";
 import { haptic } from "@/lib/motion";
+import { useFlag } from "@/lib/flags";
 
 const ICONS: Record<TabKey, () => JSX.Element> = {
   home: IconHome,
@@ -134,6 +135,7 @@ export function CreateSheet({ open, onOpenChange }: { open: boolean; onOpenChang
     return () => { alive = false; };
   }, [open]);
 
+  const trips = useFlag("trips");
   const tiles: Tile[] = [
     { key: "edit", icon: SlidersHorizontal, title: "Edit a photo", sub: "From your Library or files", href: "/lab" },
     { key: "shoot", icon: Camera, title: "Shoot", sub: "Camera with a look live", href: "/lab?camera=1" },
@@ -142,7 +144,9 @@ export function CreateSheet({ open, onOpenChange }: { open: boolean; onOpenChang
       : { key: "continue", icon: History, title: "Continue editing", sub: "Nothing yet: start an edit", href: "/lab" },
     { key: "look", icon: Wand2, title: "Make a look", sub: "Look Lab, from a reference", href: "/studio" },
     { key: "roll", icon: Users, title: "Shared roll", sub: "Shoot together, develop overnight", soon: true },
-    { key: "trip", icon: Map, title: "Make a trip", sub: "Days and places from your photos", soon: true },
+    trips
+      ? { key: "trip", icon: Map, title: "Your trips", sub: "Days and places from your photos", href: "/library?s=trips" }
+      : { key: "trip", icon: Map, title: "Make a trip", sub: "Days and places from your photos", soon: true },
   ];
 
   return (

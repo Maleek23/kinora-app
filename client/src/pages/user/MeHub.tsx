@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import {
   BookOpen, Clapperboard, Crown, Download, FileText, FlaskConical, HelpCircle, Info, LogIn, LogOut,
-  Lightbulb, RotateCcw, Settings, Shield, Sparkles,
+  Lightbulb, RotateCcw, Settings, Shield, Sparkles, Users, PencilLine, UserRound,
 } from "lucide-react";
+import { community } from "@/lib/community";
 import { useAuth } from "@/hooks/use-auth";
 import { StyleCard } from "@/components/layout/Appearance";
 import { ManageBilling } from "@/components/shared/ManageBilling";
@@ -54,7 +55,13 @@ export default function MeHub() {
   const isAdmin = !!(user as { isAdmin?: boolean } | null)?.isAdmin;
   const sells = !hideWebPurchases();
 
-  const name = user ? (user.username?.trim() || user.email.split("@")[0]) : "You";
+  // Community profile: handle, display name and photo (email and phone stay private)
+  const [prof, setProf] = useState<{ handle: string | null; displayName: string | null; avatarUrl: string | null } | null>(null);
+  useEffect(() => {
+    if (!user) { setProf(null); return; }
+    community.me().then((m) => setProf({ handle: m.profile?.handle ?? null, displayName: m.profile?.displayName ?? null, avatarUrl: m.public.avatarUrl })).catch(() => setProf(null));
+  }, [user]);
+  const name = user ? (prof?.displayName || user.username?.trim() || user.email.split("@")[0]) : "You";
   const initial = (name[0] ?? "K").toUpperCase();
   const shot = mine?.photos ?? 0;
   const roll = Math.floor(shot / FRAMES) + 1, frame = shot % FRAMES;
@@ -78,11 +85,17 @@ export default function MeHub() {
       </div>
 
       <section className="me-id" aria-label="Profile">
-        <span className="me-av" aria-hidden="true">{initial}</span>
+        {prof?.avatarUrl ? <img className="me-av" src={prof.avatarUrl} alt="" /> : <span className="me-av" aria-hidden="true">{initial}</span>}
         <h1 className="dk-serif me-name" title={user?.email}>{name}</h1>
         <p className="me-handle">
-          {user ? <>{user.email} · <b>{plan.displayName}</b></> : "Not signed in · Shoot and Develop work without an account"}
+          {user ? <>{prof?.handle ? `@${prof.handle}` : user.email} · <b>{plan.displayName}</b></> : "Not signed in · Shoot and Develop work without an account"}
         </p>
+        {user && (
+          <div className="me-cta">
+            <Link href="/me/profile" className="me-ghost dk-glass" data-testid="me-edit-profile"><PencilLine className="h-4 w-4" aria-hidden /> {prof?.handle ? "Edit profile" : "Set up your profile"}</Link>
+            {prof?.handle && <Link href={`/u/${prof.handle}`} className="me-ghost dk-glass" data-testid="me-view-profile"><UserRound className="h-4 w-4" aria-hidden /> View profile</Link>}
+          </div>
+        )}
         {chips.length > 0 && (
           <ul className="me-chips" aria-label="Your style">{chips.map((c) => <li key={c} className="dk-glass">{c}</li>)}</ul>
         )}
@@ -138,6 +151,11 @@ export default function MeHub() {
           <p className="dk-fine me-c">Photos stay on this device.</p>
         </section>
       )}
+
+      <Group id="me-community" title="Community" rows={[
+        { href: "/community", icon: Users, title: "Community", sub: "Edits people shared, with their looks" },
+        ...(prof?.handle ? [{ href: `/u/${prof.handle}`, icon: UserRound, title: "Your posts", sub: `@${prof.handle}` }] : []),
+      ]} />
 
       <Group id="me-account" title="Account" rows={[
         ...(sells ? [{ href: "/upgrade?from=me", icon: Crown, title: "Plan", sub: `${plan.displayName} · ${tier === "free" ? "see Plus and Pro" : "compare plans"}` }] : []),

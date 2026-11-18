@@ -28,6 +28,9 @@ export const ROUTE_TABS: [string, TabKey][] = [
   ["/optimize", "library"],
   // Me: profile, plan, settings, help and guides, admin
   ["/me", "me"],
+  // Community and profiles sit with Home
+  ["/community", "home"],
+  ["/u", "home"],
   ["/settings", "me"],
   ["/upgrade", "me"],
   ["/guides", "me"],

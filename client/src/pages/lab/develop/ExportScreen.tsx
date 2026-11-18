@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ChevronLeft, Lock, Check } from "lucide-react";
+import { ChevronLeft, Lock, Check, Share2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { TIER_CONFIG, canUseGridSize, normalizeTier, type ExportGate } from "@shared/tiers";
 import { ExportPaywall } from "@/components/shop/ExportPaywall";
@@ -24,7 +24,7 @@ const ANG = (i: number) => -135 + i * 45;
 
 export function ExportScreen({
   lookName, code, strength, video, fullSize, params, custom, thumbSrc,
-  onLut, onLog, onFinished, onMore, onClose,
+  onLut, onLog, onFinished, onMore, onClose, onShareCard,
 }: {
   lookName: string;
   code: string;
@@ -39,6 +39,8 @@ export function ExportScreen({
   onFinished: (onProgress: (f: number) => void, o?: { fit?: boolean }) => Promise<string | void> | void;
   onMore: () => void;
   onClose: () => void;
+  /** Open the look card (before/after with a link that opens this look) to share. */
+  onShareCard?: () => void;
 }) {
   const { user } = useAuth();
   const tier = normalizeTier(user?.tier);
@@ -200,6 +202,11 @@ export function ExportScreen({
           {status?.ok && !busy ? <><Check aria-hidden /> Exported</> : buttonText}
         </button>
         {status && <p className={`dk-ex-status${status.ok ? "" : " is-err"}`} role="status">{status.text}</p>}
+        {status?.ok && !busy && onShareCard && (
+          <button type="button" className="dk-btn-ghost dk-ex-share" onClick={onShareCard} data-testid="export-share-card">
+            <Share2 aria-hidden /> Share your look card
+          </button>
+        )}
         <ExportPaywall gate={gate} onClose={() => setGate(null)} onFree={gate?.free ? () => run(true) : undefined}
           preview={{ src: thumbSrc, params, custom }} />
 

@@ -22,6 +22,7 @@
  */
 import { DEFAULT_PARAMS, LOOKS, pickLook, type LabParams } from "./pipeline";
 import type { Grade } from "./grade";
+import { siteOrigin } from "../native/platform";
 
 export const RECIPE_CODE_VERSION = 1;
 
@@ -285,8 +286,6 @@ export function recipePatch(current: LabParams, decoded: LabParams): Partial<Lab
 
 /** The shareable link for a code on this site. */
 export function recipeLink(code: string, origin?: string): string {
-  const here = typeof window !== "undefined" ? window.location.origin : "";
   // Inside the iPhone app the page's origin isn't a web address; links point at the website
-  const o = origin ?? (/^https?:\/\//.test(here) ? here : "https://kinorafilm.com");
-  return `${o}/r/${code}`;
+  return `${origin ?? siteOrigin()}/r/${code}`;
 }

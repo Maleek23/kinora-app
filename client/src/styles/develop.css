@@ -412,3 +412,5 @@
 .dk-curves [role="group"] button[aria-pressed="true"] { background: var(--dk-ink) !important; border-color: var(--dk-ink) !important; color: var(--dk-inv, #1A1613) !important; }
 .dk-curves .text-xs { font-size: 11px; color: var(--dk-ink-3); }
 .dk-dtab { min-width: 0; }
+.dk-ex-share { width: 100%; gap: 8px; }
+.dk-ex-share svg { width: 17px; height: 17px; }

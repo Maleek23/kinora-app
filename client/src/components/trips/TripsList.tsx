@@ -41,13 +41,13 @@ export function TripsList() {
               <span className="trl-t">
                 <span className="dk-eyebrow-c">{fmtRange(t.start, t.end)}</span>
                 <b className="dk-serif">{t.title}</b>
-                <small><MapPin aria-hidden /> {t.places.length} {t.places.length === 1 ? "place" : "places"} · {t.days.length} {t.days.length === 1 ? "day" : "days"} · {t.ids.length} frames{t.sub ? ` · ${t.sub}` : ""}</small>
+                <small><MapPin aria-hidden /> {t.zone && !t.places.length ? `No location · ${t.zone.startsWith("+") || t.zone.startsWith("-") ? `UTC${t.zone.replace(/:00$/, "").replace(/^([+-])0/, "$1")}` : ""}` : `${t.places.length} ${t.places.length === 1 ? "place" : "places"}`} · {t.days.length} {t.days.length === 1 ? "day" : "days"} · {t.ids.length} frames{t.sub ? ` · ${t.sub}` : ""}</small>
               </span>
             </Link>
           ))}
         </div>
       )}
-      <p className="dk-fine trl-c">Built from each photo's date, time and location, read on this device.</p>
+      <p className="dk-fine trl-c">Built from each photo's date, time and location, read on this device. Photos with no location are grouped by the time zone their camera was set to.</p>
     </div>
   );
 }

@@ -22,7 +22,7 @@ export const isNativeApp = () => Capacitor.isNativePlatform();
  */
 export function hideWebPurchases(): boolean {
   if (isNativeApp()) return true;
-  if (import.meta.env.VITE_HIDE_WEB_PURCHASES === "true") return true;
+  if (import.meta.env?.VITE_HIDE_WEB_PURCHASES === "true") return true;
   try { return typeof localStorage !== "undefined" && localStorage.getItem("kinora.simulateNative") === "1"; } catch { return false; }
 }
 
@@ -38,8 +38,21 @@ export function installPurchaseVisibility() {
 
 /** Where /api requests go. Web builds use relative paths unless VITE_API_BASE is set. */
 export const API_BASE: string =
-  (import.meta.env.VITE_API_BASE as string | undefined) ??
+  (import.meta.env?.VITE_API_BASE as string | undefined) ??
   (isNativeApp() ? "https://chroma-lab-preview.onrender.com" : "");
+
+/**
+ * The public web address for links people share (look cards, recipe links).
+ * VITE_PUBLIC_URL when set; on the web, this page's own address; in the
+ * iPhone app (whose pages aren't on the web), the server the app talks to.
+ */
+export function siteOrigin(): string {
+  const set = (import.meta.env?.VITE_PUBLIC_URL as string | undefined)?.replace(/\/+$/, "");
+  if (set) return set;
+  const here = typeof window !== "undefined" ? window.location.origin : "";
+  if (/^https?:\/\//.test(here) && !isNativeApp()) return here;
+  return API_BASE || "https://kinorafilm.com";
+}
 
 /** Point relative /api calls at API_BASE (no-op on the web, where API_BASE is ""). */
 export function installApiBase() {
