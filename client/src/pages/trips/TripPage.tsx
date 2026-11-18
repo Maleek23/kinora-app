@@ -7,7 +7,9 @@ import { DEFAULT_PARAMS, LOOKS, pickLook, sectionOf } from "@/lib/lab/pipeline";
 import { builtinParams, useLookPrefs } from "@/lib/lab/looklib";
 import { haptic } from "@/lib/motion";
 import { fmtRange, invalidateTrips, useTrips } from "@/lib/trips/useTrips";
-import type { Trip } from "@/lib/trips/build";
+import { zoneLabel, type Trip } from "@/lib/trips/build";
+import { nameTripPlace, searchCities } from "@/lib/trips/names";
+import type { City } from "@/lib/trips/cities";
 import { TripMap, type TripMapHandle } from "@/components/trips/TripMap";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { useLookThumbs, type SourcePixels } from "@/pages/lab/develop/thumbs";
@@ -80,6 +82,13 @@ export default function TripPage({ tripId }: { tripId: string }) {
           <p className="tp-sub">{fmtRange(trip.start, trip.end)}{trip.sub ? ` · ${trip.sub}` : ""}</p>
         </div>
 
+        {trip.zone && <WherePrompt trip={trip} />}
+
+        {trip.places.length === 0 ? (
+          <div className="tp-grid" data-testid="trip-photos">
+            {trip.ids.map((id) => { const it = items.get(id); return it && <TripThumb key={id} id={id} blob={it.blob} />; })}
+          </div>
+        ) : <>
         <div className="tp-map">
           <TripMap ref={map} points={points} active={shown.findIndex(({ i }) => i === active)} label={`Map of ${trip.title}`}
             onPin={(k) => pick(shown[k].i)} />
@@ -115,7 +124,8 @@ export default function TripPage({ tripId }: { tripId: string }) {
             );
           })}
         </ol>
-        <p className="dk-fine tp-c">Places come from each photo's location, named from an offline city list on this device. Nothing is uploaded. Map: Natural Earth.</p>
+        </>}
+        <p className="dk-fine tp-c">{trip.zone ? "Found from the time zone in your photos (they have no location). " : ""}Places come from each photo's location, named from an offline city list on this device. Nothing is uploaded. Map: Natural Earth.</p>
       </div>
 
       <div className="lk-dock dk-glass-hi">
@@ -199,4 +209,46 @@ function DevelopTrip({ trip, day, items, onClose }: { trip: Trip; day: string | 
       </div>
     </div>
   );
+}
+
+/* ---------- Trips from time zones: say where it was ---------- */
+function WherePrompt({ trip }: { trip: Trip }) {
+  const named = trip.places.length > 0;
+  const [open, setOpen] = useState(!named);
+  const [q, setQ] = useState("");
+  const [cities, setCities] = useState<City[] | null>(null);
+  useEffect(() => { if (open && !cities) import("@/lib/trips/cities").then((m) => setCities(m.CITIES)); }, [open, cities]);
+  const hits = cities ? searchCities(cities, q) : [];
+  if (!open) {
+    return (
+      <p className="dk-fine tp-where-done">
+        Placed by you in {trip.title}. <button type="button" className="underline" onClick={() => setOpen(true)}>Change</button>
+      </p>
+    );
+  }
+  return (
+    <div className="tp-where dk-glass" data-testid="trip-where">
+      <b>Where was this?</b>
+      <p className="dk-fine">These photos have no location, but their clocks were set to {zoneLabel(trip.zone!)}{trip.sub ? `, likely ${trip.sub.replace(/\?$/, "")}` : ""}. Name the place to put the trip on the map.</p>
+      <input className="tp-where-in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="City, e.g. Tokyo" aria-label="City" autoComplete="off" data-testid="trip-where-input" />
+      {hits.length > 0 && (
+        <ul className="tp-where-list">
+          {hits.map((c) => (
+            <li key={`${c.n}|${c.c}`}>
+              <button type="button" onClick={() => { nameTripPlace(trip.id, c); setOpen(false); setQ(""); haptic("success"); }}>
+                <b>{c.n}</b> <small>{c.c}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {named && <button type="button" className="dk-fine underline" onClick={() => { nameTripPlace(trip.id, null); }}>Remove the place</button>}
+    </div>
+  );
+}
+
+function TripThumb({ id, blob }: { id: string; blob: Blob }) {
+  const url = useMemo(() => URL.createObjectURL(blob), [blob]);
+  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  return <Link href={`/lab?photo=${encodeURIComponent(id)}`} aria-label="Open in Develop"><img src={url} alt="" loading="lazy" decoding="async" /></Link>;
 }

@@ -113,7 +113,7 @@ export const TripMap = forwardRef<TripMapHandle, { points: MapPoint[]; active: n
       if (!ms.length) { s.cx = 0; s.cy = 0.6; s.k = s.w / 6.4; draw(); return; }
       const x0 = Math.min(...ms.map((m) => m.x)), x1 = Math.max(...ms.map((m) => m.x)), y0 = Math.min(...ms.map((m) => m.y)), y1 = Math.max(...ms.map((m) => m.y));
       const pad = 44, padB = 56;
-      const k = Math.max(60, Math.min(Math.min((s.w - pad * 2) / Math.max(x1 - x0, 4e-4), Math.max(40, s.h - pad - padB) / Math.max(y1 - y0, 4e-4)), 9e4));
+      const k = Math.max(60, Math.min(Math.min((s.w - pad * 2) / Math.max(x1 - x0, 0.03), Math.max(40, s.h - pad - padB) / Math.max(y1 - y0, 0.03)), 9e4));
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - (padB - pad) / 2 / k;
       if (anim) tween(cx, cy, k); else { s.cx = cx; s.cy = cy; s.k = k; draw(); }
     };

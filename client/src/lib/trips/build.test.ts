@@ -48,3 +48,32 @@ test("time zones: offsets order photos by real time", () => {
   assert.equal(epoch({ at: "2026-10-12T09:00:00", tz: "-05:00" }), Date.UTC(2026, 9, 12, 14, 0, 0));
   assert.ok(Math.abs(km({ lat: 35.0116, lng: 135.7681 }, { lat: 34.6937, lng: 135.5023 }) - 42.7) < 2);
 });
+
+test("photos with no location become a trip from their time zone, and a named place maps it", async () => {
+  const { buildZoneTrips, homeOffsets, placeTrip, fmtOffset } = await import("./build");
+  const tokyo = ["2026-10-19T21:43:17", "2026-10-19T21:43:20", "2026-10-19T21:43:38", "2026-10-20T14:10:00", "2026-10-20T15:02:00", "2026-10-24T20:01:00", "2026-10-24T20:05:00"]
+    .map((at, i) => ({ id: `t${i}`, at, tz: "+09:00" }));
+  const home = [{ id: "h1", at: "2026-04-26T01:53:03", tz: "-06:00" }, { id: "h2", at: "2026-04-26T01:53:10", tz: "-06:00" }, { id: "h3", at: "2026-06-18T19:02:46", tz: "-05:00" }];
+  const lone = [{ id: "x1", at: "2025-11-26T11:55:05", tz: "+03:00" }];
+  const trips = buildZoneTrips([...home, ...tokyo, ...lone], ["-06:00", "-05:00"]);
+  assert.equal(trips.length, 1, "home photos and a single away photo are not trips");
+  const t = trips[0];
+  assert.equal(t.zone, "+09:00"); assert.equal(t.start, "2026-10-19"); assert.equal(t.end, "2026-10-24");
+  assert.equal(t.ids.length, 7); assert.equal(t.days.length, 3); assert.equal(t.places.length, 0);
+  assert.match(t.title, /UTC\+9/); assert.match(t.sub, /Japan/);
+  const placed = placeTrip(t, { n: "Tokyo", c: "Japan", lat: 35.68, lng: 139.69 });
+  assert.equal(placed.title, "Tokyo"); assert.equal(placed.places.length, 3); assert.equal(placed.places[0].lat, 35.68);
+  assert.equal(fmtOffset(-360), "-06:00"); assert.equal(fmtOffset(330), "+05:30");
+  assert.ok(homeOffsets().every((o) => /^[+-]\d{2}:\d{2}$/.test(o)));
+});
+
+test("photos with no zone join a trip shot on the same camera a few days later", async () => {
+  const { buildZoneTrips } = await import("./build");
+  const zoned = ["2026-10-19T21:43:17", "2026-10-19T21:43:20", "2026-10-19T21:43:38"].map((at, i) => ({ id: `z${i}`, at, tz: "+09:00", cam: "AC004" }));
+  const loose = ["2026-10-20T14:10:00", "2026-10-20T15:02:00", "2026-10-24T20:01:00", "2026-10-24T20:05:00"].map((at, i) => ({ id: `l${i}`, at, cam: "AC004" }));
+  const otherCam = [{ id: "o1", at: "2026-10-21T10:00:00", cam: "Canon EOS R50" }];
+  const muchLater = [{ id: "m1", at: "2026-11-15T10:00:00", cam: "AC004" }];
+  const [t] = buildZoneTrips([...zoned, ...loose, ...otherCam, ...muchLater], ["-06:00", "-05:00"]);
+  assert.equal(t.ids.length, 7); assert.equal(t.start, "2026-10-19"); assert.equal(t.end, "2026-10-24");
+  assert.ok(!t.ids.includes("o1") && !t.ids.includes("m1"));
+});
