@@ -32,7 +32,9 @@ import {
 import { LabRenderer } from "@/lib/lab/renderer";
 import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { RecipeSheet } from "@/pages/looks/RecipeSheet";
-import { RecipeCodeError, decodeRecipe, recipePatch } from "@/lib/lab/recipecode";
+import { RecipeCodeError, decodeRecipe, encodeRecipe, recipePatch } from "@/lib/lab/recipecode";
+import { PostComposer } from "@/components/community/PostComposer";
+import { Users } from "lucide-react";
 import { Bi, STRINGS } from "@/lib/i18n/features";
 import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
@@ -1137,6 +1139,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
 
   // Opened from a recipe link: put the code's look on this photo once, then drop it from the URL
   const [codeNote, setCodeNote] = useState<string | null>(null);
+  const [composer, setComposer] = useState(false);
   const noteTimer = useRef(0);
   const flashNote = (t: string) => { setCodeNote(t); clearTimeout(noteTimer.current); noteTimer.current = window.setTimeout(() => setCodeNote(null), 3500); };
   const [copied, setCopied] = useState(() => readCopiedEdit());
@@ -1435,6 +1438,12 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
               onClick={() => { copyEdit(params, custom, curName ?? item.name); setMenuOpen(false); flashNote("Edit copied. Paste it on another photo, or on many at once from Library › Select."); }}>
               <div className="text-sm font-medium">Copy edit</div><div className="text-xs text-[var(--lab-muted)]">The look and grade, without this photo's crop</div>
             </button>
+            {!video && (
+              <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" data-testid="lab-post-community"
+                onClick={() => { setMenuOpen(false); setComposer(true); }}>
+                <div className="flex items-center gap-1.5 text-sm font-medium"><Users className="h-4 w-4" aria-hidden /> Post to community</div><div className="text-xs text-[var(--lab-muted)]">Share this edit with its look. Only this photo uploads, without its location.</div>
+              </button>
+            )}
             {copied && (
               <button type="button" className="rounded-[10px] border border-[var(--lab-line)] px-3 py-2.5 text-left" data-testid="lab-paste-edit"
                 onClick={() => { setCustom(copied.custom); setParams(pastePatch(params, copied)); setMenuOpen(false); flashNote(`Pasted the edit from ${copied.from}. Undo puts yours back.`); }}>
@@ -1474,6 +1483,19 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
           </div>
         </Sheet>
       )}
+      <PostComposer open={composer} onClose={() => setComposer(false)} original={item.blob}
+        look={LOOKS.some(l => l.id === params.look) ? params.look : null} lookName={curName ?? null}
+        recipe={(() => { try { return LOOKS.some(l => l.id === params.look) ? encodeRecipe(params) : null; } catch { return null; } })()}
+        render={async () => {
+          // The edit as it exports (colour, crop, texture), at Instagram size; the server strips metadata
+          const res = await exportPhoto({
+            src: item.blob, p3: item.params.sourceGamut === "p3",
+            lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
+            state: { ...textureState(eff), seed, orient }, cropFor: (w, h) => cropRect(params, w, h),
+          }, { format: "jpeg", quality: 0.9, depth: 8, tiffDeflate: true, size: "long2048" });
+          return res.blob;
+        }} />
+
       {recipeName !== null && (
         <RecipeSheet name={recipeName} params={params} custom={custom} kind="edit" onClose={() => setRecipeName(null)}
           photo={{ key: `edit:${item.id}`, name: item.name, alt: item.name, src: item.blob, base: {}, galleryId: item.id }} />

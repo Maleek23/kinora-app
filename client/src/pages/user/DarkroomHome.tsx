@@ -74,6 +74,11 @@ export default function DarkroomHome() {
       </nav>
 
       {guess && <GuessCard />}
+      <Link href="/community" className="dh-guess dk-glass" data-testid="home-community">
+        <span className="dh-guess-lcd"><i>LIVE</i><b>FEED</b></span>
+        <span className="min-w-0"><b>Community</b><small>Edits people shared, each with its look. Tap one to use it on your photo.</small></span>
+        <ChevronRight className="dk-chev" aria-hidden />
+      </Link>
 
       <div className="dh-two">
         <LookOfTheDay tryOn={target?.id ?? null} />

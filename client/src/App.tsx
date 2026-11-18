@@ -40,6 +40,10 @@ import ResetPassword from "@/pages/auth/ResetPassword";
 import Upgrade from "@/pages/user/Upgrade";
 import LibraryHub from "@/pages/user/LibraryHub";
 import MeHub from "@/pages/user/MeHub";
+import CommunityPage from "@/pages/community/CommunityPage";
+import ProfilePage from "@/pages/community/ProfilePage";
+import EditProfile from "@/pages/community/EditProfile";
+import Guidelines from "@/pages/community/Guidelines";
 import { hideWebPurchases } from "@/lib/native/platform";
 import { Link as WLink } from "wouter";
 
@@ -185,6 +189,18 @@ function Router() {
         </Route>
         <Route path="/library">
           {() => <AppShell title="Library" description="Your photos, looks and exports"><LibraryHub /></AppShell>}
+        </Route>
+        <Route path="/community">
+          {() => <AppShell title="Community" description="Edits people shared, with their looks"><CommunityPage /></AppShell>}
+        </Route>
+        <Route path="/community/guidelines">
+          {() => <AppShell title="Community guidelines" description="What's welcome, and what isn't"><Guidelines /></AppShell>}
+        </Route>
+        <Route path="/u/:handle">
+          {(params: { handle: string }) => <AppShell title={`@${params.handle}`} description="Kinora profile"><ProfilePage handle={decodeURIComponent(params.handle)} /></AppShell>}
+        </Route>
+        <Route path="/me/profile">
+          {() => <AppShell title="Your profile" description="Public profile and private details"><EditProfile /></AppShell>}
         </Route>
         <Route path="/me">
           {() => <AppShell title="Me" description="Plan, settings, help"><MeHub /></AppShell>}
