@@ -128,7 +128,10 @@ export function RollsHome() {
                   {r.developed ? <Sparkles className="h-5 w-5" aria-hidden /> : `${r.exposed}/${r.size}`}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <b className="block truncate text-sm font-medium">{r.name}</b>
+                  <b className="flex items-center gap-2 text-sm font-medium">
+                    <span className="truncate">{r.name}</span>
+                    {r.unseen && <span className="shrink-0 rounded-full bg-amber-300 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wider text-black" data-testid="roll-new-badge">NEW</span>}
+                  </b>
                   <span className="block truncate text-xs text-white/55">{lookName(r.look)} · {r.members} {r.members === 1 ? "person" : "people"}{r.host ? " · you host" : ""}</span>
                   <span className={`block text-xs ${r.developed ? "text-amber-300" : "text-white/70"}`}>{rollStatus(r, now)}</span>
                 </span>

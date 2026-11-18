@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BarChart3, Camera, Check, ChevronRight, Columns2, Download, Film, Plus, RefreshCw, SlidersHorizontal, Wand2, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { rollsApi, homeRollCards, type HomeRollCard } from "@/lib/rolls";
 import { gallery, library, type GalleryItem } from "@/lib/lab/gallery";
 import { lastEdit, ago, type LastEdit } from "@/lib/lab/recent";
 import { DEFAULT_PARAMS, LOOKS } from "@/lib/lab/pipeline";
@@ -61,6 +62,7 @@ export default function DarkroomHome() {
 
   return (
     <div className="dh" data-testid="home">
+      {user && <RollCards />}
       <div className="dh-top">
         {cont && last ? <ContinueCard item={cont} last={last} /> : <StartCard loading={photos === null} hasPhotos={!!photos?.length} />}
         <FirstRoll photos={photos ?? []} vibe={fr.vibe} lookCount={lookCount} tryOn={target?.id ?? null} />
@@ -98,6 +100,28 @@ export default function DarkroomHome() {
       {user && <SavedLuts />}
       <Account />
     </div>
+  );
+}
+
+/** Shared rolls that need you: one that developed (not opened yet), or one you joined and haven't shot on. */
+function RollCards() {
+  const [cards, setCards] = useState<HomeRollCard[]>([]);
+  useEffect(() => {
+    let alive = true;
+    rollsApi.list().then((d) => alive && setCards(homeRollCards(d.rolls))).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  if (!cards.length) return null;
+  return (
+    <section className="flex flex-col gap-2" aria-label="Shared rolls" data-testid="home-rolls">
+      {cards.map((c) => (
+        <Link key={`${c.kind}:${c.id}`} href={c.href} className={`dh-guess dk-glass ${c.kind === "developed" ? "ring-1 ring-amber-300/60" : ""}`} data-testid={`home-roll-${c.kind}`}>
+          <span className="dh-guess-lcd"><i>{c.lcd[1]}</i><b>{c.lcd[0]}</b></span>
+          <span className="min-w-0"><b className="truncate">{c.title}</b><small>{c.sub}</small></span>
+          <ChevronRight className="dk-chev" aria-hidden />
+        </Link>
+      ))}
+    </section>
   );
 }
 

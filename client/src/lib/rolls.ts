@@ -12,6 +12,10 @@ export interface RollSummary {
   id: string; name: string; look: string; size: number; exposed: number; members: number;
   developAt: number | null; developedAt: number | null; developed: boolean; when: number | null;
   host: boolean; createdAt: number; code?: string;
+  /** Frames you added to it. */
+  myFrames?: number;
+  /** Developed and you haven't opened it since. */
+  unseen?: boolean;
 }
 export interface RollPerson { id: number; name: string | null; handle: string | null; avatarUrl: string | null; frames: number; host: boolean; me: boolean }
 export interface RollFrameDto { id: string; by: number; mine: boolean; width: number; height: number; createdAt: number; url: string }
@@ -102,3 +106,31 @@ export const inviteUrl = (origin: string, code: string) => `${origin.replace(/\/
 
 /** Someone's label in a roll: their community name or handle, else "Friend 2" and so on (emails never show). */
 export const personLabel = (p: Pick<RollPerson, "name" | "me">, i: number) => (p.me ? "You" : p.name || `Friend ${i + 1}`);
+
+export interface HomeRollCard { id: string; kind: "developed" | "nudge"; title: string; sub: string; href: string; lcd: [string, string] }
+
+/**
+ * Home's roll cards, at most `max`: rolls that developed and you haven't
+ * opened (newest first), then rolls you joined but haven't shot on yet that
+ * still have room (developing soonest first).
+ */
+export function homeRollCards(rolls: RollSummary[], now = Date.now(), max = 3): HomeRollCard[] {
+  const developed = rolls.filter((r) => r.developed && r.unseen)
+    .sort((a, b) => (b.developedAt ?? b.when ?? 0) - (a.developedAt ?? a.when ?? 0))
+    .map((r): HomeRollCard => ({
+      id: r.id, kind: "developed", href: `/rolls/${r.id}`, lcd: ["NEW", "ROLL"],
+      title: `${r.name} developed`,
+      sub: `${r.exposed} frame${r.exposed === 1 ? "" : "s"} by ${r.members} ${r.members === 1 ? "person" : "people"} · See the roll`,
+    }));
+  const nudges = rolls.filter((r) => !r.developed && (r.myFrames ?? 0) === 0 && r.exposed < r.size)
+    .sort((a, b) => (a.when ?? Infinity) - (b.when ?? Infinity))
+    .map((r): HomeRollCard => {
+      const left = r.size - r.exposed;
+      return {
+        id: r.id, kind: "nudge", href: `/rolls/${r.id}`, lcd: [String(left).padStart(2, "0"), "LEFT"],
+        title: `You haven't shot on ${r.name} yet`,
+        sub: `${left} frame${left === 1 ? "" : "s"} left · ${r.when ? `develops in ${countdown(Math.max(0, r.when - now))}` : "develops when the host says"}`,
+      };
+    });
+  return [...developed, ...nudges].slice(0, max);
+}
