@@ -119,7 +119,7 @@ export default function MeHub() {
             <span className="me-plan-ic"><Crown aria-hidden /></span>
             <span className="min-w-0">
               <b>Kinora <em className="dk-serif">Plus</em></b>
-              <small>Every look, full size, as many LUTs as you like. {formatUsd(TIER_CONFIG.plus.priceMonthly)} a month or {formatUsd(TIER_CONFIG.plus.priceYearly)} a year.</small>
+              <small>As many LUTs and Look Lab looks as you like. {formatUsd(TIER_CONFIG.plus.priceMonthly)} a month or {formatUsd(TIER_CONFIG.plus.priceYearly)} a year.</small>
             </span>
             <span className="me-plan-go">See plans</span>
           </Link>

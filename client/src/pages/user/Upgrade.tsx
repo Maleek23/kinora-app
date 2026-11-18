@@ -289,7 +289,7 @@ export default function Upgrade() {
                     <small>{id === "free" ? "forever" : yearly ? "a year" : "a month"}</small>
                   </span>
                 </span>
-                <span className="pw-tag">{id === "free" ? "Try it all on your own photos" : id === "plus" ? "Every look, full size, as many LUTs as you like" : "For log footage and DaVinci Resolve"}</span>
+                <span className="pw-tag">{id === "free" ? "Every look, full-quality photo and video export" : id === "plus" ? "As many LUTs and Look Lab looks as you like" : "For log footage and DaVinci Resolve"}</span>
                 {id !== "free" && (
                   <span className="pw-pnote" data-testid={`price-note-${id}`}>
                     {yearly ? `${money(+(p.priceYearly / 12).toFixed(2))} a month, billed yearly · save ${annualSavingPercent(id)}%` : `or ${money(p.priceYearly)} a year`}
