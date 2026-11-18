@@ -1421,7 +1421,8 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
           onLog={(spaceId, size, onProgress, project) => exportLogLut(spaceId, size, exportName(), onProgress, project)}
           onFinished={(onProgress, o) => exportFile(EXPORT_TARGETS.find(t => t.id === (video ? "video" : "photo"))!, exportName(), onProgress, { fit: o?.fit })}
           onMore={() => { setExportOpen(false); setSheet("export"); }}
-          onClose={() => setExportOpen(false)} />
+          onClose={() => setExportOpen(false)}
+          onShareCard={() => { setExportOpen(false); setRecipeName(`${curName || "Kinora"} look`); }} />
       )}
 
       <FilmShelf open={shelfOpen} onOpenChange={setShelfOpen} current={params.look} currentId={item.id} thumbSrc={thumbSrc} base={thumbBase}
