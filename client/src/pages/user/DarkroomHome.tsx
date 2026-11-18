@@ -117,7 +117,7 @@ function RollCards() {
       {cards.map((c) => (
         <Link key={`${c.kind}:${c.id}`} href={c.href} className={`dh-guess dk-glass ${c.kind === "developed" ? "ring-1 ring-amber-300/60" : ""}`} data-testid={`home-roll-${c.kind}`}>
           <span className="dh-guess-lcd"><i>{c.lcd[1]}</i><b>{c.lcd[0]}</b></span>
-          <span className="min-w-0"><b className="truncate">{c.title}</b><small>{c.sub}</small></span>
+          <span className="min-w-0"><b>{c.title}</b><small>{c.sub}</small></span>
           <ChevronRight className="dk-chev" aria-hidden />
         </Link>
       ))}
