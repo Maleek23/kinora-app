@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Film, Image as ImageIcon, Clapperboard } from "lucide-react";
+import { ArrowLeft, Film, Image as ImageIcon, Clapperboard, Images } from "lucide-react";
 import { canvasPng, drawContactSheet, renderRoll, revealVideo, type RevealFrame, type RevealMeta, type SheetSize } from "@/lib/lab/rollreveal";
-import { deliverFiles } from "@/lib/lab/batch";
+import { choiceForTier, deliverFiles, exportMany } from "@/lib/lab/batch";
+import { loadPhotoChoice } from "@/lib/lab/photoexport";
+import { useAuth } from "@/hooks/use-auth";
 import { siteOrigin } from "@/lib/native/platform";
 import { lookCode } from "./develop/film";
 import { LOOKS } from "@/lib/lab/pipeline";
@@ -109,6 +111,7 @@ export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Dat
  * video, made on the device from the roll's own frames.
  */
 function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }) {
+  const { user } = useAuth();
   const [busy, setBusy] = useState<null | string>(null);
   const [pct, setPct] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
@@ -131,6 +134,17 @@ function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }
     } catch (e) { setMsg((e as Error).message || "Couldn't make the contact sheet."); }
     finally { setBusy(null); }
   };
+  /** Every frame as its own full-quality file (each with its own edit, crop, grain and halation). */
+  const photos = async () => {
+    setBusy("photos"); setMsg(null); setPct(0);
+    try {
+      const { files, skipped } = await exportMany(frames, p => setPct(Math.round(((p.index + p.fraction) / Math.max(1, p.total)) * 100)), choiceForTier(loadPhotoChoice(), user?.tier));
+      if (!files.length) { setMsg("No photos on this roll to save."); return; }
+      const how = await deliverFiles(files, meta.rollName);
+      setMsg(`${files.length} photo${files.length === 1 ? "" : "s"} ${how === "shared" ? "shared" : "saved"}${skipped.length ? `; ${skipped.length} skipped (videos export from Develop)` : ""}.`);
+    } catch (e) { setMsg((e as Error).message || "Couldn't save the photos."); }
+    finally { setBusy(null); }
+  };
   const video = async () => {
     setBusy("video"); setMsg(null); setPct(0);
     try {
@@ -144,8 +158,11 @@ function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }
   return (
     <section className="mx-[max(16px,env(safe-area-inset-left))] mt-4 rounded-[14px] border border-amber-300/25 bg-amber-300/[0.06] p-3" aria-label="Share the roll" data-testid="roll-share">
       <p className="text-sm font-medium">Share the roll</p>
-      <p className="mt-0.5 text-xs text-white/60">A contact sheet of every frame, and a vertical video of the roll developing. Made on this device.</p>
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <p className="mt-0.5 text-xs text-white/60">Save every frame as its own photo, or share the roll as one contact sheet or a vertical video of it developing. Made on this device.</p>
+      <button type="button" disabled={!!busy} onClick={photos} className="mt-3 flex w-full items-center justify-center gap-2 rounded-[10px] bg-amber-300 px-3 py-3 text-sm font-semibold text-black disabled:opacity-50" data-testid="roll-save-photos">
+        <Images className="h-5 w-5" aria-hidden /> Save {frames.filter(f => !isVideo(f.blob)).length} photos
+      </button>
+      <div className="mt-2 grid grid-cols-3 gap-2">
         <button type="button" disabled={!!busy} onClick={() => sheet("post")} className="flex flex-col items-center gap-1 rounded-[10px] bg-white/[0.06] px-2 py-2.5 text-xs disabled:opacity-50" data-testid="roll-share-sheet">
           <ImageIcon className="h-5 w-5 text-amber-300" aria-hidden /> Contact sheet
         </button>
@@ -156,7 +173,7 @@ function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }
           <Clapperboard className="h-5 w-5 text-amber-300" aria-hidden /> Reveal video
         </button>
       </div>
-      {busy && <p role="status" className="mt-2 font-mono text-xs text-amber-300/90">{busy === "video" ? "Developing the reveal" : "Laying out the sheet"} · {pct}%</p>}
+      {busy && <p role="status" className="mt-2 font-mono text-xs text-amber-300/90">{busy === "video" ? "Developing the reveal" : busy === "photos" ? "Exporting the photos" : "Laying out the sheet"} · {pct}%</p>}
       {msg && !busy && <p role="status" className="mt-2 text-xs text-white/70">{msg}</p>}
     </section>
   );

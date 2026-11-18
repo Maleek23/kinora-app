@@ -6,7 +6,7 @@ import { gallery, library, type GalleryItem, type SavedLook } from "@/lib/lab/ga
 import { DEFAULT_PARAMS, LOOKS, LOOK_SECTIONS, sectionOf, type LabParams } from "@/lib/lab/pipeline";
 import { lookKey, useLookPrefs } from "@/lib/lab/looklib";
 import {
-  deliverFiles, exportMany, lookChoiceName, pastePatch, readCopiedEdit, saveMany, withLook,
+  choiceForTier, deliverFiles, exportMany, lookChoiceName, pastePatch, readCopiedEdit, saveMany, withLook,
   type BatchExportProgress, type LookChoice,
 } from "@/lib/lab/batch";
 import { loadPhotoChoice, savePhotoChoice, type PhotoChoice, type SizeId } from "@/lib/lab/photoexport";
@@ -14,8 +14,8 @@ import { useLookThumbs } from "@/pages/lab/develop/thumbs";
 import { useSample } from "@/pages/onboarding/samples";
 import { haptic } from "@/lib/motion";
 import { useAuth } from "@/hooks/use-auth";
-import { batchGate } from "@shared/tiers";
-import { ExportPaywall } from "@/components/shop/ExportPaywall";
+import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
+import { Link } from "wouter";
 
 /**
  * Library › Photos › Select: the batch bar. Put a look on every selected
@@ -29,9 +29,8 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
   onDone: () => void;
   onChanged: (note: string) => void;
 }) {
-  const [sheet, setSheet] = useState<null | "look" | "export" | "delete" | "paywall">(null);
+  const [sheet, setSheet] = useState<null | "look" | "export" | "delete">(null);
   const { user } = useAuth();
-  const bg = batchGate(user?.tier);
   const copied = readCopiedEdit();
   const n = items.length;
   const plural = (k: number) => `${k} photo${k === 1 ? "" : "s"}`;
@@ -55,7 +54,7 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
         <div className="lib-batch-acts">
           <button type="button" disabled={!n} onClick={() => setSheet("look")} data-testid="batch-look"><Sparkles /><span>Look</span></button>
           <button type="button" disabled={!n || !copied} onClick={paste} data-testid="batch-paste" title={copied ? `Paste the edit from ${copied.from}` : "Copy an edit in Develop first"}><ClipboardPaste /><span>Paste edit</span></button>
-          <button type="button" disabled={!n} onClick={() => setSheet(bg ? "paywall" : "export")} data-testid="batch-export"><Download /><span>Export</span></button>
+          <button type="button" disabled={!n} onClick={() => setSheet("export")} data-testid="batch-export"><Download /><span>Export</span></button>
           <button type="button" disabled={!n} onClick={() => setSheet("delete")} data-testid="batch-delete" className="is-danger"><Trash2 /><span>Delete</span></button>
         </div>
       </div>, document.body)}
@@ -68,7 +67,6 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
           onChanged(`${lookChoiceName(c)} is on ${plural(k)}. Open one to fine-tune it.`);
         }} />
 
-      <ExportPaywall gate={sheet === "paywall" ? bg : null} onClose={() => setSheet(null)} />
       <ExportSheet open={sheet === "export"} onClose={() => setSheet(null)} items={items} onDone={note => { setSheet(null); onChanged(note); }} />
 
       <KSheet open={sheet === "delete"} onOpenChange={v => !v && setSheet(null)} eyebrow="Delete" title={`Delete ${plural(n)}?`}
@@ -130,6 +128,8 @@ const SIZES: [SizeId, string][] = [["original", "Full"], ["long4096", "4096"], [
 
 /** Export the selection as finished photos, one after another, then share or download them. */
 function ExportSheet({ open, onClose, items, onDone }: { open: boolean; onClose: () => void; items: GalleryItem[]; onDone: (note: string) => void }) {
+  const { user } = useAuth();
+  const limit = TIER_CONFIG[normalizeTier(user?.tier)].maxExportLongEdge;
   const [choice, setChoice] = useState<PhotoChoice>(() => loadPhotoChoice());
   const [prog, setProg] = useState<BatchExportProgress | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -139,7 +139,7 @@ function ExportSheet({ open, onClose, items, onDone }: { open: boolean; onClose:
   const run = async () => {
     const c = new AbortController(); setCtl(c); setErr(null);
     try {
-      const { files, skipped } = await exportMany(photos, setProg, choice, c.signal);
+      const { files, skipped } = await exportMany(photos, setProg, choiceForTier(choice, user?.tier), c.signal);
       setProg(null); setCtl(null);
       if (c.signal.aborted) { onDone(`Stopped. ${files.length} exported.`); return; }
       const how = await deliverFiles(files, "Kinora photos");
@@ -163,6 +163,7 @@ function ExportSheet({ open, onClose, items, onDone }: { open: boolean; onClose:
         <span className="dk-seg-i" aria-hidden="true" />
         {(["jpeg", "png", "tiff"] as const).map(f => <button key={f} type="button" role="radio" aria-checked={choice.format === f} onClick={() => set({ format: f })} disabled={!!prog}>{f.toUpperCase()}</button>)}
       </div>
+      {limit > 0 && <p className="dk-fine" style={{ marginTop: 10 }} data-testid="batch-free-size">Free exports are up to {limit} px on the long edge, so Full and 4096 save at {limit}. <Link href="/upgrade" className="underline">Full size comes with Plus</Link>.</p>}
       {items.length > photos.length && <p className="dk-fine" style={{ marginTop: 10 }}>Videos are skipped: export them one at a time from Develop.</p>}
       {prog ? (
         <div className="lib-exprog" role="status" aria-live="polite">

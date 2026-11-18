@@ -52,13 +52,13 @@ const ROWS: [string, (t: TierLimits) => Cell][] = [
   ["65-point LUTs", (t) => t.gridSizes.includes(65)],
   ["Log and DaVinci Wide Gamut", (t) => t.logExports],
   ["Both LUT packs included", (t) => t.resolvePacks],
-  ["Check and Repair, batch", (t) => t.hasAnalyzer && t.batchProcessing],
+  ["Check and Repair", (t) => t.hasAnalyzer],
   ["Saved LUTs", (t) => lim(t.maxPresets)],
 ];
 
 const WHY: Record<string, string> = {
   export: "Your edit is ready. Plus exports it at full resolution, with unlimited LUTs; Pro adds 65-point and log LUTs.",
-  exportpro: "65-point LUTs, log exports and batch export are part of Pro.",
+  exportpro: "65-point LUTs and log exports are part of Pro.",
   luttools: "65-point LUTs and the Check and Repair tools are part of Pro.",
   packs: "Pro includes both LUT packs.",
   looklab: "Plus makes as many Look Lab looks as you like.",
