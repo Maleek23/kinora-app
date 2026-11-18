@@ -11,6 +11,7 @@ import { logger } from "../../utils/logger";
 import { communityStore } from "../community/store";
 import { media, validKey } from "../community/media";
 import { prep } from "../community/routes";
+import { notifyDeveloped } from "./notify";
 import { rollStore as rs, isDeveloped, developTime, newRollId, newFrameId, newInviteCode, ROLL_SIZES, MAX_MEMBERS, type SharedRoll, type RollFrame } from "./store";
 
 /**
@@ -71,11 +72,17 @@ async function personCard(userId: number) {
 }
 
 async function summary(r: SharedRoll, viewer: User, now = Date.now()) {
-  const [count, members] = await Promise.all([rs.frameCount(r.id), rs.members(r.id)]);
+  const [frames, members] = await Promise.all([rs.frames(r.id), rs.members(r.id)]);
+  const developed = isDeveloped(r, now);
+  const me = members.find((m) => m.userId === viewer.id);
   return {
-    id: r.id, name: r.name, look: r.look, size: r.size, exposed: count, members: members.length,
-    developAt: r.developAt, developedAt: r.developedAt, developed: isDeveloped(r, now), when: developTime(r),
+    id: r.id, name: r.name, look: r.look, size: r.size, exposed: frames.length, members: members.length,
+    developAt: r.developAt, developedAt: r.developedAt, developed, when: developTime(r),
     host: r.ownerId === viewer.id, createdAt: r.createdAt,
+    /** Frames this person added. */
+    myFrames: frames.filter((f) => f.userId === viewer.id).length,
+    /** Developed, and they haven't opened it since. */
+    unseen: developed && !!me && !me.seenDevelopedAt,
   };
 }
 
@@ -156,6 +163,7 @@ export function registerRollRoutes(app: Express) {
     const u = viewerOf(req);
     const now = Date.now();
     const developed = isDeveloped(r, now);
+    if (developed) await rs.markSeen(r.id, u.id, now);
     const [frames, members] = await Promise.all([rs.frames(r.id), rs.members(r.id)]);
     const people = await Promise.all(members.map(async (m) => ({ ...(await personCard(m.userId)), frames: frames.filter((f) => f.userId === m.userId).length, host: m.userId === r.ownerId, me: m.userId === u.id })));
     res.json({
@@ -205,7 +213,11 @@ export function registerRollRoutes(app: Express) {
     const r = await memberRoll(req, res); if (!r) return;
     const u = viewerOf(req);
     if (r.ownerId !== u.id) return res.status(403).json({ error: "Only the host can develop the roll early." });
-    if (!isDeveloped(r)) { r.developedAt = Date.now(); await rs.update(r); }
+    if (!isDeveloped(r)) {
+      r.developedAt = Date.now(); await rs.update(r);
+      // Everyone else hears it developed; the host is looking at it already.
+      void notifyDeveloped(r, { except: u.id }).catch((e) => logger.error("[rolls] develop email failed", e));
+    }
     res.json(await summary(r, u));
   });
 

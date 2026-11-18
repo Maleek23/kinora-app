@@ -173,3 +173,26 @@ export function sendAdminCode(to: string, code: string): Promise<SendResult> {
   const text = [`Your code to open Kinora admin is ${code}. It works for 10 minutes.`, "", "Didn't ask for it? Change your password. The code alone opens nothing.", "", founder()].join("\n");
   return send(to, { subject, html, text });
 }
+
+/**
+ * A shared roll developed: sent once to everyone on the roll (except a host
+ * who developed it themselves). It names the roll and the counts, never the
+ * other people's emails.
+ */
+export function rollDevelopedEmail(opts: { rollName: string; frames: number; people: number; url: string }) {
+  const subject = `"${opts.rollName}" developed`;
+  const counts = `${opts.frames} frame${opts.frames === 1 ? "" : "s"} by ${opts.people} ${opts.people === 1 ? "person" : "people"}`;
+  const preview = `${counts}. Nobody has seen them until now.`;
+  const html = layout(preview, [
+    p(`Your shared roll <b>${esc(opts.rollName)}</b> is back from the lab: ${esc(counts)}.`),
+    p("Every frame is printed through the roll's look. Open it to see what everyone shot, then save the contact sheet or the reveal video."),
+    button(opts.url, "See the roll"),
+    p(esc(founder())),
+  ].join(""), "You're getting this because you're on this shared roll in Kinora.");
+  const text = [`Your shared roll "${opts.rollName}" is back from the lab: ${counts}.`, "", "Every frame is printed through the roll's look. See it here:", opts.url, "", founder()].join("\n");
+  return { subject, html, text };
+}
+
+export function sendRollDeveloped(to: string, opts: Parameters<typeof rollDevelopedEmail>[0]): Promise<SendResult> {
+  return send(to, rollDevelopedEmail(opts));
+}

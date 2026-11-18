@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countdown, developChoices, inviteUrl, personLabel, rollStatus } from "./rolls";
+import { countdown, developChoices, homeRollCards, inviteUrl, personLabel, rollStatus, type RollSummary } from "./rolls";
 
 test("develop choices: tonight only when it's over an hour away; overnight, an hour, or the host", () => {
   const afternoon = new Date(2026, 10, 18, 15, 30);
@@ -34,4 +34,34 @@ test("invite links and people's labels (never an email)", () => {
   assert.equal(personLabel({ name: null, me: true }, 0), "You");
   assert.equal(personLabel({ name: "@ade", me: false }, 1), "@ade");
   assert.equal(personLabel({ name: null, me: false }, 2), "Friend 3");
+});
+
+const roll = (o: Partial<RollSummary>): RollSummary => ({
+  id: "r", name: "Roll", look: "kinora-k1", size: 24, exposed: 0, members: 2, developAt: null, developedAt: null,
+  developed: false, when: null, host: false, createdAt: 0, myFrames: 0, unseen: false, ...o,
+});
+
+test("Home cards: unseen developed rolls first (newest), then rolls you haven't shot on (soonest), at most 3", () => {
+  const now = 1_000_000_000;
+  const cards = homeRollCards([
+    roll({ id: "seen", developed: true, unseen: false, developedAt: now - 10 }),
+    roll({ id: "old", name: "Old", developed: true, unseen: true, developedAt: now - 5000, exposed: 1, members: 1 }),
+    roll({ id: "new", name: "Lagos", developed: true, unseen: true, developedAt: now - 100, exposed: 18, members: 4 }),
+    roll({ id: "shot", developed: false, myFrames: 3, when: now + 1000 }),
+    roll({ id: "full", developed: false, myFrames: 0, exposed: 24, when: now + 1000 }),
+    roll({ id: "later", name: "Party", developed: false, myFrames: 0, exposed: 15, when: now + 5 * 3600_000 }),
+    roll({ id: "soon", name: "Brunch", developed: false, myFrames: 0, exposed: 23, when: now + 30 * 60_000 }),
+  ], now);
+  assert.deepEqual(cards.map((c) => c.id), ["new", "old", "soon"]);
+  assert.equal(cards[0].title, "Lagos developed");
+  assert.equal(cards[0].sub, "18 frames by 4 people · See the roll");
+  assert.equal(cards[1].sub, "1 frame by 1 person · See the roll");
+  assert.equal(cards[2].title, "You haven't shot on Brunch yet");
+  assert.equal(cards[2].sub, "1 frame left · develops in 30m");
+  assert.deepEqual(cards[2].lcd, ["01", "LEFT"]);
+  assert.equal(cards[0].href, "/rolls/new");
+
+  const onlyNudge = homeRollCards([roll({ id: "x", name: "Host's", when: null, exposed: 4 })], now);
+  assert.equal(onlyNudge[0].sub, "20 frames left · develops when the host says");
+  assert.deepEqual(homeRollCards([], now), []);
 });
