@@ -116,18 +116,6 @@ export default function AuthPage() {
                   />
                 </div>
 
-                <div className="auth-field">
-                  <span className="auth-label">Plan</span>
-                  <div className="auth-plan-note" data-testid="tier-readout">
-                    <span>Free</span>
-                    <span>3 LUTs a month</span>
-                  </div>
-                  <span className="auth-hint" data-web-purchase>
-                    Accounts start on Free. Paid plans are activated from{" "}
-                    <Link href="/upgrade">Plans</Link>.
-                  </span>
-                </div>
-
                 <details className="auth-details">
                   <summary>Role and studio — optional</summary>
                   <div className="auth-details-body">
