@@ -308,7 +308,7 @@ export default function LearnMore() {
                         <h4 className="text-xs font-semibold">.lut & .xmp</h4>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        1D LUT and Lightroom presets with tone curves
+                        1D LUTs, and Lightroom / Camera Raw profiles carrying the exact 3D look
                       </p>
                     </div>
                   </div>

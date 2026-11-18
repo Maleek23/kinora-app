@@ -36,6 +36,8 @@ export interface IStorage {
   deleteUser(userId: number): Promise<void>;
   /** Founder overview: accounts by stored tier, how many have a subscription, and how many joined since a date. */
   userSummary(since: Date): Promise<UserSummary>;
+  /** Every account, newest first (founder admin only). */
+  listUsers(): Promise<User[]>;
   getUserByStripeCustomerId(customerId: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUserTier(userId: number, tier: string, expiresAt: Date | null): Promise<User | undefined>;
@@ -167,6 +169,10 @@ export class MemStorage implements IStorage {
       if (u.createdAt && new Date(u.createdAt) >= since) newSince++;
     }
     return { total: this.users.size, byTier, subscribed, newSince };
+  }
+
+  async listUsers(): Promise<User[]> {
+    return Array.from(this.users.values()).sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
   }
 
   async deleteUser(userId: number): Promise<void> {
@@ -380,6 +386,10 @@ export class PostgresStorage implements IStorage {
       newSince: sql<number>`count(*) filter (where ${users.createdAt} >= ${since})::int`,
     }).from(users);
     return { total: agg?.total ?? 0, byTier: Object.fromEntries(rows.map(r => [r.tier, r.n])), subscribed: agg?.subscribed ?? 0, newSince: agg?.newSince ?? 0 };
+  }
+
+  async listUsers(): Promise<User[]> {
+    return db.select().from(users).orderBy(desc(users.createdAt));
   }
 
   async deleteUser(userId: number): Promise<void> {

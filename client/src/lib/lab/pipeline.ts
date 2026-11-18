@@ -1052,7 +1052,7 @@ export function haldClut(p: LabParams, custom: CustomLut | null): ImageData {
 }
 
 export interface ExportTarget {
-  id: "cube" | "cube65" | "3dl" | "hald" | "photo" | "video";
+  id: "cube" | "cube65" | "3dl" | "xmp" | "hald" | "photo" | "video";
   label: string; ext: string; apps: string;
 }
 
@@ -1060,6 +1060,7 @@ export const EXPORT_TARGETS: ExportTarget[] = [
   { id: "cube", label: "Cube LUT (33)", ext: "cube", apps: "DaVinci Resolve, Premiere Pro, After Effects, Final Cut Pro, CapCut, LumaFusion, VN, Photoshop, Affinity, OBS" },
   { id: "cube65", label: "Cube LUT (65, mastering)", ext: "cube", apps: "Resolve and Premiere finishing, where the extra precision shows" },
   { id: "3dl", label: "3DL LUT", ext: "3dl", apps: "Nuke, Flame, Lustre, Baselight" },
+  { id: "xmp", label: "Lightroom profile (.xmp)", ext: "xmp", apps: "Lightroom Classic, Lightroom on desktop and phone, Camera Raw, Photoshop" },
   { id: "hald", label: "HALD CLUT image", ext: "png", apps: "darktable, RawTherapee, GIMP / G'MIC, ImageMagick, Affinity" },
   { id: "photo", label: "Finished photo (JPEG)", ext: "jpg", apps: "Instagram, TikTok, messages: includes grain, halation and crop" },
   { id: "video", label: "Finished video", ext: "mp4", apps: "Instagram Reels, TikTok, YouTube Shorts: graded, with grain, halation, crop and audio" },

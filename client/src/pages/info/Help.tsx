@@ -149,7 +149,7 @@ const TOPICS: Topic[] = [
           <li>Check the footage matches the LUT's input: Cube LUTs expect Rec.709 or phone video; log footage needs the Resolve export for that camera.</li>
           <li>Check the Resolve project type (Simple or Color managed) matches the LUT you exported.</li>
           <li>Texture isn't in the LUT (see above), so a LUT looks cleaner than the finished photo.</li>
-          <li>Lightroom can't load .cube files. Use the photo export, or Photoshop's Color Lookup.</li>
+          <li>Lightroom can't open .cube files: export the Lightroom profile (.xmp) instead. It carries the same look, with an Amount slider.</li>
         </ul>),
       },
     ],

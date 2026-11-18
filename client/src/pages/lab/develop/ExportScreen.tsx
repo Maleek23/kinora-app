@@ -10,7 +10,7 @@ import { cropRect, type CustomLut, type LabParams } from "@/lib/lab/pipeline";
 import { exportSize, loadPhotoChoice, savePhotoChoice, type PhotoChoice, type SizeId } from "@/lib/lab/photoexport";
 import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexport";
 import { type SourcePixels } from "./thumbs";
-import { TARGETS, jobFor, lutBytes, type Target } from "./exportTargets";
+import { TARGETS, jobFor, lutBytes, type LutFormat, type Target } from "./exportTargets";
 import { defaultExportTarget } from "@/lib/firstrun";
 import { haptic } from "@/lib/motion";
 export { TARGETS, jobFor, lutBytes };
@@ -34,7 +34,7 @@ export function ExportScreen({
   params: LabParams;
   custom: CustomLut | null;
   thumbSrc: SourcePixels | null;
-  onLut: (size: number, format: "cube" | "3dl") => Promise<string | void> | void;
+  onLut: (size: number, format: LutFormat) => Promise<string | void> | void;
   onLog: (spaceId: string, size: number, onProgress: (f: number) => void, project: ResolveProject) => Promise<string | void> | void;
   onFinished: (onProgress: (f: number) => void, o?: { fit?: boolean }) => Promise<string | void> | void;
   onMore: () => void;
@@ -68,7 +68,7 @@ export function ExportScreen({
   const setPhotoChoice = (p: Partial<PhotoChoice>) => setPhoto(c => { const n = { ...c, ...p }; savePhotoChoice(n); return n; });
   const outPx = fullSize.w ? exportSize(fullSize.w, fullSize.h, cropRect(params, fullSize.w, fullSize.h), photo.size) : null;
   const can65 = canUseGridSize(tier, 65);
-  const lutFormat = target.log === true || (target.id === "resolve" && foot === "log") ? "cube" : format;
+  const lutFormat: LutFormat = target.id === "lightroom" ? "xmp" : target.log === true || (target.id === "resolve" && foot === "log") ? "cube" : format;
   const job = jobFor(target.id, foot, grid, lutFormat, logSpace);
 
   // Backdrop: this photo in this look, blurred (the engine render, not a stock image)
@@ -93,7 +93,7 @@ export function ExportScreen({
     try {
       let note: string | void;
       if (job.kind === "finished") note = await onFinished(setProgress, { fit: free });
-      else if (job.kind === "lut") note = free ? await onLut(33, "cube") : await onLut(job.size, job.format);
+      else if (job.kind === "lut") note = free ? await onLut(job.format === "xmp" ? 32 : 33, job.format === "xmp" ? "xmp" : "cube") : await onLut(job.size, job.format);
       else note = await onLog(job.spaceId, job.size, setProgress, job.project);
       setStatus({ ok: true, text: note ? `Saved: ${note}` : "Saved to your device." });
       haptic([8, 50, 14]);
@@ -105,20 +105,21 @@ export function ExportScreen({
 
   // LCD readout
   const csText = finished ? (video ? "MP4 · REC.709" : "PHOTO · SRGB")
-    : `.${(lutFormat === "3dl" ? "3dl" : "cube").toUpperCase()} · ${target.id === "resolve" ? (foot === "log" ? "CAMERA LOG" : "REC.709") : target.cs}`;
+    : `.${lutFormat.toUpperCase()} · ${target.id === "resolve" ? (foot === "log" ? "CAMERA LOG" : "REC.709") : target.cs}`;
   const size = job.kind === "finished" ? null : lutBytes(job.size, job.kind === "lut" ? job.format : "cube");
   const sizeN = size == null ? (outPx && !video ? `${((outPx.width * outPx.height) / 1e6).toFixed(1)}` : fullSize.w ? `${((fullSize.w * fullSize.h) / 1e6).toFixed(1)}` : "—") : size < 1e6 ? String(Math.round(size / 1000)) : (size / 1e6).toFixed(1);
   const sizeU = size == null ? "MP" : size < 1e6 ? "KB" : "MB";
   const gridText = finished ? (outPx && !video ? `${outPx.width} × ${outPx.height} · ${photo.format === "jpeg" ? "JPEG" : photo.format.toUpperCase()}` : "FULL SIZE · GRAIN + HALATION")
-    : `${({ 17: "SMALL GRID", 33: "STANDARD GRID", 65: "FINE GRID" } as Record<number, string>)[job.kind === "lut" || job.kind === "log" ? job.size : 33]} · ${job.kind === "finished" ? "" : job.size}³`;
+    : `${({ 17: "SMALL GRID", 32: "PROFILE GRID", 33: "STANDARD GRID", 65: "FINE GRID" } as Record<number, string>)[job.kind === "lut" || job.kind === "log" ? job.size : 33]} · ${job.kind === "finished" ? "" : job.size}³`;
   const buttonText = busy
     ? (job.kind === "lut" ? "Writing…" : `${finished ? (video ? "Rendering" : "Rendering") : "Baking"} ${Math.round(progress * 100)}%`)
-    : finished ? (video ? "Export video" : "Export photo") : `Export .${lutFormat}`;
+    : finished ? (video ? "Export video" : "Export photo") : lutFormat === "xmp" ? "Export profile" : `Export .${lutFormat}`;
 
   const hint = (() => {
     if (foot === "log" && (target.id === "capcut" || target.id === "photo")) return <><b>Log footage in CapCut?</b> Convert it to Rec.709 first (for DJI, with DJI's own LUT), then add the Kinora LUT.</>;
     if (target.id === "dlogm") return <>DJI doesn't publish the maths for D-Log M, so <b>Kinora works after DJI's own conversion</b>: DJI's D-Log M to Rec.709 LUT on the first node, Kinora's after it.</>;
     if (target.id === "dwg") return <>One <b>Color managed</b> LUT fits every camera on a DaVinci WG/Intermediate timeline. Don't use it in a Simple project.</>;
+    if (target.id === "lightroom") return <>A <b>Lightroom profile</b> with this exact look inside. Works in Lightroom Classic, Lightroom on desktop and phone, and Camera Raw, with an Amount slider from 0 to 200.</>;
     if (target.id === "applelog") return <>For iPhone 15 Pro and later recording in <b>Apple Log</b>: the LUT turns the log footage into the finished look.</>;
     return null;
   })();
@@ -168,11 +169,12 @@ export function ExportScreen({
           </div>
           <div className="dk-exrow">
             <p className="dk-flabel">Grid size</p>
-            <Seg key={shake} name="Grid size" value={lutFormat === "3dl" ? "17" : String(grid)} shake={shake > 0}
-              onChange={v => pickGrid(Number(v))} disabled={lutFormat === "3dl"}
+            <Seg key={shake} name="Grid size" value={lutFormat === "3dl" ? "17" : lutFormat === "xmp" ? "33" : String(grid)} shake={shake > 0}
+              onChange={v => pickGrid(Number(v))} disabled={lutFormat === "3dl" || lutFormat === "xmp"}
               options={[["17", "17"], ["33", "33"], ["65", <>{!can65 && <Lock aria-hidden />}65{!can65 && <span className="dk-pro">Pro</span>}</>]]} />
             {shake > 0 && !can65 && <p className="dk-fine">65-point LUTs are in Pro. <Link href="/upgrade" className="underline">See plans</Link></p>}
             {lutFormat === "3dl" && <p className="dk-fine">.3dl files are always 17-point.</p>}
+            {lutFormat === "xmp" && <p className="dk-fine">Lightroom profiles are 32-point, the most Camera Raw accepts.</p>}
             {plan.monthlyLuts >= 0 && <p className="dk-fine" data-testid="export-lut-quota">{Math.max(0, plan.monthlyLuts - used)} of {plan.monthlyLuts} free LUTs left this month.</p>}
           </div>
           {(target.id === "capcut" || (target.id === "resolve" && foot === "normal")) && (
@@ -313,11 +315,17 @@ function Guide({ target }: { target: Target }) {
       "Project Settings › Color Management: DaVinci YRGB Color Managed, processing mode Custom.",
       "Timeline DaVinci WG/Intermediate, output Rec.709 Gamma 2.4, Input and Output DRT None.",
       "Set each clip's Input Color Space to its camera; one Kinora Color managed LUT fits every clip.",
+    ] : target.guide === "lightroom" ? [
+      "Lightroom Classic: Develop › Profile Browser (the four squares by Profile) › + › Import Profiles, then pick the .xmp.",
+      "Lightroom on desktop: Edit › Profile › Browse › ⋯ › Import Profiles. It syncs to Lightroom on your phone.",
+      "Lightroom on a phone: open a photo › Presets › ⋯ › Import Presets & Profiles (or let it sync from desktop).",
+      "Camera Raw / Photoshop: drop the .xmp into Camera Raw's Settings folder, or use Import Profiles in its Profile Browser.",
+      "Find it under Profiles › Kinora. The Amount slider runs 0-200%.",
     ] : target.guide === "photo" ? [
       "It saves to your device: Photos on iPhone, Downloads on a computer.",
       "Exported photos keep grain, halation and every texture setting.",
     ] : editor ? editor.applySteps : [];
-  const where = target.guide === "photo" ? null : editor?.lutFolder;
+  const where = target.guide === "photo" || target.guide === "lightroom" ? null : editor?.lutFolder;
   return (
     <details className="dk-guide" data-testid="export-guide">
       <summary>How to install in {target.app} ›</summary>

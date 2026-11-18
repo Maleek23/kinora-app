@@ -4,7 +4,7 @@
  */
 import type { ResolveProject } from "@/lib/lab/logexport";
 
-export type TargetId = "capcut" | "resolve" | "applelog" | "dlogm" | "slog3" | "dwg" | "photo";
+export type TargetId = "capcut" | "resolve" | "applelog" | "dlogm" | "slog3" | "dwg" | "lightroom" | "photo";
 export interface Target { id: TargetId; name: string; sub: string; log: boolean | null; cs: string; guide: string; app: string }
 
 export const TARGETS: Target[] = [
@@ -14,19 +14,23 @@ export const TARGETS: Target[] = [
   { id: "dlogm", name: "DJI D-Log M", sub: "Flat footage", log: true, cs: "D-LOG M", guide: "dji", app: "Resolve (D-Log M)" },
   { id: "slog3", name: "S-Log3", sub: "Sony log", log: true, cs: "S-LOG3", guide: "resolve", app: "Resolve" },
   { id: "dwg", name: "DWG", sub: "Color managed", log: true, cs: "DAVINCI WG", guide: "dwg", app: "Resolve (Color Managed)" },
+  { id: "lightroom", name: "Lightroom", sub: "Profile", log: false, cs: "SRGB", guide: "lightroom", app: "Lightroom or Camera Raw" },
   { id: "photo", name: "Photo", sub: "Finished photo", log: false, cs: "SRGB", guide: "photo", app: "your photo apps" },
 ];
 
 /** What one export is, in engine terms. */
+/** .xmp: a Lightroom / Camera Raw profile carrying the LUT (always 32-point, Camera Raw's limit). */
+export type LutFormat = "cube" | "3dl" | "xmp";
 export type ExportJob =
-  | { kind: "lut"; size: number; format: "cube" | "3dl" }
+  | { kind: "lut"; size: number; format: LutFormat }
   | { kind: "log"; spaceId: string; size: number; project: ResolveProject }
   | { kind: "finished" };
 
 /** The engine work for a target, footage and grid: pure, so it can be tested. */
-export function jobFor(t: TargetId, foot: "normal" | "log", grid: number, format: "cube" | "3dl", logSpace: string): ExportJob {
+export function jobFor(t: TargetId, foot: "normal" | "log", grid: number, format: LutFormat, logSpace: string): ExportJob {
   switch (t) {
     case "photo": return { kind: "finished" };
+    case "lightroom": return { kind: "lut", size: 32, format: "xmp" };
     case "capcut": return { kind: "lut", size: format === "3dl" ? 17 : grid, format };
     case "resolve": return foot === "log" ? { kind: "log", spaceId: logSpace, size: grid, project: "yrgb" } : { kind: "lut", size: format === "3dl" ? 17 : grid, format };
     case "applelog": return { kind: "log", spaceId: "applelog", size: grid, project: "yrgb" };
@@ -37,7 +41,8 @@ export function jobFor(t: TargetId, foot: "normal" | "log", grid: number, format
 }
 
 /** Approximate file size of a LUT, for the LCD. */
-export function lutBytes(size: number, format: "cube" | "3dl") {
+export function lutBytes(size: number, format: LutFormat) {
+  if (format === "xmp") return Math.round(size ** 3 * 6 * 0.55 * 1.25) + 2000; // zlib, then base-85
   return size ** 3 * (format === "3dl" ? 15 : 27) + 400;
 }
 

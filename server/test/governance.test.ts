@@ -78,6 +78,17 @@ test("admin needs the founder email AND the emailed code; everything is audited"
   assert.ok(paths.some((p: string) => p.startsWith("428 /api/admin/overview founder@example.test")));
   assert.ok(paths.some((p: string) => p.startsWith("200 /api/admin/overview founder@example.test")));
 
+  // The founder's account list: everyone, founder as Pro, no secrets; CSV too
+  assert.equal((await other("GET", "/api/admin/accounts")).status, 403);
+  const acc = await founder("GET", "/api/admin/accounts");
+  assert.equal(acc.status, 200);
+  assert.deepEqual(acc.body.accounts.map((a: any) => a.email).sort(), ["founder@example.test", "someone@example.test"]);
+  const me = acc.body.accounts.find((a: any) => a.email === "founder@example.test");
+  assert.equal(me.plan, "pro"); assert.equal(me.admin, true);
+  assert.ok(!JSON.stringify(acc.body).includes("password") && !JSON.stringify(acc.body).includes("$2"), "no password hashes");
+  const csvRes = await fetch(base + "/api/admin/accounts.csv", { headers: { "X-Forwarded-For": "10.9.0.1" } });
+  assert.equal(csvRes.status, 401); // signed out: refused
+
   // Ending the session's admin access closes it again
   await founder("POST", "/api/admin/stepup/end");
   assert.equal((await founder("GET", "/api/admin/overview")).status, 428);

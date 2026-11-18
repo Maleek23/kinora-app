@@ -11,7 +11,7 @@ import { LOG_SPACES } from "./lab/logspaces";
 import { canUseGridSize } from "../../../shared/tiers";
 
 test("the knob has the seven targets, in order", () => {
-  assert.deepEqual(TARGETS.map((t) => t.name), ["CapCut", "Resolve", "Apple Log", "DJI D-Log M", "S-Log3", "DWG", "Photo"]);
+  assert.deepEqual(TARGETS.map((t) => t.name), ["CapCut", "Resolve", "Apple Log", "DJI D-Log M", "S-Log3", "DWG", "Lightroom", "Photo"]);
 });
 
 test("normal-video targets write a plain LUT; .3dl is always 17-point", () => {
@@ -27,6 +27,7 @@ test("log targets bake from the right camera log, in the right project", () => {
   assert.deepEqual(jobFor("slog3", "log", 33, "cube", "x"), { kind: "log", spaceId: "slog3", size: 33, project: "yrgb" });
   assert.deepEqual(jobFor("dwg", "log", 33, "cube", "x"), { kind: "log", spaceId: "davinci-intermediate", size: 33, project: "managed" });
   assert.deepEqual(jobFor("photo", "normal", 33, "cube", "x"), { kind: "finished" });
+  assert.deepEqual(jobFor("lightroom", "normal", 65, "cube", "x"), { kind: "lut", size: 32, format: "xmp" });
   for (const t of TARGETS) {
     const j = jobFor(t.id, "log", 33, "cube", "slog3");
     if (j.kind === "log") assert.ok(LOG_SPACES.some((s) => s.id === j.spaceId), `${t.id}: ${j.spaceId}`);

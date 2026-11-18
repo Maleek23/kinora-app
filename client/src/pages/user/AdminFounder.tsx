@@ -131,3 +131,44 @@ export function AdminGovernance({ onSignOutAdmin }: { onSignOutAdmin: () => void
     </section>
   );
 }
+
+type Account = { id: number; email: string; handle: string | null; plan: string; admin: boolean; paidVia: string; planEnds: string | null; joined: string; exports: number };
+
+/** Every account: who they are, their plan and how it's paid, with a CSV download. */
+export function AdminAccounts() {
+  const [rows, setRows] = useState<Account[] | null>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => { fetch("/api/admin/accounts", { credentials: "include" }).then(r => (r.ok ? r.json() : null)).then(b => setRows(b?.accounts ?? null)).catch(() => setRows(null)); }, []);
+  if (!rows) return null;
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? rows.filter(r => r.email.toLowerCase().includes(needle) || (r.handle ?? "").includes(needle.replace(/^@/, ""))) : rows;
+  const day = (s: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+  return (
+    <section aria-labelledby="admin-accounts" className="space-y-3" data-testid="admin-accounts">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id="admin-accounts" className="k-section-title">Accounts ({rows.length})</h3>
+        <a className="k-btn-line" href="/api/admin/accounts.csv" download data-testid="admin-accounts-csv">Download CSV</a>
+      </div>
+      <input type="search" className="w-full max-w-sm rounded border border-border bg-background px-2 py-1" placeholder="Search email or @handle" value={q} onChange={e => setQ(e.target.value)} aria-label="Search accounts" />
+      <div className="overflow-x-auto">
+        <table className="k-table w-full text-sm">
+          <thead><tr><th scope="col">Email</th><th scope="col">Handle</th><th scope="col">Plan</th><th scope="col">Paid via</th><th scope="col">Plan ends</th><th scope="col">Joined</th><th scope="col">Exports</th></tr></thead>
+          <tbody>
+            {shown.map(r => (
+              <tr key={r.id}>
+                <td>{r.email}{r.admin ? " · admin" : ""}</td>
+                <td>{r.handle ? <a href={`/u/${r.handle}`}>@{r.handle}</a> : ""}</td>
+                <td>{r.plan[0].toUpperCase() + r.plan.slice(1)}</td>
+                <td>{r.paidVia}</td>
+                <td>{day(r.planEnds)}</td>
+                <td>{day(r.joined)}</td>
+                <td>{r.exports}</td>
+              </tr>
+            ))}
+            {shown.length === 0 && <tr><td colSpan={7} className="k-lede">No accounts match.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
