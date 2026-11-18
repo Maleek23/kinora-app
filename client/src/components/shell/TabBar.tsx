@@ -143,7 +143,7 @@ export function CreateSheet({ open, onOpenChange }: { open: boolean; onOpenChang
       ? { key: "continue", icon: History, title: "Continue editing", sub: cont.sub, href: cont.href }
       : { key: "continue", icon: History, title: "Continue editing", sub: "Nothing yet: start an edit", href: "/lab" },
     { key: "look", icon: Wand2, title: "Make a look", sub: "Look Lab, from a reference", href: "/studio" },
-    { key: "roll", icon: Users, title: "Shared roll", sub: "Shoot together, develop overnight", soon: true },
+    { key: "roll", icon: Users, title: "Shared roll", sub: "Shoot together, develop overnight", href: "/rolls" },
     trips
       ? { key: "trip", icon: Map, title: "Your trips", sub: "Days and places from your photos", href: "/library?s=trips" }
       : { key: "trip", icon: Map, title: "Make a trip", sub: "Days and places from your photos", soon: true },

@@ -31,6 +31,7 @@ import { annualTrialDays, trialEligible } from "../features/commerce/trial";
 import { registerAdminGovernance } from "../features/admin/governance";
 import { registerAppleRoutes } from "../features/commerce/apple";
 import { detachCommunityUser, registerCommunityRoutes } from "../features/community/routes";
+import { detachRollUser, registerRollRoutes } from "../features/rolls/routes";
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
 import { registerEmailSequenceRoutes, startEmailWorker } from "../features/email/sequences";
@@ -111,6 +112,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerAppleRoutes(app);
   // Community: public profiles and shared edits, with reporting, blocking and moderation
   registerCommunityRoutes(app);
+  registerRollRoutes(app);
 
   // First-party analytics, the iPhone beta waitlist and the admin growth view
   registerGrowthRoutes(app);
@@ -399,6 +401,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await emailStore.cancelPending({ userId: user.id }, "account deleted").catch(() => {});
       if (user.email) await emailStore.cancelPending({ email: user.email.toLowerCase() }, "account deleted").catch(() => {});
       await detachCommunityUser(user.id).catch((e) => logger.error("Account deletion: community data not cleared", e));
+      await detachRollUser(user.id).catch((e) => logger.error("Account deletion: shared rolls not cleared", e));
       await storage.deleteUser(user.id);
       forgetLifetime(user.id);
       forgetBeta(user.id);

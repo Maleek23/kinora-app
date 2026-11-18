@@ -26,10 +26,11 @@ export const APP_ROUTE_PREFIXES = [
   "/me",
   "/community",
   "/u",
+  "/rolls",
 ];
 
 /** Routes that are app sections whether or not anyone is signed in. */
-export const PUBLIC_APP_PREFIXES = ["/lab", "/develop", "/shoot", "/looks", "/library", "/me", "/community", "/u"];
+export const PUBLIC_APP_PREFIXES = ["/lab", "/develop", "/shoot", "/looks", "/library", "/me", "/community", "/u", "/rolls"];
 
 function matches(path: string, prefix: string): boolean {
   if (prefix === "/") return path === "/";

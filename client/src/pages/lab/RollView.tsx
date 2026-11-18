@@ -110,7 +110,7 @@ export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Dat
  * Share the roll: a contact sheet (post or story) and a 9:16 develop-reveal
  * video, made on the device from the roll's own frames.
  */
-function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }) {
+export function RollShare({ frames, meta }: { frames: GalleryItem[]; meta: RevealMeta }) {
   const { user } = useAuth();
   const [busy, setBusy] = useState<null | string>(null);
   const [pct, setPct] = useState(0);
