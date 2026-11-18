@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { gallery, type GalleryItem } from "@/lib/lab/gallery";
 import { readSourceInfo } from "@/lib/lab/meta";
-import { buildTrips, buildZoneTrips, homeOffsets, placeTrip, type Trip, type TripPhoto } from "./build";
-import { namedPlaces } from "./names";
+import { buildTrips, buildZoneTrips, homeOffsets, nearestCity, placeTrip, type Trip, type TripPhoto } from "./build";
+import { namedPlaces, tripPins } from "./names";
 
 /**
  * Trips for this device's photos. Photos imported before Trips existed are
@@ -22,7 +22,14 @@ async function assemble(all: GalleryItem[]) {
   const zoned = all.filter((i) => !seen.has(i.id) && i.info?.at).map((i) => ({ id: i.id, at: i.info!.at!, tz: i.info!.tz, cam: i.info!.model }));
   const { CITIES } = await import("./cities");
   const names = namedPlaces();
-  const zoneTrips = buildZoneTrips(zoned, homeOffsets()).map((t) => (names[t.id] ? { ...placeTrip(t, names[t.id]), zone: t.zone } : t));
+  const pins = tripPins();
+  const zoneTrips = buildZoneTrips(zoned, homeOffsets()).map((t) => {
+    // A named place, or (with no name yet) the nearest city to a pinned spot
+    const p = pins[t.id] ?? {};
+    const first = Object.values(p)[0];
+    const city = names[t.id] ?? (first ? (() => { const c = nearestCity(first, CITIES, 200); return c ? { ...c } : null; })() : null);
+    return city ? { ...placeTrip(t, city, p), zone: t.zone } : t;
+  });
   const trips = [...buildTrips(photos, CITIES), ...zoneTrips].sort((a, b) => b.start.localeCompare(a.start));
   return { trips, items: new Map(all.map((i) => [i.id, i])), located: photos.length };
 }

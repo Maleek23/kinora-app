@@ -5,6 +5,8 @@ import { FILM_SECTIONS, SectionChips, looksFor, surpriseStyle, type LookFilter }
 import { TickWheel, signed, type WheelSpec } from "./develop/TickWheel";
 import { FilmShelf } from "./develop/FilmShelf";
 import { ExportScreen } from "./develop/ExportScreen";
+import type { LutFormat } from "./develop/exportTargets";
+import { LR_PROFILE_SIZE, writeLightroomProfile } from "@/lib/lab/lrprofile";
 import { familyOf, lookCode, lookTitle } from "./develop/film";
 import {
   ArrowLeft, Undo2, Redo2, Share, Plus, Camera, Trash2,
@@ -1026,13 +1028,14 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
       await download(blob, file.name);
       return [summary, notice].filter(Boolean).join(". ") || undefined;
     }
-    if (t.id === "cube" || t.id === "cube65" || t.id === "3dl" || t.id === "hald") {
+    if (t.id === "cube" || t.id === "cube65" || t.id === "3dl" || t.id === "xmp" || t.id === "hald") {
       lutCheck({ grid: t.id === "cube65" ? 65 : t.id === "3dl" ? 17 : 33, format: t.id === "3dl" ? "3dl" : "cube" });
       if (freeLuts) countLut();
     }
     if (t.id === "cube") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 33), 33, name)]), `${base}.cube`);
     if (t.id === "cube65") return download(new Blob([writeCube(bakeLut(lookOnly(params), custom, 65), 65, name)]), `${base}_65.cube`);
     if (t.id === "3dl") return download(new Blob([write3dl(lookOnly(params), custom)]), `${base}.3dl`);
+    if (t.id === "xmp") return download(new Blob([await writeLightroomProfile(bakeLut(lookOnly(params), custom, LR_PROFILE_SIZE), LR_PROFILE_SIZE, name)], { type: "application/rdf+xml" }), `${base}.xmp`);
     if (t.id === "hald") {
       const c = document.createElement("canvas"); c.width = c.height = 512;
       c.getContext("2d")!.putImageData(haldClut(lookOnly(params), custom), 0, 0);
@@ -1167,10 +1170,16 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   const [exportOpen, setExportOpen] = useState(!!openExport);
   // Export screen: the look's name is the file name; every LUT is baked here from this look
   const exportName = () => `${(params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.name) ?? "Kinora"} look`;
-  const exportLut = async (size: number, format: "cube" | "3dl") => {
-    lutCheck({ grid: format === "3dl" ? 17 : size, format });
+  const exportLut = async (size: number, format: LutFormat) => {
+    // A Lightroom profile counts like a standard .cube (32 points sits inside the free 33 grid)
+    lutCheck({ grid: format === "3dl" ? 17 : format === "xmp" ? 33 : size, format: format === "xmp" ? "cube" : format });
     if (freeLuts) countLut();
     const base = slug(exportName());
+    if (format === "xmp") {
+      const file = `${base}.xmp`;
+      await download(new Blob([await writeLightroomProfile(bakeLut(lookOnly(params), custom, LR_PROFILE_SIZE), LR_PROFILE_SIZE, exportName())], { type: "application/rdf+xml" }), file);
+      return file;
+    }
     if (format === "3dl") { const file = `${base}.3dl`; await download(new Blob([write3dl(lookOnly(params), custom)]), file); return file; }
     const file = `${base}${size === 33 ? "" : `_${size}`}.cube`;
     await download(new Blob([writeCube(bakeLut(lookOnly(params), custom, size), size, exportName())]), file);
@@ -2075,7 +2084,7 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
           : "For log footage in DaVinci Resolve: DaVinci YRGB, Rec.709 Gamma 2.4 timeline; balance before the LUT."}</p>
       </div>
       <p className="mt-3 text-xs text-[var(--lab-muted)]">
-        The LUTs above expect Rec.709 / sRGB footage; for log footage use the Resolve export. Lightroom can't load LUT files directly; use the photo export or Photoshop's Color Lookup.
+        The LUTs above expect Rec.709 / sRGB footage; for log footage use the Resolve export. For Lightroom and Camera Raw, use the Lightroom profile (.xmp): it carries the same look.
       </p>
       {video && fmt !== undefined && <p className="mt-2 text-xs text-[var(--lab-muted)]">{
         fmt?.frameAccurate

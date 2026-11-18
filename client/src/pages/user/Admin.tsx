@@ -5,7 +5,7 @@ import { AdminExperiments } from "./AdminExperiments";
 import { AdminChannels } from "./AdminChannels";
 import { AdminEmails } from "./AdminEmails";
 import { AdminReferrals } from "./AdminReferrals";
-import { AdminGovernance, AdminOverview, AdminStepUp, useStepUp } from "./AdminFounder";
+import { AdminAccounts, AdminGovernance, AdminOverview, AdminStepUp, useStepUp } from "./AdminFounder";
 import { AdminCommunity } from "./AdminCommunity";
 
 type EventName = "landing_view" | "open_kinora_click" | "first_look_applied" | "first_export" | "waitlist_signup" | "pack_download" | "plans_view" | "checkout_start" | "purchase_complete" | "feedback_sent"
@@ -108,6 +108,8 @@ function AdminBody({ onClosed }: { onClosed: () => void }) {
       </header>
 
       <AdminOverview />
+
+      <AdminAccounts />
 
       <AdminCommunity />
 

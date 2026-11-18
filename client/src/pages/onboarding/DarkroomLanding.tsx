@@ -4,6 +4,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { SAMPLES, useRender, useSample, type SampleKey } from "./samples";
 import { LandingSections } from "./LandingSections";
 import { useDarkStatusBar } from "@/lib/native/statusbar";
+import { SUPPORTED_APPS, SUPPORTED_APP_COUNT } from "@/lib/supportedApps";
 
 /** The contact sheet: one frame of the founder's, through six stocks. */
 const SHEET: [string, string, string][] = [
@@ -54,12 +55,22 @@ export function DarkroomLanding({ onStart, onOpenApp, signIn = true }: { onStart
 
         <section className="kl-editors" aria-labelledby="kl-ed-h">
           <h2 id="kl-ed-h" className="dk-serif kl-h2">Then take it <em>to your editor.</em></h2>
-          <p className="kl-p">The same look, baked into one LUT. Photos, video, log footage.</p>
+          <p className="kl-p">The same look, baked into one LUT or a Lightroom profile. Photos, video, log footage.</p>
           <ul className="kl-lcds" aria-label="Export targets">
-            {[["CAPCUT", "REC.709"], ["RESOLVE", "65³"], ["APPLE LOG", "IPHONE"], ["D-LOG M", "DJI"], ["S-LOG3", "SONY"], [".CUBE", ".3DL"]].map(([a, b]) => (
+            {[["CAPCUT", "REC.709"], ["RESOLVE", "65³"], ["APPLE LOG", "IPHONE"], ["D-LOG M", "DJI"], ["S-LOG3", "SONY"], ["LIGHTROOM", "PROFILE"], [".CUBE", ".3DL"]].map(([a, b]) => (
               <li key={a} className="dk-lcd"><b>{a}</b><i>{b}</i></li>
             ))}
           </ul>
+          <div className="kl-works" aria-labelledby="kl-works-h" data-testid="landing-works-with">
+            <h3 id="kl-works-h" className="dk-code">WORKS WITH {SUPPORTED_APP_COUNT}+ APPS · NO PLUGINS</h3>
+            {SUPPORTED_APPS.map(g => (
+              <div key={g.title} className="kl-works-row">
+                <p className="kl-works-t">{g.title} <span>{g.file}</span></p>
+                <ul aria-label={g.title}>{g.apps.map(a => <li key={a}>{a}</li>)}</ul>
+              </div>
+            ))}
+            <Link href="/resources/install-luts" className="kl-works-link">How to install, app by app ›</Link>
+          </div>
           <p className="kl-p">Or give Look Lab a still you love, and it builds a look of your own.</p>
         </section>
 

@@ -33,9 +33,10 @@ export function cspDirectives(scriptHashes: string[]) {
     scriptSrc: ["'self'", ...scriptHashes],
     styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
     fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
-    imgSrc: ["'self'", "data:", "blob:"],
+    // Trip maps: OpenFreeMap street tiles, labels and sprites (the area viewed, never photos)
+    imgSrc: ["'self'", "data:", "blob:", "https://tiles.openfreemap.org"],
     mediaSrc: ["'self'", "data:", "blob:"],
-    connectSrc: ["'self'", "data:", "blob:"],
+    connectSrc: ["'self'", "data:", "blob:", "https://tiles.openfreemap.org"],
     workerSrc: ["'self'", "blob:"],
     objectSrc: ["'none'"],
     baseUri: ["'self'"],

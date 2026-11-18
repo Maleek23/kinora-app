@@ -23,3 +23,22 @@ export function searchCities(cities: City[], q: string, max = 6): City[] {
   const has = cities.filter((c) => !c.n.toLowerCase().startsWith(s) && c.n.toLowerCase().includes(s));
   return [...starts, ...has].slice(0, max);
 }
+
+// ---------------------------------------------------------------- exact spots
+
+const PINS = "kinora.trips.pins.v1";
+export type Pins = Record<string, Record<string, { lat: number; lng: number }>>; // tripId -> day -> spot
+
+export function tripPins(): Pins {
+  try { return JSON.parse(localStorage.getItem(PINS) || "{}") as Pins; } catch { return {}; }
+}
+
+/** The exact spot for one day of a trip (or null to remove it). */
+export function pinTripDay(tripId: string, day: string, spot: { lat: number; lng: number } | null) {
+  const all = tripPins();
+  const t = { ...(all[tripId] ?? {}) };
+  if (spot) t[day] = { lat: +spot.lat.toFixed(6), lng: +spot.lng.toFixed(6) }; else delete t[day];
+  all[tripId] = t;
+  try { localStorage.setItem(PINS, JSON.stringify(all)); } catch { /* private mode */ }
+  window.dispatchEvent(new Event("kinora:trips-changed"));
+}

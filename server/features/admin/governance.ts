@@ -9,6 +9,8 @@ import { JsonFile } from "../../core/jsonFile";
 import { adminEmails, isAdminEmail } from "../../core/admins";
 import { storage } from "../../core/storage";
 import { channelStore } from "../channels/store";
+import { communityStore } from "../community/store";
+import { csv } from "../growth/routes";
 import { emailConfigured, sendAdminCode } from "../email/transactional";
 import { annualTrialDays } from "../commerce/trial";
 import { logger } from "../../utils/logger";
@@ -176,6 +178,25 @@ export function registerAdminGovernance(app: Express) {
     }
   });
 
+  /**
+   * Every account, for the founder: email, public handle, plan and how it's paid.
+   * Never passwords or private profile fields (phone). CSV for spreadsheets.
+   */
+  app.get("/api/admin/accounts", async (_req, res) => {
+    try { res.set("Cache-Control", "no-store").json({ accounts: await accountRows() }); }
+    catch (e) { logger.error("admin accounts failed", e); res.status(500).json({ error: "Couldn't load the accounts." }); }
+  });
+  app.get("/api/admin/accounts.csv", async (_req, res) => {
+    try {
+      const rows = await accountRows();
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="kinora-accounts-${new Date().toISOString().slice(0, 10)}.csv"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.send(csv([["id", "email", "handle", "plan", "admin", "paid_via", "plan_ends_utc", "joined_utc", "exports_total"],
+        ...rows.map(r => [r.id, r.email, r.handle ?? "", r.plan, r.admin ? "yes" : "", r.paidVia, r.planEnds ?? "", r.joined, r.exports])]));
+    } catch (e) { logger.error("admin accounts csv failed", e); res.status(500).json({ error: "Couldn't export the accounts." }); }
+  });
+
   /** Governance report: admins, the second check, warnings, and the audit log. */
   app.get("/api/admin/governance", async (req, res) => {
     const admins = await Promise.all(adminEmails().map(async e => ({ email: e, registered: !!(await storage.getUserByEmail(e)) })));
@@ -198,4 +219,19 @@ export function governanceWarnings(o: { admins: { email: string; registered: boo
   if (o.admins.length > 1) w.push(`${o.admins.length} people are admins. Keep ADMIN_EMAILS to the founder unless someone needs it.`);
   if (o.prod && !o.db) w.push("No database (DATABASE_URL): accounts and the audit log live in files on this server and can be lost on redeploy.");
   return w;
+}
+
+export interface AccountRow { id: number; email: string; handle: string | null; plan: string; admin: boolean; paidVia: "Stripe" | "App Store" | "Admin" | ""; planEnds: string | null; joined: string; exports: number }
+
+/** The founder's account list: plan as the app applies it (admins run as Pro). */
+export async function accountRows(): Promise<AccountRow[]> {
+  const list = await storage.listUsers();
+  const handles = await Promise.all(list.map(u => communityStore.profileByUser(u.id).then(p => p?.handle ?? null).catch(() => null)));
+  return list.map((u, i) => {
+    const admin = isAdminEmail(u.email);
+    const stored = normalizeTier(u.tier);
+    const paidVia: AccountRow["paidVia"] = u.stripeSubscriptionId ? "Stripe" : stored !== "free" ? "App Store" : admin ? "Admin" : "";
+    const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
+    return { id: u.id, email: u.email, handle: handles[i], plan: admin ? "pro" : stored, admin, paidVia, planEnds: iso(u.tierExpiresAt), joined: iso(u.createdAt) ?? "", exports: u.totalConversions ?? 0 };
+  });
 }

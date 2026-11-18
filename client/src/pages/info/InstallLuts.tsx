@@ -21,6 +21,7 @@ const APPS = [
   { id: "capcut", label: "CapCut" },
   { id: "premiere", label: "Premiere Pro" },
   { id: "final-cut", label: "Final Cut Pro" },
+  { id: "lightroom", label: "Lightroom" },
   { id: "photoshop", label: "Photoshop" },
 ];
 
@@ -44,7 +45,7 @@ export default function InstallLuts() {
           <p className="k-eyebrow">Kinora · guides</p>
           <h1 className="k-title">Install a Kinora LUT</h1>
           <p className="k-lede">
-            Every Kinora LUT is a standard <strong>.cube</strong> file. Pick the right one for your footage, then follow the
+            Every Kinora LUT is a standard <strong>.cube</strong> file, and Lightroom gets the same look as a profile (<strong>.xmp</strong>). Pick the right one for your footage, then follow the
             steps for your editor. A LUT carries colour only: grain, halation and other texture stay in Kinora or go on top in your editor.
           </p>
         </div>
@@ -62,7 +63,8 @@ export default function InstallLuts() {
               <caption className="sr-only">Which Kinora export to use for which footage</caption>
               <thead><tr><th scope="col">Your footage</th><th scope="col" style={{ textAlign: "left" }}>Export from Develop</th></tr></thead>
               <tbody className="[&_td]:whitespace-normal [&_td]:text-left [&_th]:whitespace-normal">
-                <tr><th scope="row" style={{ fontWeight: 400 }}>Normal phone video, DJI Normal mode, any Rec.709 clip, photos</th><td>Export → <strong>Cube LUT</strong>. Works in every editor below.</td></tr>
+                <tr><th scope="row" style={{ fontWeight: 400 }}>Normal phone video, DJI Normal mode, any Rec.709 clip, photos</th><td>Export → <strong>Cube LUT</strong>. Works in every video editor below and Photoshop.</td></tr>
+                <tr><th scope="row" style={{ fontWeight: 400 }}>Photos in Lightroom (Classic, desktop or phone) or Camera Raw</th><td>Export → <strong>Lightroom</strong> profile (.xmp). See <a href="#lightroom" className="underline">Lightroom</a>.</td></tr>
                 <tr><th scope="row" style={{ fontWeight: 400 }}>Log footage in a Resolve <strong>Simple</strong> project (DaVinci YRGB, Resolve's default)</th><td>Export → <strong>LUT for DaVinci Resolve</strong> → Simple project, then pick your camera under Footage.</td></tr>
                 <tr><th scope="row" style={{ fontWeight: 400 }}>A Resolve <strong>Color managed</strong> project with a DaVinci WG/Intermediate timeline</th><td>Export → <strong>LUT for DaVinci Resolve</strong> → Color managed (DWG). One LUT fits every camera.</td></tr>
                 <tr><th scope="row" style={{ fontWeight: 400 }}>DJI D-Log M</th><td>DJI's own D-Log M LUT first, then Kinora's. See <a href="#dji" className="underline">DJI D-Log M</a>.</td></tr>
@@ -129,7 +131,17 @@ export default function InstallLuts() {
             </ol>
           </App>
 
-          <App id="photoshop" title="Photoshop" lede="For stills. Lightroom can't load .cube files: use Kinora's photo export there.">
+          <App id="lightroom" title="Lightroom and Camera Raw" lede="For stills. Lightroom can't open .cube files, so export the Lightroom profile (.xmp): it carries the same look.">
+            <ol>
+              <li><strong>Lightroom Classic:</strong> Develop → click the four squares next to <strong>Profile</strong> → <strong>+</strong> → <strong>Import Profiles…</strong> and pick the .xmp.</li>
+              <li><strong>Lightroom on desktop:</strong> Edit → <strong>Profile</strong> → <strong>Browse</strong> → <strong>⋯</strong> → <strong>Import Profiles…</strong>. It syncs to Lightroom on your phone.</li>
+              <li><strong>Lightroom on a phone:</strong> open a photo → <strong>Presets</strong> → <strong>⋯</strong> → <strong>Import Presets &amp; Profiles</strong>.</li>
+              <li><strong>Camera Raw:</strong> open the Profile Browser → <strong>Import Profiles…</strong>.</li>
+              <li>Find it under <strong>Profiles → Kinora</strong>. The <strong>Amount</strong> slider runs from 0 to 200%.</li>
+            </ol>
+          </App>
+
+          <App id="photoshop" title="Photoshop" lede="For stills, as an adjustment layer.">
             <ol>
               <li>Choose <strong>Layer → New Adjustment Layer → Color Lookup</strong>.</li>
               <li>In Properties, open <strong>3DLUT File</strong> → <strong>Load 3D LUT…</strong> and pick the Kinora Cube LUT.</li>
