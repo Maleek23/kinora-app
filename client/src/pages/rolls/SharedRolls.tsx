@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { ArrowLeft, Camera, Check, Copy, Film, ImagePlus, Link2, LogOut, Plus, Share2, Sparkles, Trash2, Users, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { siteOrigin } from "@/lib/native/platform";
@@ -11,6 +11,7 @@ import { qrEncode, drawQr } from "@/lib/qr";
 import {
   rollsApi, developChoices, countdown, rollStatus, inviteUrl, personLabel, ROLL_SIZES, FRAME_UPLOAD_EDGE, UPLOAD_BATCH,
   type RollDetail, type RollInvite, type RollSummary,
+  nextRollName, type RollAgainInvite,
 } from "@/lib/rolls";
 import { useCameraLookStrip } from "../lab/cameraLooks";
 import { LookDial } from "../lab/ShootDials";
@@ -80,15 +81,23 @@ function useNow(ms = 30_000) {
 export function RollsHome() {
   const { user, isLoading } = useAuth();
   const [, navigate] = useLocation();
-  const [data, setData] = useState<{ rolls: RollSummary[]; hostLimit: number } | null>(null);
+  const [data, setData] = useState<{ rolls: RollSummary[]; invites?: RollAgainInvite[]; hostLimit: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const now = useNow();
+  const highlight = new URLSearchParams(useSearch()).get("invite");
 
-  useEffect(() => {
-    if (!user) return;
-    rollsApi.list().then(setData).catch((e) => setErr(e.message));
-  }, [user]);
+  const reload = useCallback(() => rollsApi.list().then(setData).catch((e) => setErr(e.message)), []);
+  useEffect(() => { if (user) void reload(); }, [user, reload]);
+  const answer = async (id: string, yes: boolean) => {
+    setBusy(id); setErr(null);
+    try {
+      if (yes) { await rollsApi.accept(id); navigate(`/rolls/${id}`); }
+      else { await rollsApi.decline(id); await reload(); }
+    } catch (e) { setErr((e as Error).message); }
+    finally { setBusy(null); }
+  };
 
   if (isLoading) return <Shell title="Shared rolls"><p className="py-16 text-center text-sm text-white/50">Loading…</p></Shell>;
   if (!user) return <Shell title="Shared rolls"><SignInFirst next="/rolls" why="Shoot together, develop together" /></Shell>;
@@ -112,6 +121,20 @@ export function RollsHome() {
           </p>
         </section>
         {err && <p role="alert" className="mt-4 text-sm text-red-300">{err}</p>}
+        {!!data?.invites?.length && (
+          <section className="mt-4 flex flex-col gap-2" aria-label="Invites" data-testid="roll-invites">
+            {data.invites.map((inv) => (
+              <div key={inv.id} className={`rounded-[12px] border p-3 ${inv.id === highlight ? "border-amber-300 bg-amber-300/[0.10]" : "border-amber-300/30 bg-amber-300/[0.05]"}`} data-testid="roll-again-invite">
+                <p className="text-sm"><b className="font-medium">{inv.by || "A friend"}</b> started <b className="font-medium">{inv.name}</b>{inv.from ? <> with everyone from {inv.from}</> : null}.</p>
+                <p className="mt-0.5 text-xs text-white/60">{lookName(inv.look)} · {inv.members} {inv.members === 1 ? "person" : "people"} so far · {rollStatus({ developed: false, when: inv.when, exposed: inv.exposed, size: inv.size }, now)}</p>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" disabled={busy === inv.id} onClick={() => answer(inv.id, true)} className="rounded-[10px] bg-amber-300 px-4 py-2 text-sm font-semibold text-black disabled:opacity-50" data-testid="roll-again-join">Join</button>
+                  <button type="button" disabled={busy === inv.id} onClick={() => answer(inv.id, false)} className="rounded-[10px] bg-white/[0.06] px-4 py-2 text-sm" data-testid="roll-again-decline">Not this time</button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
         {!data && !err && <p className="py-10 text-center text-sm text-white/50">Loading your rolls…</p>}
         {data && data.rolls.length === 0 && (
           <div className="mt-8 text-center">
@@ -581,6 +604,7 @@ function Developed({ roll, onChange }: { roll: RollDetail; onChange: () => Promi
       {items.length > 0 && items.length === roll.frames.length && (<>
         <div className="-mx-[max(16px,env(safe-area-inset-left))]"><RollShare frames={items} meta={meta} resolve={fullItems} /></div>
         <button type="button" onClick={saveAll} className="rounded-[10px] bg-white/[0.08] py-3 text-sm" data-testid="roll-to-library">Add every frame to my Library</button>
+        <RollAgain roll={roll} />
       </>)}
       {msg && <p role="status" className="text-center text-xs text-white/70">{msg}</p>}
 
@@ -592,5 +616,52 @@ function Developed({ roll, onChange }: { roll: RollDetail; onChange: () => Promi
         )}
       </section>
     </div>
+  );
+}
+
+/** "Roll again with the same people": start the next roll and invite everyone from this one (they accept or decline). */
+function RollAgain({ roll }: { roll: RollDetail }) {
+  const [, navigate] = useLocation();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(() => nextRollName(roll.name));
+  const choices = useMemo(() => developChoices(), []);
+  const [when, setWhen] = useState<string>("morning");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const others = roll.people.filter((p) => !p.me).length;
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await rollsApi.again(roll.id, { name: name.trim(), size: roll.size, developAt: choices.find((c) => c.id === when)?.at ?? null });
+      navigate(`/rolls/${r.id}?new=1`);
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="flex items-center justify-center gap-2 rounded-[12px] border border-amber-300/40 bg-amber-300/[0.08] py-3.5 text-sm font-semibold text-amber-200" data-testid="roll-again">
+        <Film className="h-4 w-4" aria-hidden /> Roll again{others ? ` with the same ${others === 1 ? "person" : `${others} people`}` : ""}
+      </button>
+    );
+  }
+  return (
+    <section className="flex flex-col gap-3 rounded-[14px] border border-amber-300/30 bg-amber-300/[0.06] p-4" data-testid="roll-again-form">
+      <p className="text-sm font-medium">Next roll, same people</p>
+      <p className="text-xs text-white/60">{others ? `${others === 1 ? "Your friend gets" : `All ${others} get`} an invite to join. Same look and ${roll.size} exposures.` : "Same look and size. Invite people with the link once it's loaded."}</p>
+      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label="Name the next roll" className="rounded-[10px] border border-white/15 bg-black/40 px-3 py-2.5 text-base outline-none focus:border-amber-300" data-testid="roll-again-name" />
+      <div className="grid grid-cols-2 gap-2">
+        {choices.map((c) => (
+          <button key={c.id} type="button" onClick={() => setWhen(c.id)} aria-pressed={when === c.id}
+            className={`flex flex-col items-start rounded-[10px] px-3 py-2 text-left ${when === c.id ? "bg-amber-300 text-black" : "bg-white/[0.06] text-white/85"}`}>
+            <b className="text-sm font-semibold">{c.label}</b>
+            <span className={`text-xs ${when === c.id ? "text-black/70" : "text-white/55"}`}>{c.sub}</span>
+          </button>
+        ))}
+      </div>
+      {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setOpen(false)} className="flex-1 rounded-[10px] bg-white/[0.06] py-2.5 text-sm">Cancel</button>
+        <button type="button" disabled={busy || !name.trim()} onClick={go} className="flex-[2] rounded-[10px] bg-amber-300 py-2.5 text-sm font-semibold text-black disabled:opacity-50" data-testid="roll-again-submit">{busy ? "Loading…" : "Load the next roll"}</button>
+      </div>
+    </section>
   );
 }

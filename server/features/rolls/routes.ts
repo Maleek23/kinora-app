@@ -12,7 +12,7 @@ import { logger } from "../../utils/logger";
 import { communityStore } from "../community/store";
 import { media, validKey } from "../community/media";
 import { prep } from "../community/routes";
-import { notifyDeveloped } from "./notify";
+import { notifyDeveloped, notifyRollAgain } from "./notify";
 import { frameKeys, rollStore as rs, isDeveloped, developTime, newRollId, newFrameId, newInviteCode, ROLL_SIZES, MAX_MEMBERS, type SharedRoll, type RollFrame } from "./store";
 
 /**
@@ -110,38 +110,93 @@ export async function thumbOf(fullJpeg: Buffer): Promise<Buffer> {
   return sharp(fullJpeg).resize(THUMB_EDGE, THUMB_EDGE, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 74, mozjpeg: true }).toBuffer();
 }
 
+/** "Lagos weekend" -> "Lagos weekend 2"; "Lagos weekend 2" -> "Lagos weekend 3". */
+export function nextRollName(name: string): string {
+  const m = /^(.*?)\s+(\d{1,3})$/.exec(name.trim());
+  return (m ? `${m[1]} ${Number(m[2]) + 1}` : `${name.trim()} 2`).slice(0, 40);
+}
+
+type Started = { roll: SharedRoll } | { status: number; error: Record<string, unknown> };
+/** Checks a new roll's settings and the host's plan limit, then creates it with them as host. */
+async function startRoll(u: User, b: Record<string, unknown>): Promise<Started> {
+  const name = clean(b.name, 40);
+  if (!name) return { status: 400, error: { error: "Give the roll a name.", field: "name" } };
+  const look = clean(b.look, 48);
+  if (!LOOK_ID.test(look)) return { status: 400, error: { error: "Pick a look for the roll.", field: "look" } };
+  const size = Number(b.size);
+  if (!(ROLL_SIZES as readonly number[]).includes(size)) return { status: 400, error: { error: "A roll has 12, 24 or 36 exposures.", field: "size" } };
+  const when = checkDevelopAt(b.developAt);
+  if (!when.ok) return { status: 400, error: { error: when.error, field: "developAt" } };
+  const limit = hostLimit(u);
+  if (limit >= 0) {
+    const hosting = (await rs.rollsFor(u.id)).filter((r) => r.ownerId === u.id && !isDeveloped(r)).length;
+    if (hosting >= limit) return { status: 402, error: { error: `Free hosts ${limit} roll at a time. Develop or delete it, or go Plus to host as many as you like.`, code: "roll_limit", limit } };
+  }
+  let code = newInviteCode();
+  while (await rs.byCode(code)) code = newInviteCode();
+  const roll: SharedRoll = { id: newRollId(), code, ownerId: u.id, name, look, size, developAt: when.at, developedAt: null, createdAt: Date.now() };
+  await rs.create(roll);
+  await rs.addMember(roll.id, u.id);
+  return { roll };
+}
+
+/** Your open roll-again invites: rolls still shooting that you haven't joined. */
+async function invitesFor(u: User) {
+  const out = [];
+  for (const inv of await rs.invitesFor(u.id)) {
+    const r = await rs.get(inv.rollId);
+    if (!r || isDeveloped(r) || (await rs.isMember(r.id, u.id))) continue;
+    const [from, by, count, members] = await Promise.all([rs.get(inv.fromRollId), personCard(inv.invitedBy), rs.frameCount(r.id), rs.members(r.id)]);
+    out.push({ id: r.id, name: r.name, look: r.look, size: r.size, exposed: count, members: members.length, when: developTime(r), from: from?.name ?? null, by: by.name, createdAt: inv.createdAt });
+  }
+  return out;
+}
+
 export function registerRollRoutes(app: Express) {
   app.post("/api/rolls", requireAuth, actLimiter, async (req, res) => {
-    const u = viewerOf(req);
-    const b = req.body ?? {};
-    const name = clean(b.name, 40);
-    if (!name) return res.status(400).json({ error: "Give the roll a name.", field: "name" });
-    const look = clean(b.look, 48);
-    if (!LOOK_ID.test(look)) return res.status(400).json({ error: "Pick a look for the roll.", field: "look" });
-    const size = Number(b.size);
-    if (!(ROLL_SIZES as readonly number[]).includes(size)) return res.status(400).json({ error: "A roll has 12, 24 or 36 exposures.", field: "size" });
-    const when = checkDevelopAt(b.developAt);
-    if (!when.ok) return res.status(400).json({ error: when.error, field: "developAt" });
+    const out = await startRoll(viewerOf(req), req.body ?? {});
+    if ("error" in out) return res.status(out.status).json(out.error);
+    res.status(201).json({ ...(await summary(out.roll, viewerOf(req))), code: out.roll.code });
+  });
 
-    const limit = hostLimit(u);
-    if (limit >= 0) {
-      const hosting = (await rs.rollsFor(u.id)).filter((r) => r.ownerId === u.id && !isDeveloped(r)).length;
-      if (hosting >= limit) {
-        return res.status(402).json({ error: `Free hosts ${limit} roll at a time. Develop or delete it, or go Plus to host as many as you like.`, code: "roll_limit", limit });
-      }
+  // Roll again with the same people: anyone on a developed roll starts the next one (and hosts it);
+  // everyone else from that roll gets an invite to accept or decline. Nobody is added without saying yes.
+  app.post("/api/rolls/:id/again", requireAuth, actLimiter, async (req, res) => {
+    const old = await memberRoll(req, res); if (!old) return;
+    const u = viewerOf(req);
+    if (!isDeveloped(old)) return res.status(409).json({ error: "Finish this roll first: it hasn't developed yet." });
+    const b = req.body ?? {};
+    const out = await startRoll(u, { name: b.name ?? nextRollName(old.name), look: b.look ?? old.look, size: b.size ?? old.size, developAt: b.developAt });
+    if ("error" in out) return res.status(out.status).json(out.error);
+    const others = (await rs.members(old.id)).map((m) => m.userId).filter((id) => id !== u.id);
+    const now = Date.now();
+    await rs.addInvites(others.map((userId) => ({ rollId: out.roll.id, userId, invitedBy: u.id, fromRollId: old.id, createdAt: now })));
+    void notifyRollAgain(out.roll, u.id, others, old.name).catch((e) => logger.error("[rolls] roll-again email failed", e));
+    res.status(201).json({ ...(await summary(out.roll, u)), code: out.roll.code, invited: others.length });
+  });
+
+  app.post("/api/rolls/:id/accept", requireAuth, inviteLimiter, async (req, res) => {
+    const u = viewerOf(req);
+    const r = await rs.get(String(req.params.id));
+    const inv = r ? await rs.getInvite(r.id, u.id) : null;
+    if (!r || !inv) return res.status(404).json({ error: "That invite isn't there any more." });
+    if (!(await rs.isMember(r.id, u.id))) {
+      if ((await rs.members(r.id)).length >= MAX_MEMBERS) return res.status(409).json({ error: `This roll already has ${MAX_MEMBERS} people.` });
+      await rs.addMember(r.id, u.id);
     }
-    let code = newInviteCode();
-    while (await rs.byCode(code)) code = newInviteCode();
-    const roll: SharedRoll = { id: newRollId(), code, ownerId: u.id, name, look, size, developAt: when.at, developedAt: null, createdAt: Date.now() };
-    await rs.create(roll);
-    await rs.addMember(roll.id, u.id);
-    res.status(201).json({ ...(await summary(roll, u)), code });
+    await rs.removeInvite(r.id, u.id);
+    res.json(await summary(r, u));
+  });
+
+  app.post("/api/rolls/:id/decline", requireAuth, actLimiter, async (req, res) => {
+    await rs.removeInvite(String(req.params.id), viewerOf(req).id);
+    res.json({ ok: true });
   });
 
   app.get("/api/rolls", requireAuth, async (req, res) => {
     const u = viewerOf(req);
     const list = await rs.rollsFor(u.id);
-    res.json({ rolls: await Promise.all(list.map((r) => summary(r, u))), hostLimit: hostLimit(u) });
+    res.json({ rolls: await Promise.all(list.map((r) => summary(r, u))), invites: await invitesFor(u), hostLimit: hostLimit(u) });
   });
 
   // What an invite is for: enough to decide whether to join, nothing more (no frames, no people).

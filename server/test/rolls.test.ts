@@ -284,3 +284,50 @@ test("removing a frame deletes its thumbnail too; frames from before thumbnails 
   assert.equal(await media().get(f.thumbKey!), null, "thumbnail deleted with its frame");
   assert.equal(await media().get(f.key), null);
 });
+
+test("roll again with the same people: invites, not auto-joins; accept, decline, emails, plan limit", async () => {
+  const { setRollAgainMailer } = await import("../features/rolls/notify");
+  const { nextRollName } = await import("../features/rolls/routes");
+  assert.equal(nextRollName("Lagos weekend"), "Lagos weekend 2");
+  assert.equal(nextRollName("Lagos weekend 2"), "Lagos weekend 3");
+  const mails: { to: string; by: string | null; roll: string; from: string }[] = [];
+  setRollAgainMailer(async (to, o) => { mails.push({ to, by: o.by, roll: o.rollName, from: o.fromRoll }); return { sent: true }; });
+  try {
+    const host = await person("again-h@example.test"), a = await person("again-a@example.test"), b = await person("again-b@example.test"), outsider = await person("again-x@example.test");
+    await a("PATCH", "/api/community/me", { handle: "ada.again", displayName: "Ada" });
+    const { body: r } = await host("POST", "/api/rolls", { name: "Lagos weekend", look: "kinora-k1", size: 12 });
+    for (const c of [a, b]) await c("POST", `/api/rolls/invite/${r.code}/join`);
+    await frames(a, r.id, 1);
+
+    assert.equal((await a("POST", `/api/rolls/${r.id}/again`, {})).status, 409, "not before it develops");
+    await host("POST", `/api/rolls/${r.id}/develop`);
+    assert.equal((await outsider("POST", `/api/rolls/${r.id}/again`, {})).status, 404, "only people on the roll");
+
+    // A member (not the host) starts the next one and hosts it; name and look carry over
+    const next = await a("POST", `/api/rolls/${r.id}/again`, { developAt: Date.now() + 3600_000 });
+    assert.equal(next.status, 201, JSON.stringify(next.body));
+    assert.equal(next.body.name, "Lagos weekend 2"); assert.equal(next.body.look, "kinora-k1"); assert.equal(next.body.size, 12);
+    assert.equal(next.body.host, true); assert.equal(next.body.invited, 2);
+    await new Promise((res) => setTimeout(res, 50));
+    assert.deepEqual(mails.map((m) => m.to).sort(), ["again-b@example.test", "again-h@example.test"]);
+    assert.equal(mails[0].by, "Ada"); assert.equal(mails[0].from, "Lagos weekend");
+
+    // Invited, not added: the roll isn't theirs until they say yes
+    assert.equal((await b("GET", `/api/rolls/${next.body.id}`)).status, 404);
+    const list = await b("GET", "/api/rolls");
+    assert.equal(list.body.invites.length, 1); assert.equal(list.body.invites[0].by, "Ada"); assert.equal(list.body.invites[0].from, "Lagos weekend");
+    assert.equal((await outsider("POST", `/api/rolls/${next.body.id}/accept`)).status, 404, "no invite, no entry");
+
+    assert.equal((await b("POST", `/api/rolls/${next.body.id}/accept`)).status, 200);
+    assert.equal((await b("GET", `/api/rolls/${next.body.id}`)).status, 200);
+    assert.equal((await b("GET", "/api/rolls")).body.invites.length, 0);
+
+    assert.equal((await host("POST", `/api/rolls/${next.body.id}/decline`)).status, 200);
+    assert.equal((await host("GET", "/api/rolls")).body.invites.length, 0);
+    assert.equal((await host("GET", `/api/rolls/${next.body.id}`)).status, 404);
+
+    // Free's one-roll limit applies to rolling again too
+    const third = await a("POST", `/api/rolls/${r.id}/again`, { name: "Another" });
+    assert.equal(third.status, 402); assert.equal(third.body.code, "roll_limit");
+  } finally { setRollAgainMailer(null); }
+});

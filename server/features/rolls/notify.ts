@@ -2,7 +2,8 @@ import { storage } from "../../core/storage";
 import { logger } from "../../utils/logger";
 import { publicUrl } from "../../utils/site";
 import { emailStore } from "../email/sendStore";
-import { sendRollDeveloped, type SendResult } from "../email/transactional";
+import { sendRollAgain, sendRollDeveloped, type SendResult } from "../email/transactional";
+import { communityStore } from "../community/store";
 import { rollStore as rs, type SharedRoll } from "./store";
 
 /**
@@ -63,4 +64,26 @@ export function startRollNotifier() {
   if (timer || process.env.NODE_ENV === "test") return;
   timer = setInterval(() => { void sweepDevelopedRolls().catch((e) => logger.error("[rolls] develop sweep failed", e)); }, 60_000);
   timer.unref?.();
+}
+
+type AgainMailer = (to: string, opts: { by: string | null; rollName: string; fromRoll: string; url: string }) => Promise<SendResult>;
+let againMailer: AgainMailer = sendRollAgain;
+/** Tests swap in a spy. */
+export function setRollAgainMailer(m: AgainMailer | null) { againMailer = m ?? sendRollAgain; }
+
+/** One email per invited person when someone starts the next roll with the same group (unsubscribed addresses skipped). */
+export async function notifyRollAgain(r: SharedRoll, inviterId: number, invitees: number[], fromRoll: string) {
+  const out = { sent: 0, skipped: 0 };
+  const p = await communityStore.profileByUser(inviterId);
+  const by = p?.displayName || (p?.handle ? `@${p.handle}` : null);
+  const msg = { by, rollName: r.name, fromRoll, url: `${publicUrl()}/rolls?invite=${r.id}` };
+  for (const id of invitees) {
+    try {
+      const to = (await storage.getUser(id))?.email?.trim().toLowerCase();
+      if (!to || (await emailStore.isSuppressed(to))) { out.skipped++; continue; }
+      const res = await againMailer(to, msg);
+      if (res.sent) out.sent++; else out.skipped++;
+    } catch (e) { out.skipped++; logger.error(`[rolls] roll-again email for ${r.id} failed`, e); }
+  }
+  return out;
 }

@@ -32,6 +32,8 @@ export interface SharedRoll {
   /** When the "it developed" emails went out (set before sending, so they go once). */
   notifiedAt?: number | null;
 }
+/** "Roll again with the same people": someone from an earlier roll asked you to this one. */
+export interface RollInvite { rollId: string; userId: number; invitedBy: number; fromRollId: string; createdAt: number }
 export interface RollMember { rollId: string; userId: number; joinedAt: number; /** When they first opened the developed roll. */ seenDevelopedAt?: number | null }
 export interface RollFrame {
   id: string; rollId: string; userId: number; key: string; width: number; height: number; createdAt: number;
@@ -88,14 +90,19 @@ export interface RollStore {
   claimNotify(rollId: string, at: number): Promise<boolean>;
   /** Developed rolls (since `since`) whose notice hasn't gone out. */
   dueForNotify(now: number, since: number): Promise<SharedRoll[]>;
+  /** Invites to a roll for people from an earlier roll (skips anyone already invited). */
+  addInvites(invites: RollInvite[]): Promise<void>;
+  invitesFor(userId: number): Promise<RollInvite[]>;
+  getInvite(rollId: string, userId: number): Promise<RollInvite | null>;
+  removeInvite(rollId: string, userId: number): Promise<void>;
 }
 
 // ---------------------------------------------------------------- file store
 
-type FileShape = { rolls: SharedRoll[]; members: RollMember[]; frames: RollFrame[] };
+type FileShape = { rolls: SharedRoll[]; members: RollMember[]; frames: RollFrame[]; invites: RollInvite[] };
 
 class FileRolls implements RollStore {
-  private f = new JsonFile<FileShape>("rolls.json", () => ({ rolls: [], members: [], frames: [] }));
+  private f = new JsonFile<FileShape>("rolls.json", () => ({ rolls: [], members: [], frames: [], invites: [] }));
   private get d() { return this.f.data; }
   async create(r: SharedRoll) { this.d.rolls.push(r); this.f.save(); }
   async get(id: string) { return this.d.rolls.find((r) => r.id === id) ?? null; }
@@ -105,6 +112,7 @@ class FileRolls implements RollStore {
     const keys = this.d.frames.filter((f) => f.rollId === id).flatMap(frameKeys);
     this.d.frames = this.d.frames.filter((f) => f.rollId !== id);
     this.d.members = this.d.members.filter((m) => m.rollId !== id);
+    this.d.invites = this.d.invites.filter((x) => x.rollId !== id);
     this.d.rolls = this.d.rolls.filter((r) => r.id !== id);
     this.f.save(true);
     return keys;
@@ -136,6 +144,7 @@ class FileRolls implements RollStore {
     const keys: string[] = [];
     for (const r of this.d.rolls.filter((x) => x.ownerId === userId)) keys.push(...(await this.remove(r.id)));
     for (const m of this.d.members.filter((x) => x.userId === userId)) keys.push(...(await this.removeMember(m.rollId, userId)));
+    this.d.invites = this.d.invites.filter((x) => x.userId !== userId && x.invitedBy !== userId); this.f.save(true);
     return keys;
   }
   async markSeen(rollId: string, userId: number, at: number) {
@@ -151,6 +160,13 @@ class FileRolls implements RollStore {
   async dueForNotify(now: number, since: number) {
     return this.d.rolls.filter((r) => !r.notifiedAt && isDeveloped(r, now) && (developTime(r) ?? 0) >= since);
   }
+  async addInvites(list: RollInvite[]) {
+    for (const x of list) if (!this.d.invites.some((y) => y.rollId === x.rollId && y.userId === x.userId)) this.d.invites.push(x);
+    this.f.save();
+  }
+  async invitesFor(userId: number) { return this.d.invites.filter((x) => x.userId === userId).sort((a, b) => b.createdAt - a.createdAt); }
+  async getInvite(rollId: string, userId: number) { return this.d.invites.find((x) => x.rollId === rollId && x.userId === userId) ?? null; }
+  async removeInvite(rollId: string, userId: number) { this.d.invites = this.d.invites.filter((x) => !(x.rollId === rollId && x.userId === userId)); this.f.save(); }
 }
 
 // ---------------------------------------------------------------- Postgres store
@@ -164,6 +180,8 @@ const toFrame = (x: Record<string, unknown>): RollFrame => ({
   id: String(x.id), rollId: String(x.roll_id), userId: Number(x.user_id), key: String(x.key), width: Number(x.width), height: Number(x.height), createdAt: Number(x.created_at), thumbKey: x.thumb_key == null ? null : String(x.thumb_key),
 });
 
+const toInvite = (x: Record<string, unknown>): RollInvite => ({ rollId: String(x.roll_id), userId: Number(x.user_id), invitedBy: Number(x.invited_by), fromRollId: String(x.from_roll_id), createdAt: Number(x.created_at) });
+
 class DbRolls implements RollStore {
   private ready: Promise<void> | null = null;
   private ensure() {
@@ -174,6 +192,8 @@ class DbRolls implements RollStore {
       await db.execute(sql`CREATE TABLE IF NOT EXISTS shared_roll_frames (id text PRIMARY KEY, roll_id text NOT NULL, user_id integer NOT NULL, key text NOT NULL, width integer NOT NULL, height integer NOT NULL, created_at bigint NOT NULL)`);
       await db.execute(sql`ALTER TABLE shared_roll_frames ADD COLUMN IF NOT EXISTS thumb_key text`);
       await db.execute(sql`CREATE INDEX IF NOT EXISTS shared_roll_frames_roll ON shared_roll_frames (roll_id, created_at)`);
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS shared_roll_invites (roll_id text NOT NULL, user_id integer NOT NULL, invited_by integer NOT NULL, from_roll_id text NOT NULL, created_at bigint NOT NULL, PRIMARY KEY (roll_id, user_id))`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS shared_roll_invites_user ON shared_roll_invites (user_id)`);
       await db.execute(sql`ALTER TABLE shared_rolls ADD COLUMN IF NOT EXISTS notified_at bigint`);
       await db.execute(sql`ALTER TABLE shared_roll_members ADD COLUMN IF NOT EXISTS seen_developed_at bigint`);
     })());
@@ -192,6 +212,7 @@ class DbRolls implements RollStore {
     await this.ensure();
     const keys = rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE roll_id = ${id} RETURNING key, thumb_key`)).flatMap((x) => frameKeys({ key: String(x.key), thumbKey: x.thumb_key == null ? null : String(x.thumb_key) }));
     await db.execute(sql`DELETE FROM shared_roll_members WHERE roll_id = ${id}`);
+    await db.execute(sql`DELETE FROM shared_roll_invites WHERE roll_id = ${id}`);
     await db.execute(sql`DELETE FROM shared_rolls WHERE id = ${id}`);
     return keys;
   }
@@ -231,6 +252,7 @@ class DbRolls implements RollStore {
     const mine = rowsOf(await db.execute(sql`SELECT roll_id FROM shared_roll_members WHERE user_id = ${userId}`));
     for (const x of mine) keys.push(...(await this.removeMember(String(x.roll_id), userId)));
     keys.push(...rowsOf(await db.execute(sql`DELETE FROM shared_roll_frames WHERE user_id = ${userId} RETURNING key, thumb_key`)).flatMap((x) => frameKeys({ key: String(x.key), thumbKey: x.thumb_key == null ? null : String(x.thumb_key) })));
+    await db.execute(sql`DELETE FROM shared_roll_invites WHERE user_id = ${userId} OR invited_by = ${userId}`);
     return keys;
   }
   async markSeen(rollId: string, userId: number, at: number) {
@@ -247,6 +269,20 @@ class DbRolls implements RollStore {
       AND ((developed_at IS NOT NULL AND developed_at >= ${since}) OR (developed_at IS NULL AND develop_at IS NOT NULL AND develop_at <= ${now} AND develop_at >= ${since}))
       ORDER BY created_at LIMIT 100`)).map(toRoll);
   }
+  async addInvites(list: RollInvite[]) {
+    await this.ensure();
+    for (const x of list) await db.execute(sql`INSERT INTO shared_roll_invites (roll_id, user_id, invited_by, from_roll_id, created_at) VALUES (${x.rollId}, ${x.userId}, ${x.invitedBy}, ${x.fromRollId}, ${x.createdAt}) ON CONFLICT DO NOTHING`);
+  }
+  async invitesFor(userId: number) {
+    await this.ensure();
+    return rowsOf(await db.execute(sql`SELECT * FROM shared_roll_invites WHERE user_id = ${userId} ORDER BY created_at DESC`)).map(toInvite);
+  }
+  async getInvite(rollId: string, userId: number) {
+    await this.ensure();
+    const r = rowsOf(await db.execute(sql`SELECT * FROM shared_roll_invites WHERE roll_id = ${rollId} AND user_id = ${userId}`));
+    return r[0] ? toInvite(r[0]) : null;
+  }
+  async removeInvite(rollId: string, userId: number) { await this.ensure(); await db.execute(sql`DELETE FROM shared_roll_invites WHERE roll_id = ${rollId} AND user_id = ${userId}`); }
 }
 
 export const rollStore: RollStore = db ? new DbRolls() : new FileRolls();

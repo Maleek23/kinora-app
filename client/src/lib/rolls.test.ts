@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countdown, developChoices, homeRollCards, inviteUrl, personLabel, rollStatus, type RollSummary } from "./rolls";
+import { countdown, developChoices, homeRollCards, inviteUrl, nextRollName, personLabel, rollStatus, type RollSummary } from "./rolls";
 
 test("develop choices: tonight only when it's over an hour away; overnight, an hour, or the host", () => {
   const afternoon = new Date(2026, 10, 18, 15, 30);
@@ -64,4 +64,17 @@ test("Home cards: unseen developed rolls first (newest), then rolls you haven't 
   const onlyNudge = homeRollCards([roll({ id: "x", name: "Host's", when: null, exposed: 4 })], now);
   assert.equal(onlyNudge[0].sub, "20 frames left · develops when the host says");
   assert.deepEqual(homeRollCards([], now), []);
+});
+
+test("roll-again invites come first on Home; next roll names count up", () => {
+  const now = 1_000_000_000;
+  const cards = homeRollCards([roll({ id: "dev", developed: true, unseen: true, developedAt: now - 1 })], now, 3, [
+    { id: "inv", name: "Lagos weekend 2", look: "kinora-k1", size: 24, exposed: 3, members: 2, when: now + 2 * 3600_000, from: "Lagos weekend", by: "Ada", createdAt: now - 5 },
+  ]);
+  assert.deepEqual(cards.map((c) => c.kind), ["invite", "developed"]);
+  assert.equal(cards[0].title, "Ada started Lagos weekend 2");
+  assert.equal(cards[0].sub, "Same people as Lagos weekend · develops in 2h 0m · Join");
+  assert.equal(cards[0].href, "/rolls?invite=inv");
+  assert.equal(nextRollName("Ada's party"), "Ada's party 2");
+  assert.equal(nextRollName("Roll 9"), "Roll 10");
 });

@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { AdminBeta } from "./AdminBeta";
 import { AdminExperiments } from "./AdminExperiments";
 import { AdminChannels } from "./AdminChannels";
+import { AdminRetention } from "./AdminRetention";
 import { AdminEmails } from "./AdminEmails";
 import { AdminReferrals } from "./AdminReferrals";
 import { AdminAccounts, AdminGovernance, AdminOverview, AdminStepUp, useStepUp } from "./AdminFounder";
@@ -112,6 +113,8 @@ function AdminBody({ onClosed }: { onClosed: () => void }) {
       <AdminAccounts />
 
       <AdminCommunity />
+
+      <AdminRetention />
 
       <AdminChannels />
 

@@ -196,3 +196,22 @@ export function rollDevelopedEmail(opts: { rollName: string; frames: number; peo
 export function sendRollDeveloped(to: string, opts: Parameters<typeof rollDevelopedEmail>[0]): Promise<SendResult> {
   return send(to, rollDevelopedEmail(opts));
 }
+
+/** "Roll again with the same people": someone from a roll you were on started the next one. */
+export function rollAgainEmail(opts: { by: string | null; rollName: string; fromRoll: string; url: string }) {
+  const who = opts.by || "A friend";
+  const subject = `${who} started "${opts.rollName}" with your group`;
+  const preview = `Same people as "${opts.fromRoll}". Join to add your frames before it develops.`;
+  const html = layout(preview, [
+    p(`${esc(who)} started a new shared roll, <b>${esc(opts.rollName)}</b>, with everyone from <b>${esc(opts.fromRoll)}</b>.`),
+    p("Join to add your frames. Like last time, nobody sees anything until it develops."),
+    button(opts.url, "See the invite"),
+    p(esc(founder())),
+  ].join(""), "You're getting this because you were on the earlier roll in Kinora. Declining the invite stops messages about this roll.");
+  const text = [`${who} started a new shared roll, "${opts.rollName}", with everyone from "${opts.fromRoll}".`, "", "Join to add your frames:", opts.url, "", founder()].join("\n");
+  return { subject, html, text };
+}
+
+export function sendRollAgain(to: string, opts: Parameters<typeof rollAgainEmail>[0]): Promise<SendResult> {
+  return send(to, rollAgainEmail(opts));
+}
