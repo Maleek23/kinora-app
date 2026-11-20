@@ -26,6 +26,11 @@ export interface RollFrameDto {
   thumb?: string;
 }
 export interface RollDetail extends RollSummary { code: string; people: RollPerson[]; mine: number; frames: RollFrameDto[] }
+/** Someone from an earlier roll started this one and asked you to it ("roll again with the same people"). */
+export interface RollAgainInvite {
+  id: string; name: string; look: string; size: number; exposed: number; members: number; when: number | null;
+  from: string | null; by: string | null; createdAt: number;
+}
 export interface RollInvite {
   id: string; name: string; look: string; size: number; exposed: number; members: number; full: boolean;
   developed: boolean; when: number | null; host: { name: string | null; avatarUrl: string | null }; joined: boolean;
@@ -49,7 +54,10 @@ async function call<T>(path: string, init?: RequestInit & { json?: unknown }): P
 }
 
 export const rollsApi = {
-  list: () => call<{ rolls: RollSummary[]; hostLimit: number }>("/api/rolls"),
+  list: () => call<{ rolls: RollSummary[]; invites?: RollAgainInvite[]; hostLimit: number }>("/api/rolls"),
+  again: (id: string, r: { name: string; size: number; developAt: number | null }) => call<RollSummary & { code: string; invited: number }>(`/api/rolls/${encodeURIComponent(id)}/again`, { method: "POST", json: r }),
+  accept: (id: string) => call<RollSummary>(`/api/rolls/${encodeURIComponent(id)}/accept`, { method: "POST", json: {} }),
+  decline: (id: string) => call<{ ok: true }>(`/api/rolls/${encodeURIComponent(id)}/decline`, { method: "POST", json: {} }),
   create: (r: { name: string; look: string; size: number; developAt: number | null }) => call<RollSummary & { code: string }>("/api/rolls", { method: "POST", json: r }),
   get: (id: string) => call<RollDetail>(`/api/rolls/${encodeURIComponent(id)}`),
   invite: (code: string) => call<RollInvite>(`/api/rolls/invite/${encodeURIComponent(code)}`),
@@ -113,14 +121,20 @@ export const inviteUrl = (origin: string, code: string) => `${origin.replace(/\/
 /** Someone's label in a roll: their community name or handle, else "Friend 2" and so on (emails never show). */
 export const personLabel = (p: Pick<RollPerson, "name" | "me">, i: number) => (p.me ? "You" : p.name || `Friend ${i + 1}`);
 
-export interface HomeRollCard { id: string; kind: "developed" | "nudge"; title: string; sub: string; href: string; lcd: [string, string] }
+export interface HomeRollCard { id: string; kind: "invite" | "developed" | "nudge"; title: string; sub: string; href: string; lcd: [string, string] }
 
 /**
  * Home's roll cards, at most `max`: rolls that developed and you haven't
  * opened (newest first), then rolls you joined but haven't shot on yet that
  * still have room (developing soonest first).
  */
-export function homeRollCards(rolls: RollSummary[], now = Date.now(), max = 3): HomeRollCard[] {
+export function homeRollCards(rolls: RollSummary[], now = Date.now(), max = 3, invites: RollAgainInvite[] = []): HomeRollCard[] {
+  // Invites to the next roll with the same people come first: they're the reason to come back together.
+  const asked = [...invites].sort((a, b) => b.createdAt - a.createdAt).map((r): HomeRollCard => ({
+    id: r.id, kind: "invite", href: `/rolls?invite=${r.id}`, lcd: ["NEW", "ROLL"],
+    title: `${r.by || "A friend"} started ${r.name}`,
+    sub: `${r.from ? `Same people as ${r.from}` : "Your group"} · ${r.when ? `develops in ${countdown(Math.max(0, r.when - now))}` : "develops when the host says"} · Join`,
+  }));
   const developed = rolls.filter((r) => r.developed && r.unseen)
     .sort((a, b) => (b.developedAt ?? b.when ?? 0) - (a.developedAt ?? a.when ?? 0))
     .map((r): HomeRollCard => ({
@@ -138,5 +152,11 @@ export function homeRollCards(rolls: RollSummary[], now = Date.now(), max = 3): 
         sub: `${left} frame${left === 1 ? "" : "s"} left · ${r.when ? `develops in ${countdown(Math.max(0, r.when - now))}` : "develops when the host says"}`,
       };
     });
-  return [...developed, ...nudges].slice(0, max);
+  return [...asked, ...developed, ...nudges].slice(0, max);
+}
+
+/** The next roll's name: "Lagos weekend" -> "Lagos weekend 2", "Lagos weekend 2" -> "Lagos weekend 3" (matches the server). */
+export function nextRollName(name: string): string {
+  const m = /^(.*?)\s+(\d{1,3})$/.exec(name.trim());
+  return (m ? `${m[1]} ${Number(m[2]) + 1}` : `${name.trim()} 2`).slice(0, 40);
 }
