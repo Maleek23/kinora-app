@@ -32,6 +32,7 @@ import { registerAdminGovernance } from "../features/admin/governance";
 import { registerAppleRoutes } from "../features/commerce/apple";
 import { detachCommunityUser, registerCommunityRoutes } from "../features/community/routes";
 import { detachRollUser, registerRollRoutes } from "../features/rolls/routes";
+import { detachRetentionUser, registerRetentionRoutes, trackActivity } from "../features/retention/routes";
 import { startRollNotifier } from "../features/rolls/notify";
 import { registerBetaRoutes } from "../features/beta/routes";
 import { registerChannelRoutes } from "../features/channels/routes";
@@ -106,6 +107,8 @@ function returnOrigin(req: import("express").Request): string {
 export async function registerRoutes(app: Express): Promise<Server> {
   // Reference: blueprint:javascript_auth_all_persistance
   // Sets up /api/register, /api/login, /api/logout, /api/user
+  // One "active day" per signed-in person per day, for the retention cohorts in /admin
+  trackActivity(app);
   setupAuth(app);
   // Founder-only admin: emailed second check and audit log on every /api/admin route (mounted first)
   registerAdminGovernance(app);
@@ -114,6 +117,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Community: public profiles and shared edits, with reporting, blocking and moderation
   registerCommunityRoutes(app);
   registerRollRoutes(app);
+  registerRetentionRoutes(app);
 
   // First-party analytics, the iPhone beta waitlist and the admin growth view
   registerGrowthRoutes(app);
@@ -404,6 +408,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (user.email) await emailStore.cancelPending({ email: user.email.toLowerCase() }, "account deleted").catch(() => {});
       await detachCommunityUser(user.id).catch((e) => logger.error("Account deletion: community data not cleared", e));
       await detachRollUser(user.id).catch((e) => logger.error("Account deletion: shared rolls not cleared", e));
+      await detachRetentionUser(user.id).catch((e) => logger.error("Account deletion: active days not cleared", e));
       await storage.deleteUser(user.id);
       forgetLifetime(user.id);
       forgetBeta(user.id);
