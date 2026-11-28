@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, serial, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, index, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 
 // User Schema
@@ -89,6 +89,84 @@ export const insertPresetSchema = createInsertSchema(presets).omit({
 
 export type InsertPreset = z.infer<typeof insertPresetSchema>;
 export type SavedPreset = typeof presets.$inferSelect;
+
+// ---------------------------------------------------------------- Looks: account sync
+// One row per saved look per account. `file` is the exact .kinora text; the
+// server validates its shape (shared/kinora.ts) but never needs to understand
+// every setting the engine has today. `localId` is the id the device gave the
+// look, so a look keeps its identity across devices. `clientUpdatedAt` is the
+// device's clock (last writer wins); `updatedAt` is the server's cursor.
+export const looks = pgTable("looks", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  localId: text("local_id").notNull(),
+  name: text("name").notNull(),
+  category: text("category"),
+  origin: text("origin"),
+  file: text("file").notNull(),
+  thumb: text("thumb"),
+  refThumbs: jsonb("ref_thumbs").$type<string[]>(),
+  contentHash: text("content_hash").notNull(),
+  version: integer("version").notNull().default(1),
+  clientUpdatedAt: timestamp("client_updated_at").notNull(),
+  createdAt: timestamp("created_at").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  deletedAt: timestamp("deleted_at"),
+}, (t) => [
+  uniqueIndex("looks_user_local_idx").on(t.userId, t.localId),
+  index("looks_user_updated_idx").on(t.userId, t.updatedAt),
+]);
+
+/** Look preferences travel with the account: hidden, favourites and categories. */
+export const lookPrefs = pgTable("look_prefs", {
+  userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  hidden: jsonb("hidden").$type<string[]>().notNull(),
+  favs: jsonb("favs").$type<string[]>().notNull(),
+  categories: jsonb("categories").$type<string[]>().notNull(),
+  updatedAt: timestamp("updated_at").notNull(),
+});
+
+export type LookRow = typeof looks.$inferSelect;
+export type LookPrefsRow = typeof lookPrefs.$inferSelect;
+
+/** A .kinora file can carry a 65³ float32 LUT (~4.4 MB base64) plus settings. */
+export const LOOK_FILE_MAX = 9_000_000;
+export const LOOK_THUMB_MAX = 400_000;
+export const LOOK_SYNC_MAX_CHANGES = 10;
+export const LOOK_MAX_PER_ACCOUNT = 500;
+
+export const lookPrefsInputSchema = z.object({
+  hidden: z.array(z.string().max(200)).max(500).default([]),
+  favs: z.array(z.string().max(200)).max(500).default([]),
+  categories: z.array(z.string().max(80)).max(100).default([]),
+  /** Device clock in ms, for last-writer-wins. */
+  updatedAt: z.number().int().nonnegative().max(9_999_999_999_999).optional(),
+});
+export type LookPrefsInput = z.infer<typeof lookPrefsInputSchema>;
+
+export const lookSyncChangeSchema = z.object({
+  localId: z.string().min(1).max(120).regex(/^[A-Za-z0-9._:-]+$/, "Invalid look id."),
+  /** The exact .kinora text. Omitted for a tombstone when the server already has the file. */
+  file: z.string().max(LOOK_FILE_MAX).optional(),
+  thumb: z.string().max(LOOK_THUMB_MAX).nullable().optional(),
+  refThumbs: z.array(z.string().max(LOOK_THUMB_MAX)).max(5).nullable().optional(),
+  /** Device clock in ms, for last-writer-wins. */
+  clientUpdatedAt: z.number().int().nonnegative().max(9_999_999_999_999),
+  /** Set to delete (a tombstone), in ms. */
+  deletedAt: z.number().int().nonnegative().max(9_999_999_999_999).optional(),
+}).refine(c => !!c.file || !!c.deletedAt, { message: "A look change needs a file or a deletedAt." });
+export type LookSyncChange = z.infer<typeof lookSyncChangeSchema>;
+
+export const lookSyncSchema = z.object({
+  /** Server cursor from the previous sync (ms). */
+  since: z.number().int().nonnegative().max(9_999_999_999_999).optional(),
+  changes: z.array(lookSyncChangeSchema).max(LOOK_SYNC_MAX_CHANGES).default([]),
+  prefs: lookPrefsInputSchema.optional(),
+});
+export type LookSyncInput = z.infer<typeof lookSyncSchema>;
+
+/** ?since= is a millisecond timestamp; anything else is a client mistake. */
+export const lookSinceSchema = z.coerce.number().int().nonnegative().max(9_999_999_999_999);
 
 // ---------------------------------------------------------------- Growth: analytics and waitlist
 // First-party product counts. Each row is an event name, a random anonymous ID

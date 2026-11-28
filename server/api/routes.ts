@@ -32,6 +32,7 @@ import { registerAdminGovernance } from "../features/admin/governance";
 import { registerAppleRoutes } from "../features/commerce/apple";
 import { detachCommunityUser, registerCommunityRoutes } from "../features/community/routes";
 import { detachRollUser, registerRollRoutes } from "../features/rolls/routes";
+import { registerLooksRoutes } from "../features/looks/routes";
 import { detachRetentionUser, registerRetentionRoutes, trackActivity } from "../features/retention/routes";
 import { startRollNotifier } from "../features/rolls/notify";
 import { registerBetaRoutes } from "../features/beta/routes";
@@ -117,6 +118,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Community: public profiles and shared edits, with reporting, blocking and moderation
   registerCommunityRoutes(app);
   registerRollRoutes(app);
+  // Account looks: .kinora files, thumbnails and look preferences, offline-first sync
+  registerLooksRoutes(app);
   registerRetentionRoutes(app);
 
   // First-party analytics, the iPhone beta waitlist and the admin growth view

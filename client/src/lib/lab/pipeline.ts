@@ -142,6 +142,12 @@ export interface LabParams {
 /** Per-photo framing keys: the crop and orientation belong to the photo, never to a look. */
 export const FRAMING_KEYS = ["aspect", "cropZoom", "cropX", "cropY", "cropTurn", "straighten", "flipH", "flipV"] as const;
 
+/** Everything that belongs to one photo, never to a look: framing, phone unbake and source readings. */
+export const PHOTO_KEYS = [
+  ...FRAMING_KEYS,
+  "unbake", "sourceGain", "sceneKelvin", "sourceGamut", "stampDate", "skinAutoHue",
+] as const;
+
 export const DEFAULT_PARAMS: LabParams = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0,
   temperature: 0, tint: 0, saturation: 0,
@@ -913,7 +919,11 @@ function skinAdjust(o: Vec3, bright: number, satAmt: number, tint: number): Vec3
 }
 
 /** Params for a LUT meant for other footage: drops anything that belongs to this one source. */
-export const lookOnly = (p: LabParams): LabParams => ({ ...p, sourceGain: undefined, sceneKelvin: undefined, sourceGamut: undefined, stampDate: undefined, skinAutoHue: undefined });
+export const lookOnly = (p: LabParams): LabParams => {
+  const out: LabParams = { ...p };
+  for (const k of PHOTO_KEYS) delete (out as unknown as Record<string, unknown>)[k];
+  return out;
+};
 
 /** A LUT that leaves colour untouched (used to show the original). */
 export function identityLut(size = 17): Float32Array {

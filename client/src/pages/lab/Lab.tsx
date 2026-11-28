@@ -28,7 +28,7 @@ import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, RESOLVE_PROJECTS, bakeLogLut, dwgCubeFileName, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, shortName, writeLogCube, type ResolveProject } from "@/lib/lab/logexport";
 import {
-  ASPECTS, FRAMING_KEYS, cropRect, orientFor, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOK_SECTIONS, PRINT_LAB_KEYS, printLabState, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
+  ASPECTS, cropRect, orientFor, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOK_SECTIONS, PRINT_LAB_KEYS, printLabState, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
   transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer } from "@/lib/lab/renderer";
@@ -63,13 +63,6 @@ import { FilmStripProgress, useDonePulse } from "@/components/motion/Film";
 const SAMPLE = "media/reference/before.png"; // relative, so the Lab also works when hosted under another path
 const PREVIEW_MAX = 1600;
 type Tab = "look" | "light" | "color" | "grade" | "film" | "crop";
-
-/** A look's params without the photo's own framing (crop, straighten, flips). */
-function withoutFraming(p: LabParams): Partial<LabParams> {
-  const out: Partial<LabParams> = { ...p };
-  for (const k of FRAMING_KEYS) delete (out as Record<string, unknown>)[k];
-  return out;
-}
 import { useLookThumbs, type SourcePixels, type ThumbJob } from "./develop/thumbs";
 import { tours, useAutoTour } from "@/components/motion/Tour";
 import { useDarkStatusBar } from "@/lib/native/statusbar";
@@ -1131,9 +1124,8 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
       const l = list.find(x => x.id === applyLookId);
       if (!alive) return;
       if (l) {
-        const { sourceGain: _src, ...grade } = withoutFraming(l.params); // crop and source gain belong to the photo
         setCustom(l.custom ?? null);
-        setParams(grade);
+        setParams(lookOnly(l.params)); // the photo keeps its own crop, unbake and source readings
       }
       onApplied?.();
     });
@@ -1564,9 +1556,9 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
   const thumbs = useLookThumbs(thumbSrc, thumbJobs);
 
   const applySaved = (l: SavedLook) => {
-    const { sourceGain: _src, ...grade } = withoutFraming(l.params); // crop and source gain belong to the photo, not the look
+    // Crop, unbake and source readings belong to the photo, not the look.
     setCustom(l.custom ?? null);
-    setParams(grade);
+    setParams(lookOnly(l.params));
     setMsg(`Applied ${l.name}.`);
   };
 

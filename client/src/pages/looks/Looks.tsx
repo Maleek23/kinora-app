@@ -361,7 +361,7 @@ export default function Looks() {
             try {
               if (kind === "cube33" || kind === "cube65") await download(cubeFor(l, kind === "cube33" ? 33 : 65), `${slug(l.name)}${kind === "cube65" ? "_65" : ""}.cube`);
               else if (kind === "hald") await download(await haldFor(l), `${slug(l.name)}_hald.png`);
-              else if (kind === "kinora") await download(new Blob([writeKinora({ ...l, category: menu.saved?.category, origin: menu.saved?.origin }, lastLogSpace().id)], { type: "application/json" }), `${slug(l.name)}.kinora`);
+              else if (kind === "kinora") await download(new Blob([writeKinora({ ...l, created: menu.saved?.created, category: menu.saved?.category, origin: menu.saved?.origin }, lastLogSpace().id)], { type: "application/json" }), `${slug(l.name)}.kinora`);
               setStatus(`Exported ${l.name}.`);
             } catch (err) { setStatus((err as Error).message || "Export failed."); }
           }}

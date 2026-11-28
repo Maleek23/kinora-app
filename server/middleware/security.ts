@@ -75,11 +75,11 @@ export function installSecurityHeaders(app: Express, opts: { production: boolean
 }
 
 /**
- * JSON bodies: 1 MB by default. Routes that take a base64 photo in JSON get
- * 50 MB; feedback (a downscaled screenshot) gets 3 MB. File uploads go through
- * multer with their own caps.
+ * JSON bodies: 1 MB by default. Routes that take a base64 photo, a .kinora
+ * look with a custom LUT, or a downscaled feedback screenshot get more. File
+ * uploads go through multer with their own caps.
  */
-const LARGE_JSON = ["/api/analyze", "/api/preview", "/api/generate-lut", "/api/batch-preview", "/api/batch-download"];
+const LARGE_JSON = ["/api/analyze", "/api/preview", "/api/generate-lut", "/api/batch-preview", "/api/batch-download", "/api/looks", "/api/looks/sync"];
 const MEDIUM_JSON = ["/api/feedback"];
 
 export function installBodyParsers(app: Express) {

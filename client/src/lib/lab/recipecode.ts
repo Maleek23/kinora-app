@@ -20,7 +20,7 @@
  * Kinora still opens, minus the new settings) and old codes keep decoding.
  * Per-photo settings (crop, phone unbake, RAW gain, metadata) never travel.
  */
-import { DEFAULT_PARAMS, LOOKS, pickLook, type LabParams } from "./pipeline";
+import { DEFAULT_PARAMS, LOOKS, PHOTO_KEYS, pickLook, type LabParams } from "./pipeline";
 import type { Grade } from "./grade";
 import { siteOrigin } from "../native/platform";
 
@@ -61,8 +61,8 @@ const FIELDS: Field[] = [
 ];
 if (FIELDS.length > 127) throw new Error("recipe code: too many fields for one tag byte");
 
-/** Settings that belong to the photo, never to a recipe. */
-export const PHOTO_KEYS = ["aspect", "cropZoom", "cropX", "cropY", "cropTurn", "straighten", "flipH", "flipV", "unbake", "sourceGain", "sceneKelvin", "sourceGamut", "stampDate", "skinAutoHue"] as const;
+/** Settings that belong to the photo, never to a recipe. Re-exported for callers that import from here. */
+export { PHOTO_KEYS };
 
 export class RecipeCodeError extends Error {
   constructor(message: string, readonly reason: "format" | "checksum" | "version" | "look") { super(message); }

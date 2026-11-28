@@ -8,36 +8,17 @@
  * look list is reordered or extended; anything the reader doesn't recognise is
  * kept out and reported, never guessed.
  */
-import { BODY_KEYS, DEFAULT_PARAMS, LOOKS, PRINT_LAB_KEYS, PRINT_NEGATIVES, PRINT_STOCKS, type CustomLut, type LabParams } from "./pipeline";
+import { BODY_KEYS, DEFAULT_PARAMS, LOOKS, PHOTO_KEYS, PRINT_LAB_KEYS, PRINT_NEGATIVES, PRINT_STOCKS, type CustomLut, type LabParams } from "./pipeline";
 import { LOG_SPACES } from "./logspaces";
 import type { SavedLook } from "./gallery";
-import { sanitizeGrade, type Grade } from "./grade";
+import { sanitizeGrade } from "./grade";
+import { KINORA_FORMAT, KINORA_VERSION, type KinoraFile } from "@shared/kinora";
 
-export const KINORA_FORMAT = "kinora-look";
-export const KINORA_VERSION = 1;
+export { KINORA_FORMAT, KINORA_VERSION };
+export type { KinoraFile };
 
 /** Settings that belong to one photo, never to a look. */
-const SOURCE_ONLY = new Set(["sourceGain", "sceneKelvin", "sourceGamut", "aspect", "stampDate", "skinAutoHue"]);
-
-export interface KinoraFile {
-  format: typeof KINORA_FORMAT;
-  version: number;
-  name: string;
-  created: string;
-  app: string;
-  /** The film stock / look the edit starts from. */
-  stock: { id: string; name: string } | null;
-  /** Every other setting, by parameter name (colour and texture). */
-  settings: Record<string, number | string | boolean>;
-  /** The colourist's grade (wheels, tone, HSL, finish, curves), by field name. */
-  grade?: Grade;
-  /** Camera log format the look was last exported for (optional). */
-  logSpace?: { id: string; name: string };
-  /** A LUT the look builds on (imported, matched in Look Lab or learned from pairs). */
-  custom?: { title: string; size: number; encoding: "float32-le-base64"; data: string };
-  category?: string;
-  origin?: string;
-}
+const SOURCE_ONLY = new Set<string>(PHOTO_KEYS);
 
 const b64 = (bytes: Uint8Array) => {
   let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -45,7 +26,7 @@ const b64 = (bytes: Uint8Array) => {
 };
 const unb64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-export function writeKinora(look: { name: string; params: LabParams; custom?: CustomLut | null; category?: string; origin?: string }, logSpaceId?: string): string {
+export function writeKinora(look: { name: string; params: LabParams; custom?: CustomLut | null; category?: string; origin?: string; created?: number }, logSpaceId?: string): string {
   const stock = LOOKS.find(l => l.id === look.params.look);
   const settings: KinoraFile["settings"] = {};
   for (const [k, v] of Object.entries(look.params)) {
@@ -53,8 +34,9 @@ export function writeKinora(look: { name: string; params: LabParams; custom?: Cu
     if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") settings[k] = v;
   }
   const space = logSpaceId ? LOG_SPACES.find(s => s.id === logSpaceId) : undefined;
+  const created = typeof look.created === "number" && Number.isFinite(look.created) ? new Date(look.created) : new Date();
   const file: KinoraFile = {
-    format: KINORA_FORMAT, version: KINORA_VERSION, name: look.name, created: new Date().toISOString(), app: "Kinora",
+    format: KINORA_FORMAT, version: KINORA_VERSION, name: look.name, created: created.toISOString(), app: "Kinora",
     stock: look.params.look === "custom" ? { id: "custom", name: "Custom LUT" } : stock ? { id: stock.id, name: stock.name } : null,
     settings,
     ...(look.params.grade ? { grade: look.params.grade } : {}),
@@ -113,11 +95,14 @@ export function readKinora(text: string): ReadResult {
     if (hit) params.look = hit.id;
     else { params.look = DEFAULT_PARAMS.look; warnings.push(`This Kinora doesn't have the film “${want.name}”; using the default look instead.`); }
   }
+  const created = typeof raw.created === "string" ? Date.parse(raw.created) : NaN;
   const look: SavedLook = {
     id: `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
     name: (raw.name || "Imported look").slice(0, 80),
     category: raw.category || "Imported",
-    created: Date.now(),
+    created: Number.isFinite(created) ? created : Date.now(),
+    updatedAt: Date.now(),
+    version: raw.version,
     params, custom,
     origin: "copy",
   };

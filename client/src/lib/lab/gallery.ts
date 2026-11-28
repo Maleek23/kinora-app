@@ -4,7 +4,7 @@
  * and nothing leaves the device.
  */
 
-import type { CustomLut, LabParams } from "./pipeline";
+import { lookOnly, type CustomLut, type LabParams } from "./pipeline";
 import type { SourceInfo } from "./meta";
 import { rollHidden, type LabRoll } from "./shoot";
 
@@ -110,6 +110,16 @@ export interface SavedLook {
   name: string;
   category: string;
   created: number;
+  /** When this look last changed on this device (sync uses it; older rows fall back to created). */
+  updatedAt?: number;
+  /** Set when the look was deleted here but the tombstone is kept for sync. */
+  deletedAt?: number;
+  /** The .kinora format version the look was last written as. */
+  version?: number;
+  /** Stable hash of the look's content, for import dedupe and sync. */
+  contentHash?: string;
+  /** The account that owns this local row; null means local-only/anonymous. */
+  ownerId?: number | null;
   params: LabParams;          // color + texture settings (crop is per-photo and ignored)
   custom?: CustomLut | null;  // imported or reference-matched LUT the look builds on
   /** A photo rendered through the look when it was saved (small JPEG data URL). */
@@ -122,13 +132,73 @@ export interface SavedLook {
 
 export const DEFAULT_CATEGORIES = ["Cinematic", "Film", "Portrait", "Moody", "Black & white", "Client work"];
 
+/**
+ * SHA-256 of the look's content (not its thumbnail or timestamps), so the same
+ * look imported twice can be recognised. Falls back to FNV-1a where SubtleCrypto
+ * is unavailable (some private-browsing modes).
+ */
+async function hashLook(look: SavedLook): Promise<string> {
+  const meta = new TextEncoder().encode(JSON.stringify({
+    name: look.name,
+    category: look.category,
+    params: lookOnly(look.params),
+    custom: look.custom ? { title: look.custom.title, size: look.custom.size } : null,
+    origin: look.origin ?? null,
+  }));
+  const data = look.custom
+    ? new Uint8Array(look.custom.data.buffer, look.custom.data.byteOffset, look.custom.data.byteLength)
+    : new Uint8Array(0);
+  const all = new Uint8Array(meta.length + data.length);
+  all.set(meta); all.set(data, meta.length);
+  if (globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", all);
+    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+  }
+  let h = 0x811c9dc5;
+  for (const b of all) { h ^= b; h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
 export const library = {
+  /** Live looks, newest first. Tombstones are kept out of the UI. */
   async list(): Promise<SavedLook[]> {
-    try { return (await tx<SavedLook[]>("readonly", s => s.getAll(), LOOKS)).sort((a, b) => b.created - a.created); }
+    try {
+      return (await tx<SavedLook[]>("readonly", s => s.getAll(), LOOKS))
+        .filter(l => !l.deletedAt)
+        .map(l => ({ ...l, updatedAt: l.updatedAt ?? l.created, version: l.version ?? 1, ownerId: l.ownerId ?? null }))
+        .sort((a, b) => b.created - a.created);
+    } catch { return []; }
+  },
+  /** Every row, including tombstones: the sync engine's view. */
+  async all(): Promise<SavedLook[]> {
+    try { return await tx<SavedLook[]>("readonly", s => s.getAll(), LOOKS); }
     catch { return []; }
   },
-  put: (look: SavedLook) => tx("readwrite", s => s.put(look), LOOKS).catch(() => undefined),
-  remove: (id: string) => tx("readwrite", s => s.delete(id), LOOKS).catch(() => undefined),
+  /** Save a look and stamp the metadata sync needs. The caller's object is updated in place. */
+  async put(look: SavedLook): Promise<SavedLook> {
+    const now = Date.now();
+    const next: SavedLook = {
+      ...look,
+      updatedAt: now,
+      version: look.version ?? 1,
+      ownerId: look.ownerId ?? null,
+      contentHash: await hashLook(look),
+    };
+    delete next.deletedAt;
+    Object.assign(look, next);
+    delete look.deletedAt;
+    await tx("readwrite", s => s.put(next), LOOKS).catch(() => undefined);
+    return next;
+  },
+  /** Delete a look for the UI but keep a tombstone so sync can propagate the deletion. */
+  async remove(id: string): Promise<void> {
+    try {
+      const look = await tx<SavedLook | undefined>("readonly", s => s.get(id), LOOKS);
+      if (!look) return;
+      const now = Date.now();
+      await tx("readwrite", s => s.put({ ...look, deletedAt: now, updatedAt: now }), LOOKS);
+    } catch { /* storage blocked: the row will be gone next time */ }
+  },
 };
 
 // ---------------------------------------------------------------- rolls at the lab

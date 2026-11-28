@@ -1,13 +1,13 @@
 // Reference: blueprint:javascript_auth_all_persistance
 import fs from "node:fs";
 import path from "node:path";
-import { type User, type InsertUser, type SavedPreset, type InsertPreset, type PasswordResetToken, type InsertPasswordResetToken } from "@shared/schema";
+import { type User, type InsertUser, type SavedPreset, type InsertPreset, type PasswordResetToken, type InsertPasswordResetToken, type LookRow, type LookPrefsRow } from "@shared/schema";
 import session from "express-session";
 import createMemoryStore from "memorystore";
 import connectPgSimple from "connect-pg-simple";
 import { db } from "./db";
-import { users, presets, passwordResetTokens } from "@shared/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { users, presets, passwordResetTokens, looks, lookPrefs } from "@shared/schema";
+import { eq, and, desc, sql, gt, isNull } from "drizzle-orm";
 
 const MemoryStore = createMemoryStore(session);
 const PgSession = connectPgSimple(session);
@@ -26,6 +26,60 @@ const dateReviver = (_key: string, value: unknown) => {
   }
   return value;
 };
+
+/** A saved look as the server keeps it: the exact .kinora text plus sync metadata. */
+export interface StoredLook {
+  userId: number;
+  localId: string;
+  name: string;
+  category: string | null;
+  origin: string | null;
+  file: string;
+  thumb: string | null;
+  refThumbs: string[] | null;
+  contentHash: string;
+  version: number;
+  /** The device's clock when it last changed the look (last writer wins). */
+  clientUpdatedAt: Date;
+  createdAt: Date;
+  /** The server's clock when the row last changed (the sync cursor). */
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+/** Account-level look preferences. */
+export interface StoredLookPrefs {
+  userId: number;
+  hidden: string[];
+  favs: string[];
+  categories: string[];
+  updatedAt: Date;
+}
+
+const storedLook = (r: LookRow): StoredLook => ({
+  userId: r.userId,
+  localId: r.localId,
+  name: r.name,
+  category: r.category ?? null,
+  origin: r.origin ?? null,
+  file: r.file,
+  thumb: r.thumb ?? null,
+  refThumbs: r.refThumbs ?? null,
+  contentHash: r.contentHash,
+  version: r.version,
+  clientUpdatedAt: r.clientUpdatedAt,
+  createdAt: r.createdAt,
+  updatedAt: r.updatedAt,
+  deletedAt: r.deletedAt ?? null,
+});
+
+const storedPrefs = (r: LookPrefsRow): StoredLookPrefs => ({
+  userId: r.userId,
+  hidden: r.hidden ?? [],
+  favs: r.favs ?? [],
+  categories: r.categories ?? [],
+  updatedAt: r.updatedAt,
+});
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -55,6 +109,16 @@ export interface IStorage {
   createPreset(preset: InsertPreset): Promise<SavedPreset>;
   updatePresetFolder(presetId: number, userId: number, folder: string | null): Promise<SavedPreset | null>;
   deletePreset(presetId: number, userId: number): Promise<boolean>;
+
+  // Look methods (account sync)
+  listLooks(userId: number, since?: Date): Promise<StoredLook[]>;
+  /** Live looks only: tombstones do not count against the account limit. */
+  countLooks(userId: number): Promise<number>;
+  getLook(userId: number, localId: string): Promise<StoredLook | null>;
+  upsertLook(look: StoredLook): Promise<StoredLook>;
+  deleteLook(userId: number, localId: string, at: Date): Promise<StoredLook | null>;
+  getLookPrefs(userId: number): Promise<StoredLookPrefs | null>;
+  setLookPrefs(prefs: StoredLookPrefs): Promise<StoredLookPrefs>;
   
   // Password reset methods
   createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
@@ -69,6 +133,8 @@ export interface UserSummary { total: number; byTier: Record<string, number>; su
 export class MemStorage implements IStorage {
   private users: Map<number, User>;
   private presets: Map<number, SavedPreset>;
+  private looks: Map<string, StoredLook>;
+  private lookPrefs: Map<number, StoredLookPrefs>;
   private nextId: number;
   private nextPresetId: number;
   public sessionStore: session.Store;
@@ -77,6 +143,8 @@ export class MemStorage implements IStorage {
   constructor() {
     this.users = this.trackedMap<User>();
     this.presets = this.trackedMap<SavedPreset>();
+    this.looks = new Map();
+    this.lookPrefs = new Map();
     this.nextId = 1;
     this.nextPresetId = 1;
     this.sessionStore = new MemoryStore({
@@ -110,14 +178,18 @@ export class MemStorage implements IStorage {
       const raw = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"), dateReviver) as {
         users?: User[];
         presets?: SavedPreset[];
+        looks?: StoredLook[];
+        lookPrefs?: StoredLookPrefs[];
         nextId?: number;
         nextPresetId?: number;
       };
       for (const user of raw.users ?? []) this.users.set(user.id, user);
       for (const preset of raw.presets ?? []) this.presets.set(preset.id, preset);
+      for (const look of raw.looks ?? []) this.looks.set(`${look.userId}:${look.localId}`, look);
+      for (const prefs of raw.lookPrefs ?? []) this.lookPrefs.set(prefs.userId, prefs);
       this.nextId = raw.nextId ?? Math.max(0, ...(raw.users ?? []).map((u) => u.id)) + 1;
       this.nextPresetId = raw.nextPresetId ?? Math.max(0, ...(raw.presets ?? []).map((p) => p.id)) + 1;
-      console.log(`[storage] loaded ${this.users.size} user(s), ${this.presets.size} preset(s)`);
+      console.log(`[storage] loaded ${this.users.size} user(s), ${this.presets.size} preset(s), ${this.looks.size} look(s)`);
     } catch (error) {
       console.error("[storage] load failed, starting empty:", error);
     }
@@ -130,6 +202,8 @@ export class MemStorage implements IStorage {
         {
           users: [...this.users.values()],
           presets: [...this.presets.values()],
+          looks: [...this.looks.values()],
+          lookPrefs: [...this.lookPrefs.values()],
           nextId: this.nextId,
           nextPresetId: this.nextPresetId,
         },
@@ -177,6 +251,8 @@ export class MemStorage implements IStorage {
 
   async deleteUser(userId: number): Promise<void> {
     for (const [id, p] of Array.from(this.presets.entries())) if (p.userId === userId) this.presets.delete(id);
+    for (const [key, l] of Array.from(this.looks.entries())) if (l.userId === userId) this.looks.delete(key);
+    this.lookPrefs.delete(userId);
     for (const [t, r] of Array.from(this.resetTokens.entries())) if (r.userId === userId) this.resetTokens.delete(t);
     this.users.delete(userId);
   }
@@ -319,6 +395,48 @@ export class MemStorage implements IStorage {
     return true;
   }
 
+  // ---------------------------------------------------------------- looks
+
+  async listLooks(userId: number, since?: Date): Promise<StoredLook[]> {
+    return Array.from(this.looks.values())
+      .filter(l => l.userId === userId && (!since || l.updatedAt.getTime() > since.getTime()))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  }
+
+  async countLooks(userId: number): Promise<number> {
+    return Array.from(this.looks.values()).filter(l => l.userId === userId && !l.deletedAt).length;
+  }
+
+  async getLook(userId: number, localId: string): Promise<StoredLook | null> {
+    return this.looks.get(`${userId}:${localId}`) ?? null;
+  }
+
+  async upsertLook(look: StoredLook): Promise<StoredLook> {
+    this.looks.set(`${look.userId}:${look.localId}`, look);
+    this.flush();
+    return look;
+  }
+
+  async deleteLook(userId: number, localId: string, at: Date): Promise<StoredLook | null> {
+    const key = `${userId}:${localId}`;
+    const look = this.looks.get(key);
+    if (!look) return null;
+    const next: StoredLook = { ...look, clientUpdatedAt: at, updatedAt: at, deletedAt: at };
+    this.looks.set(key, next);
+    this.flush();
+    return next;
+  }
+
+  async getLookPrefs(userId: number): Promise<StoredLookPrefs | null> {
+    return this.lookPrefs.get(userId) ?? null;
+  }
+
+  async setLookPrefs(prefs: StoredLookPrefs): Promise<StoredLookPrefs> {
+    this.lookPrefs.set(prefs.userId, prefs);
+    this.flush();
+    return prefs;
+  }
+
   async updateUserPassword(userId: number, hashedPassword: string): Promise<void> {
     const user = this.users.get(userId);
     if (!user) return;
@@ -361,6 +479,45 @@ export class PostgresStorage implements IStorage {
     });
   }
 
+  /**
+   * Create the look tables on first use when a deployment hasn't run
+   * `npm run db:push`. Same names and columns as shared/schema.ts.
+   */
+  private looksReady: Promise<void> | null = null;
+  private ensureLooks(): Promise<void> {
+    if (!this.looksReady) {
+      this.looksReady = (async () => {
+        await db.execute(sql`CREATE TABLE IF NOT EXISTS looks (
+          id serial PRIMARY KEY,
+          user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          local_id text NOT NULL,
+          name text NOT NULL,
+          category text,
+          origin text,
+          file text NOT NULL,
+          thumb text,
+          ref_thumbs jsonb,
+          content_hash text NOT NULL,
+          version integer NOT NULL DEFAULT 1,
+          client_updated_at timestamptz NOT NULL,
+          created_at timestamptz NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now(),
+          deleted_at timestamptz
+        )`);
+        await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS looks_user_local_idx ON looks (user_id, local_id)`);
+        await db.execute(sql`CREATE INDEX IF NOT EXISTS looks_user_updated_idx ON looks (user_id, updated_at)`);
+        await db.execute(sql`CREATE TABLE IF NOT EXISTS look_prefs (
+          user_id integer PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          hidden jsonb NOT NULL,
+          favs jsonb NOT NULL,
+          categories jsonb NOT NULL,
+          updated_at timestamptz NOT NULL
+        )`);
+      })().catch((err) => { this.looksReady = null; throw err; });
+    }
+    return this.looksReady;
+  }
+
   async getUser(id: number): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;
@@ -393,6 +550,9 @@ export class PostgresStorage implements IStorage {
   }
 
   async deleteUser(userId: number): Promise<void> {
+    await this.ensureLooks();
+    await db.delete(looks).where(eq(looks.userId, userId));
+    await db.delete(lookPrefs).where(eq(lookPrefs.userId, userId));
     await db.delete(presets).where(eq(presets.userId, userId));
     await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
     await db.delete(users).where(eq(users.id, userId));
@@ -513,6 +673,106 @@ export class PostgresStorage implements IStorage {
       .where(and(eq(presets.id, presetId), eq(presets.userId, userId)))
       .returning();
     return result.length > 0;
+  }
+
+  // ---------------------------------------------------------------- looks
+
+  async listLooks(userId: number, since?: Date): Promise<StoredLook[]> {
+    await this.ensureLooks();
+    const where = since
+      ? and(eq(looks.userId, userId), gt(looks.updatedAt, since))
+      : eq(looks.userId, userId);
+    const rows = await db.select().from(looks).where(where).orderBy(desc(looks.updatedAt));
+    return rows.map(storedLook);
+  }
+
+  async countLooks(userId: number): Promise<number> {
+    await this.ensureLooks();
+    const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(looks)
+      .where(and(eq(looks.userId, userId), isNull(looks.deletedAt)));
+    return row?.n ?? 0;
+  }
+
+  async getLook(userId: number, localId: string): Promise<StoredLook | null> {
+    await this.ensureLooks();
+    const [row] = await db
+      .select()
+      .from(looks)
+      .where(and(eq(looks.userId, userId), eq(looks.localId, localId)));
+    return row ? storedLook(row) : null;
+  }
+
+  async upsertLook(look: StoredLook): Promise<StoredLook> {
+    await this.ensureLooks();
+    const values = {
+      userId: look.userId,
+      localId: look.localId,
+      name: look.name,
+      category: look.category,
+      origin: look.origin,
+      file: look.file,
+      thumb: look.thumb,
+      refThumbs: look.refThumbs,
+      contentHash: look.contentHash,
+      version: look.version,
+      clientUpdatedAt: look.clientUpdatedAt,
+      createdAt: look.createdAt,
+      updatedAt: look.updatedAt,
+      deletedAt: look.deletedAt,
+    };
+    const [row] = await db
+      .insert(looks)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [looks.userId, looks.localId],
+        set: {
+          name: values.name,
+          category: values.category,
+          origin: values.origin,
+          file: values.file,
+          thumb: values.thumb,
+          refThumbs: values.refThumbs,
+          contentHash: values.contentHash,
+          version: values.version,
+          clientUpdatedAt: values.clientUpdatedAt,
+          createdAt: values.createdAt,
+          updatedAt: values.updatedAt,
+          deletedAt: values.deletedAt,
+        },
+      })
+      .returning();
+    return storedLook(row!);
+  }
+
+  async deleteLook(userId: number, localId: string, at: Date): Promise<StoredLook | null> {
+    await this.ensureLooks();
+    const [row] = await db
+      .update(looks)
+      .set({ clientUpdatedAt: at, updatedAt: at, deletedAt: at })
+      .where(and(eq(looks.userId, userId), eq(looks.localId, localId)))
+      .returning();
+    return row ? storedLook(row) : null;
+  }
+
+  async getLookPrefs(userId: number): Promise<StoredLookPrefs | null> {
+    await this.ensureLooks();
+    const [row] = await db.select().from(lookPrefs).where(eq(lookPrefs.userId, userId));
+    return row ? storedPrefs(row) : null;
+  }
+
+  async setLookPrefs(prefs: StoredLookPrefs): Promise<StoredLookPrefs> {
+    await this.ensureLooks();
+    const [row] = await db
+      .insert(lookPrefs)
+      .values({ userId: prefs.userId, hidden: prefs.hidden, favs: prefs.favs, categories: prefs.categories, updatedAt: prefs.updatedAt })
+      .onConflictDoUpdate({
+        target: lookPrefs.userId,
+        set: { hidden: prefs.hidden, favs: prefs.favs, categories: prefs.categories, updatedAt: prefs.updatedAt },
+      })
+      .returning();
+    return storedPrefs(row!);
   }
 
   async updateUserPassword(userId: number, hashedPassword: string): Promise<void> {
