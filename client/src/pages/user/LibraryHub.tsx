@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { BarChart3, BookOpen, Box, Check, CheckSquare, ChevronRight, Columns2, Download, Film, Layers, Plus, RefreshCw, Wand2, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { gallery, labRolls, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
+import { gallery, labRolls, library, useLibraryRevision, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { rollStage, type LabRoll } from "@/lib/lab/shoot";
 import { useFlag } from "@/lib/flags";
 import { TripsList } from "@/components/trips/TripsList";
@@ -202,7 +202,8 @@ function MyLooks() {
   const lp = useLookPrefs();
   const [chip, setChip] = useState<LookChip>("saved");
   const [saved, setSaved] = useState<SavedLook[] | null>(null);
-  useEffect(() => { library.list().then(setSaved).catch(() => setSaved([])); }, []);
+  const rev = useLibraryRevision();
+  useEffect(() => { library.list().then(setSaved).catch(() => setSaved([])); }, [rev]);
 
   const rows = useMemo(() => {
     const list = saved ?? [];

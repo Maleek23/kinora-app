@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClipboardPaste, Download, Sparkles, Trash2, X } from "lucide-react";
 import { KSheet } from "@/components/shell/KSheet";
-import { gallery, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
+import { gallery, library, useLibraryRevision, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { DEFAULT_PARAMS, LOOKS, LOOK_SECTIONS, sectionOf, type LabParams } from "@/lib/lab/pipeline";
 import { lookKey, useLookPrefs } from "@/lib/lab/looklib";
 import {
@@ -86,7 +86,8 @@ type Tab = "mine" | (typeof LOOK_SECTIONS)[number];
 /** Pick a look for the selection, each shown on the first selected photo. */
 function LookPicker({ open, onClose, first, onPick }: { open: boolean; onClose: () => void; first: GalleryItem | null; onPick: (c: LookChoice) => void }) {
   const [saved, setSaved] = useState<SavedLook[]>([]);
-  useEffect(() => { if (open) library.list().then(setSaved).catch(() => setSaved([])); }, [open]);
+  const rev = useLibraryRevision();
+  useEffect(() => { if (open) library.list().then(setSaved).catch(() => setSaved([])); }, [open, rev]);
   const lp = useLookPrefs();
   const hidden = useMemo(() => new Set(lp.hidden), [lp.hidden]);
   const [tab, setTab] = useState<Tab>("Signature");

@@ -4,9 +4,9 @@
  * thumbnails (a real photo through the look, never just a palette), and the
  * export helpers (.cube, HALD, camera-log, packs).
  *
- * Preferences live in localStorage on this device (account sync comes later);
- * thumbnails are cached in their own IndexedDB database so the gallery's
- * schema is untouched.
+ * Preferences live in localStorage on this device, scoped per account when
+ * signed in and synced with the account's looks; thumbnails are cached in their
+ * own IndexedDB database so the gallery's schema is untouched.
  */
 import { useEffect, useState } from "react";
 import JSZip from "jszip";
@@ -26,19 +26,47 @@ export const lookKey = {
 
 // ---------------------------------------------------------------- preferences
 
-export interface LookPrefs { hidden: string[]; favs: string[]; categories: string[] }
-const PREFS = "kinora.lookPrefs.v1";
+export interface LookPrefs { hidden: string[]; favs: string[]; categories: string[]; updatedAt?: number }
+/** Signed-out preferences live where they always have; signed-in ones are per account. */
+const LEGACY = "kinora.lookPrefs.v1";
+const PREFIX = "kinora.lookPrefs.v2.";
 const EVENT = "kinora:lookprefs";
+/** A local preference change, so the sync engine knows there is something to push. */
+export const PREFS_LOCAL_EVENT = "kinora:lookprefs-local-change";
 const empty: LookPrefs = { hidden: [], favs: [], categories: [] };
 
+let account: number | null = null;
+const key = () => (account == null ? LEGACY : `${PREFIX}${account}`);
+
+function clean(raw: unknown): LookPrefs {
+  const p = (raw && typeof raw === "object" ? raw : {}) as Partial<LookPrefs>;
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  return {
+    hidden: strings(p.hidden),
+    favs: strings(p.favs),
+    categories: strings(p.categories),
+    ...(typeof p.updatedAt === "number" && Number.isFinite(p.updatedAt) ? { updatedAt: p.updatedAt } : {}),
+  };
+}
+
 export function readPrefs(): LookPrefs {
-  try { return { ...empty, ...JSON.parse(localStorage.getItem(PREFS) || "{}") }; } catch { return { ...empty }; }
+  try {
+    // A signed-in account starts from this device's anonymous preferences until
+    // it has its own copy; the account's server copy then wins on first sync.
+    const raw = localStorage.getItem(key()) ?? (account != null ? localStorage.getItem(LEGACY) : null);
+    return clean(JSON.parse(raw || "{}"));
+  } catch { return { ...empty }; }
 }
-function writePrefs(p: LookPrefs) {
-  try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch { /* storage blocked: lasts this visit */ }
-  memo = p;
+
+function savePrefs(p: LookPrefs, stamp: boolean) {
+  const next: LookPrefs = { ...p, ...(stamp ? { updatedAt: Date.now() } : {}) };
+  try { localStorage.setItem(key(), JSON.stringify(next)); } catch { /* storage blocked: lasts this visit */ }
+  memo = next;
+  if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(EVENT));
+  if (stamp) window.dispatchEvent(new Event(PREFS_LOCAL_EVENT));
 }
+function writePrefs(p: LookPrefs) { savePrefs(p, true); }
 let memo: LookPrefs | null = null;
 const current = () => (memo ??= readPrefs());
 
@@ -49,6 +77,16 @@ const toggle = (list: string[], key: string, on?: boolean) => {
 
 export const prefs = {
   get: current,
+  snapshot: current,
+  /** Switch to an account's preferences (or back to this device's anonymous ones). */
+  setAccount: (id: number | null) => {
+    if (account === id) return;
+    account = id;
+    memo = null;
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT));
+  },
+  /** Apply the account's copy without marking it as a local change. */
+  applyRemote: (p: LookPrefs) => savePrefs(clean(p), false),
   setHidden: (keys: string[], on: boolean) => { const p = current(); writePrefs({ ...p, hidden: keys.reduce((l, k) => toggle(l, k, on), p.hidden) }); },
   toggleFav: (key: string) => { const p = current(); writePrefs({ ...p, favs: toggle(p.favs, key) }); },
   addCategory: (name: string) => { const p = current(); const n = name.trim(); if (n && !p.categories.includes(n)) writePrefs({ ...p, categories: [...p.categories, n] }); },

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowLeft, ArrowLeftRight, Bookmark, Box, Check, Columns2, Copy, Share2 } from "lucide-react";
 import { DEFAULT_PARAMS, LOOKS, sectionOf, type CustomLut, type LabParams } from "@/lib/lab/pipeline";
-import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
+import { gallery, library, useLibraryRevision, type SavedLook } from "@/lib/lab/gallery";
 import { decodeTo } from "@/lib/lab/pairs";
 import { builtinParams, lookKey, prefs, useLookPrefs } from "@/lib/lab/looklib";
 import { lookCode, lookIso, lookTitle, processFor } from "@/pages/lab/develop/film";
@@ -38,12 +38,13 @@ const halWord = (h: number) => (h <= 0.01 ? "None" : h < 0.15 ? "Soft" : h < 0.3
 function useResolved(key: string): Resolved | null | undefined {
   const [saved, setSaved] = useState<SavedLook | null | undefined>(undefined);
   const isSaved = key.startsWith("s:");
+  const rev = useLibraryRevision();
   useEffect(() => {
     if (!isSaved) return;
     let alive = true;
     library.list().then((l) => alive && setSaved(l.find((x) => x.id === key.slice(2)) ?? null));
     return () => { alive = false; };
-  }, [key, isSaved]);
+  }, [key, isSaved, rev]);
   return useMemo(() => {
     if (isSaved) {
       if (saved === undefined) return undefined;

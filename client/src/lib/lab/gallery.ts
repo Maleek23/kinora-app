@@ -1,9 +1,11 @@
 /**
  * On-device gallery for Kinora Lab. Originals are stored untouched in
- * IndexedDB next to their edit settings, so every edit stays non-destructive
- * and nothing leaves the device.
+ * IndexedDB next to their edit settings, so every edit stays non-destructive.
+ * Photos and clips stay here; only a saved look can sync to the account, and
+ * only while someone is signed in.
  */
 
+import { useEffect, useState } from "react";
 import { lookOnly, type CustomLut, type LabParams } from "./pipeline";
 import type { SourceInfo } from "./meta";
 import { rollHidden, type LabRoll } from "./shoot";
@@ -51,6 +53,36 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
     req.onerror = () => reject(req.error);
   });
 }
+
+/** Read and conditionally rewrite one look in a single transaction, so a local edit and a sync can't overwrite each other. */
+async function txUpdate(id: string, update: (current: SavedLook | undefined) => SavedLook | null): Promise<SavedLook | null> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(LOOKS, "readwrite");
+    const s = t.objectStore(LOOKS);
+    const req = s.get(id);
+    let result: SavedLook | null = null;
+    req.onsuccess = () => {
+      try {
+        const next = update(req.result as SavedLook | undefined);
+        if (next) { s.put(next); result = next; }
+      } catch { t.abort(); }
+    };
+    t.oncomplete = () => resolve(result);
+    t.onerror = () => reject(t.error ?? new Error("Could not update the look."));
+    t.onabort = () => reject(t.error ?? new Error("Could not update the look."));
+  });
+}
+
+/** The local look shelf changed: pages showing looks should read it again. */
+export const LIBRARY_EVENT = "kinora:looks-changed";
+/** A local edit/delete happened, so the sync engine has something to push. */
+export const LIBRARY_LOCAL_EVENT = "kinora:looks-local-change";
+const notify = (local: boolean) => {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(LIBRARY_EVENT));
+  if (local) window.dispatchEvent(new Event(LIBRARY_LOCAL_EVENT));
+};
 
 export const gallery = {
   /**
@@ -112,6 +144,14 @@ export interface SavedLook {
   created: number;
   /** When this look last changed on this device (sync uses it; older rows fall back to created). */
   updatedAt?: number;
+  /** Device clock when this row last changed: the sync last-writer-wins value. */
+  clientUpdatedAt?: number;
+  /** The server cursor when this row was last pulled or acknowledged. */
+  serverUpdatedAt?: number;
+  /** The server's SHA-256 of the last .kinora file, so the same file isn't fetched twice. */
+  remoteHash?: string;
+  /** True until a local edit/delete is acknowledged by the account. */
+  dirty?: boolean;
   /** Set when the look was deleted here but the tombstone is kept for sync. */
   deletedAt?: number;
   /** The .kinora format version the look was last written as. */
@@ -133,17 +173,14 @@ export interface SavedLook {
 export const DEFAULT_CATEGORIES = ["Cinematic", "Film", "Portrait", "Moody", "Black & white", "Client work"];
 
 /**
- * SHA-256 of the look's content (not its thumbnail or timestamps), so the same
- * look imported twice can be recognised. Falls back to FNV-1a where SubtleCrypto
- * is unavailable (some private-browsing modes).
+ * SHA-256 of the look's grade and LUT (not its name, thumbnail or timestamps),
+ * so the same look imported twice can be recognised. Falls back to FNV-1a where
+ * SubtleCrypto is unavailable (some private-browsing modes).
  */
 async function hashLook(look: SavedLook): Promise<string> {
   const meta = new TextEncoder().encode(JSON.stringify({
-    name: look.name,
-    category: look.category,
     params: lookOnly(look.params),
     custom: look.custom ? { title: look.custom.title, size: look.custom.size } : null,
-    origin: look.origin ?? null,
   }));
   const data = look.custom
     ? new Uint8Array(look.custom.data.buffer, look.custom.data.byteOffset, look.custom.data.byteLength)
@@ -159,20 +196,46 @@ async function hashLook(look: SavedLook): Promise<string> {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
+/** The same content hash `library.put` stores, for import dedupe before writing. */
+export const lookContentHash = (look: SavedLook) => hashLook(look);
+
+let accountId: number | null = null;
+
 export const library = {
-  /** Live looks, newest first. Tombstones are kept out of the UI. */
+  /** Set the account whose looks are shown and stamped. Called by the sync hook. */
+  setAccount(id: number | null) {
+    if (accountId === id) return;
+    accountId = id;
+    notify(false);
+  },
+  account: () => accountId,
+  /** Live looks for this account (plus this device's unclaimed looks), newest first. */
   async list(): Promise<SavedLook[]> {
     try {
       return (await tx<SavedLook[]>("readonly", s => s.getAll(), LOOKS))
         .filter(l => !l.deletedAt)
-        .map(l => ({ ...l, updatedAt: l.updatedAt ?? l.created, version: l.version ?? 1, ownerId: l.ownerId ?? null }))
+        .filter(l => {
+          const owner = l.ownerId ?? null;
+          return accountId == null ? owner == null : owner == null || owner === accountId;
+        })
+        .map(l => ({
+          ...l,
+          updatedAt: l.updatedAt ?? l.created,
+          clientUpdatedAt: l.clientUpdatedAt ?? l.updatedAt ?? l.created,
+          version: l.version ?? 1,
+          ownerId: l.ownerId ?? null,
+        }))
         .sort((a, b) => b.created - a.created);
     } catch { return []; }
   },
-  /** Every row, including tombstones: the sync engine's view. */
+  /** Every row, including tombstones and other accounts: the sync engine's view. */
   async all(): Promise<SavedLook[]> {
     try { return await tx<SavedLook[]>("readonly", s => s.getAll(), LOOKS); }
     catch { return []; }
+  },
+  async get(id: string): Promise<SavedLook | null> {
+    try { return (await tx<SavedLook | undefined>("readonly", s => s.get(id), LOOKS)) ?? null; }
+    catch { return null; }
   },
   /** Save a look and stamp the metadata sync needs. The caller's object is updated in place. */
   async put(look: SavedLook): Promise<SavedLook> {
@@ -180,26 +243,118 @@ export const library = {
     const next: SavedLook = {
       ...look,
       updatedAt: now,
+      clientUpdatedAt: now,
       version: look.version ?? 1,
-      ownerId: look.ownerId ?? null,
+      ownerId: look.ownerId ?? accountId,
       contentHash: await hashLook(look),
+      dirty: true,
     };
     delete next.deletedAt;
     Object.assign(look, next);
     delete look.deletedAt;
     await tx("readwrite", s => s.put(next), LOOKS).catch(() => undefined);
+    notify(true);
     return next;
   },
   /** Delete a look for the UI but keep a tombstone so sync can propagate the deletion. */
   async remove(id: string): Promise<void> {
     try {
-      const look = await tx<SavedLook | undefined>("readonly", s => s.get(id), LOOKS);
-      if (!look) return;
       const now = Date.now();
-      await tx("readwrite", s => s.put({ ...look, deletedAt: now, updatedAt: now }), LOOKS);
+      const next = await txUpdate(id, (look) => look
+        ? { ...look, deletedAt: now, updatedAt: now, clientUpdatedAt: now, dirty: true }
+        : null);
+      if (next) notify(true);
     } catch { /* storage blocked: the row will be gone next time */ }
   },
+  /** Apply a row from the account without marking it dirty. The guard re-checks the row at write time. */
+  async putRemote(look: SavedLook, guard?: (current: SavedLook | null) => boolean): Promise<boolean> {
+    const contentHash = look.contentHash ?? (look.deletedAt ? undefined : await hashLook(look));
+    const next: SavedLook = {
+      ...look,
+      ownerId: look.ownerId ?? accountId,
+      dirty: false,
+      updatedAt: look.serverUpdatedAt ?? look.updatedAt ?? Date.now(),
+      ...(contentHash ? { contentHash } : {}),
+    };
+    const written = await txUpdate(look.id, (current) => (guard && !guard(current ?? null) ? null : next));
+    return written != null;
+  },
+  /** The account acknowledged this row; don't mark a newer local edit as sent. */
+  async markSynced(id: string, serverUpdatedAt: number, remoteHash?: string, ownerId: number | null = accountId, clientUpdatedAt?: number, deletedAt?: number | null): Promise<void> {
+    try {
+      await txUpdate(id, (look) => {
+        if (!look) return null;
+        if (look.ownerId != null && ownerId != null && look.ownerId !== ownerId) return null;
+        if (clientUpdatedAt != null) {
+          const at = look.clientUpdatedAt ?? look.updatedAt ?? look.created;
+          if (at !== clientUpdatedAt) return null;
+          if ((look.deletedAt ?? null) !== (deletedAt ?? null)) return null;
+        }
+        return {
+          ...look,
+          ownerId: look.ownerId ?? ownerId,
+          dirty: false,
+          serverUpdatedAt,
+          ...(remoteHash ? { remoteHash } : {}),
+        };
+      });
+    } catch { /* storage blocked: it will upload again next time */ }
+  },
+  /** Rows this account still needs to push (including tombstones). */
+  async dirty(ownerId: number): Promise<SavedLook[]> {
+    return (await this.all())
+      .filter(l => (l.ownerId ?? null) == null || l.ownerId === ownerId)
+      .filter(l => l.dirty !== false);
+  },
+  async pending(ownerId: number): Promise<number> {
+    return (await this.dirty(ownerId)).length;
+  },
+  /** Attach this device's anonymous looks to the account before the first sync. */
+  async claim(ownerId: number): Promise<number> {
+    try {
+      const db = await open();
+      return await new Promise((resolve, reject) => {
+        const t = db.transaction(LOOKS, "readwrite");
+        const s = t.objectStore(LOOKS);
+        const req = s.getAll();
+        let count = 0;
+        req.onsuccess = () => {
+          try {
+            const now = Date.now();
+            for (const l of req.result as SavedLook[]) {
+              if ((l.ownerId ?? null) != null) continue;
+              // Legacy rows may not have a content hash; the next save or pull adds one.
+              s.put({
+                ...l,
+                ownerId,
+                dirty: true,
+                updatedAt: now,
+                clientUpdatedAt: l.clientUpdatedAt ?? l.updatedAt ?? l.created,
+              });
+              count++;
+            }
+          } catch { t.abort(); }
+        };
+        t.oncomplete = () => resolve(count);
+        t.onerror = () => reject(t.error ?? new Error("Could not claim looks."));
+        t.onabort = () => reject(t.error ?? new Error("Could not claim looks."));
+      });
+    } catch { return 0; }
+  },
+  /** Tell pages to read the shelf again after a sync batch (one notification, not one per row). */
+  changed() { notify(false); },
 };
+
+/** Re-renders a page when looks change locally or arrive from the account. */
+export function useLibraryRevision(): number {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const on = () => setRevision(n => n + 1);
+    window.addEventListener(LIBRARY_EVENT, on);
+    return () => window.removeEventListener(LIBRARY_EVENT, on);
+  }, []);
+  return revision;
+}
 
 // ---------------------------------------------------------------- rolls at the lab
 

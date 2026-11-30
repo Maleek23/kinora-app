@@ -9,8 +9,9 @@ import { canUseAnalyzer, canUseOptimizer, type TierType } from "@shared/tiers";
 import { FILM_SECTIONS, seasonalLooks } from "@/pages/lab/SectionChips";
 import { inSeason } from "@/lib/lab/styles";
 import { DEFAULT_PARAMS, LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, type CustomLut, type LabParams, type LookSection } from "@/lib/lab/pipeline";
-import { gallery, library, type SavedLook } from "@/lib/lab/gallery";
+import { gallery, library, lookContentHash, useLibraryRevision, type SavedLook } from "@/lib/lab/gallery";
 import { readKinora, writeKinora } from "@/lib/lab/lookfile";
+import { syncLooks, useLookSyncStatus } from "@/lib/lab/sync";
 import { previewPhotoFor, type ComparePhoto } from "@/lib/lab/compare";
 import { PackCards } from "@/components/shop/PackCards";
 import { RecipeSheet } from "./RecipeSheet";
@@ -44,6 +45,26 @@ interface Entry {
 
 type Filter = "all" | "favs" | "mine" | "hidden" | "seasonal" | `cat:${string}` | `sec:${string}` | `fam:${string}`;
 
+/** One quiet line: account sync is working, waiting or offline. Tap to retry. */
+function SyncLine({ userId }: { userId: number }) {
+  const sync = useLookSyncStatus();
+  const pending = sync.pending;
+  const text = sync.state === "syncing" ? "Syncing looks…"
+    : sync.state === "offline" ? "Offline · saved on this device"
+    : sync.state === "error" ? "Couldn't sync · tap to retry"
+    : pending > 0 ? `${pending} change${pending === 1 ? "" : "s"} waiting`
+    : sync.state === "synced" ? "Looks synced"
+    : "On this account";
+  return (
+    <button type="button" className={`looks-sync ${sync.state}`} onClick={() => void syncLooks(userId)}
+      disabled={sync.state === "syncing"} title={sync.message} aria-label={sync.message ? `${text}. ${sync.message}` : text}
+      data-testid="looks-sync" aria-live="polite">
+      <span className="looks-sync-dot" aria-hidden />
+      {text}
+    </button>
+  );
+}
+
 export default function Looks() {
   const { user } = useAuth();
   const tier = (user?.tier || "free") as TierType;
@@ -64,8 +85,9 @@ export default function Looks() {
   const [status, setStatus] = useState<string | null>(null);
   const [recipe, setRecipe] = useState<{ entry: Entry; photo: ComparePhoto } | null>(null);
 
+  const rev = useLibraryRevision();
   const reload = () => library.list().then(l => { setSaved(l); setLoaded(true); });
-  useEffect(() => { refreshPreviewSource(); reload(); }, []);
+  useEffect(() => { refreshPreviewSource(); reload(); }, [rev]); // eslint-disable-line react-hooks/exhaustive-deps
   // The photo Kinora's looks are shown on: your choice, else your latest photo
   const [photos, setPhotos] = useState<{ id: string; url: string; name: string }[]>([]);
   const [pick, setPick] = useState<string | null>(previewPick.get());
@@ -193,6 +215,7 @@ export default function Looks() {
         <div className="min-w-0">
           <h2 className="looks-title">Looks</h2>
           <p className="looks-sub">Every look you've made and Kinora's film looks, shown on a real photo. Favourite, sort and hide them, or export to any editor.</p>
+          {user && <SyncLine userId={user.id} />}
         </div>
         <div className="looks-head-actions">
           <Link href="/looks/compare" className="looks-btn" data-testid="looks-compare"><Columns2 className="h-4 w-4" aria-hidden /> Compare</Link>
@@ -220,6 +243,15 @@ export default function Looks() {
             for (const f of files) {
               try {
                 const { look, warnings } = readKinora(await f.text());
+                const hash = await lookContentHash(look);
+                const saved = await library.list();
+                let dup = saved.find(l => l.contentHash === hash);
+                // Looks from before the hash was stored still need a content check.
+                if (!dup) for (const l of saved) {
+                  if (l.contentHash) continue;
+                  try { if (await lookContentHash(l) === hash) { dup = l; break; } } catch { /* skip a malformed old row */ }
+                }
+                if (dup) { notes.push(`${f.name}: already saved as “${dup.name}”.`); continue; }
                 await library.put(look); setSaved(s => [look, ...s]); added++;
                 notes.push(...warnings);
               } catch (err) { notes.push(`${f.name}: ${(err as Error).message}`); }

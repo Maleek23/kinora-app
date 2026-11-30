@@ -8,7 +8,7 @@ import { community } from "@/lib/community";
 import { useAuth } from "@/hooks/use-auth";
 import { StyleCard } from "@/components/layout/Appearance";
 import { ManageBilling } from "@/components/shared/ManageBilling";
-import { gallery, labRolls, library } from "@/lib/lab/gallery";
+import { gallery, labRolls, library, useLibraryRevision } from "@/lib/lab/gallery";
 import { useLookPrefs } from "@/lib/lab/looklib";
 import { LOOKS } from "@/lib/lab/pipeline";
 import { readFirstRun } from "@/lib/firstrun";
@@ -27,6 +27,7 @@ interface Mine { photos: number; rolls: number; looks: number; recent: { id: str
 /** Counts and the latest frames, all from this device. Object URLs are revoked on unmount. */
 function useMine(): Mine | null {
   const [mine, setMine] = useState<Mine | null>(null);
+  const rev = useLibraryRevision();
   useEffect(() => {
     let alive = true; const urls: string[] = [];
     Promise.all([gallery.list(), library.list(), labRolls.list().catch(() => [])]).then(([items, looks, lab]) => {
@@ -37,7 +38,7 @@ function useMine(): Mine | null {
       setMine({ photos: imgs.length, rolls: new Set([...rollIds, ...lab.map((r) => r.id)]).size, looks: looks.length, recent });
     }).catch(() => alive && setMine({ photos: 0, rolls: 0, looks: 0, recent: [] }));
     return () => { alive = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
-  }, []);
+  }, [rev]);
   return mine;
 }
 

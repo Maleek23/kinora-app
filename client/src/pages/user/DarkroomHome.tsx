@@ -5,7 +5,7 @@ import { BarChart3, Camera, Check, ChevronRight, Columns2, Download, Film, Plus,
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { rollsApi, homeRollCards, type HomeRollCard } from "@/lib/rolls";
-import { gallery, library, type GalleryItem } from "@/lib/lab/gallery";
+import { gallery, library, useLibraryRevision, type GalleryItem } from "@/lib/lab/gallery";
 import { lastEdit, ago, type LastEdit } from "@/lib/lab/recent";
 import { DEFAULT_PARAMS, LOOKS } from "@/lib/lab/pipeline";
 import { decodeTo } from "@/lib/lab/pairs";
@@ -45,13 +45,14 @@ export default function DarkroomHome() {
   const [lookCount, setLookCount] = useState(0);
   const [last] = useState<LastEdit | null>(() => lastEdit.get());
   const [fr, setFr] = useState(readFirstRun);
+  const rev = useLibraryRevision();
   useEffect(() => {
     gallery.list().then(setPhotos).catch(() => setPhotos([]));
     library.list().then((l) => setLookCount(l.length)).catch(() => {});
     const on = () => setFr(readFirstRun());
     window.addEventListener(FIRSTRUN_EVENT, on);
     return () => window.removeEventListener(FIRSTRUN_EVENT, on);
-  }, []);
+  }, [rev]);
   useEffect(() => { document.title = "Kinora — home"; return () => { document.title = "Kinora"; }; }, []);
 
   const guess = useFlag("guess");

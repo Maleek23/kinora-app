@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { startStoreSync } from "@/lib/native/store";
+import { useLookSync } from "@/lib/lab/sync";
 import { NavBar } from "@/components/layout/NavBar";
 import { AppRoute, ShellRoute } from "@/lib/protected-route";
 import { AppShell } from "@/components/layout/AppShell";
@@ -333,6 +334,13 @@ function StoreSync() {
   return null;
 }
 
+/** Account looks: claim this device's shelf, push edits and pull other devices'. */
+function LookSync() {
+  const { user } = useAuth();
+  useLookSync(user?.id ?? null);
+  return null;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -343,6 +351,7 @@ function App() {
               <div className="relative z-10">
                 <Toaster />
                 <StoreSync />
+                <LookSync />
                 <Router />
               </div>
             </div>

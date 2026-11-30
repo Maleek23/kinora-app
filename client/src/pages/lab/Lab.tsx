@@ -40,7 +40,7 @@ import { Users } from "lucide-react";
 import { Bi, STRINGS } from "@/lib/i18n/features";
 import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
-import { DEFAULT_CATEGORIES, gallery, groupByDate, labRolls, library, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
+import { DEFAULT_CATEGORIES, gallery, groupByDate, labRolls, library, useLibraryRevision, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { CameraView, type CaptureOpts } from "./Camera";
 import { RollView } from "./RollView";
 import { DiaryView } from "./DiaryView";
@@ -755,7 +755,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   const [muted, setMuted] = useState(true);
   const [time, setTime] = useState({ t: 0, d: 0 });
   // Pay at export: the editor is all free; these plans decide which files can be made
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const tier = normalizeTier(user?.tier);
   const plan = TIER_CONFIG[tier];
   const freeLuts = plan.monthlyLuts >= 0;
@@ -1110,27 +1110,37 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     onPointerLeave: () => setShowOriginal(false),
     onPointerCancel: () => setShowOriginal(false),
   };
-  // Opened from My looks with "use this look": apply it once, then drop it from the URL
+  // Opened from My looks with "use this look": apply it once, then drop it from the URL.
+  // A direct link can arrive before the account is ready, so wait for its first library event.
+  const rev = useLibraryRevision();
+  const appliedLook = useRef<string | null>(null);
   useEffect(() => {
-    if (!applyLookId) return;
+    if (!applyLookId) { appliedLook.current = null; return; }
+    if (appliedLook.current === applyLookId) return;
     if (applyLookId.startsWith("k:")) { // a Kinora built-in look, from the Looks page
       const id = applyLookId.slice(2);
       if (LOOKS.some(l => l.id === id)) { setCustom(null); setParams(pickLook(hist.params, id)); }
+      appliedLook.current = applyLookId;
       onApplied?.();
       return;
     }
     let alive = true;
     library.list().then(list => {
-      const l = list.find(x => x.id === applyLookId);
       if (!alive) return;
+      const l = list.find(x => x.id === applyLookId);
       if (l) {
         setCustom(l.custom ?? null);
         setParams(lookOnly(l.params)); // the photo keeps its own crop, unbake and source readings
+        appliedLook.current = applyLookId;
+        onApplied?.();
+      } else if (!authLoading && !user && library.account() === null) {
+        // Signed out and not on this device: there is nothing to apply.
+        appliedLook.current = applyLookId;
+        onApplied?.();
       }
-      onApplied?.();
     });
     return () => { alive = false; };
-  }, [applyLookId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [applyLookId, rev, authLoading, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Opened from a recipe link: put the code's look on this photo once, then drop it from the URL
   const [codeNote, setCodeNote] = useState<string | null>(null);
@@ -1539,7 +1549,8 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
   const [learning, setLearning] = useState(false);
   // Home's "Analyze a look" card opens straight into the analyzer
   const [analyzing, setAnalyzing] = useState(() => new URLSearchParams(window.location.search).get("analyze") === "1");
-  useEffect(() => { library.list().then(setSaved); }, []);
+  const rev = useLibraryRevision();
+  useEffect(() => { library.list().then(setSaved); }, [rev]);
   // Hidden looks stay out of the strip; favourites come first (managed on the Looks page)
   const lookPrefs = useLookPrefs();
   const sectionLooks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
