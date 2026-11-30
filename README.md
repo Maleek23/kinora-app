@@ -96,7 +96,7 @@ If you use Postgres, push the schema once with `npm run db:push`.
 ## Project layout
 
 ```text
-chromatic-lut-tool/
+kinora-app/
 ├── client/
 │   ├── public/media/            Landing renders, sample photos for Compare, reference images
 │   └── src/
@@ -119,7 +119,7 @@ chromatic-lut-tool/
 
 ```bash
 npm run check
-node --test "packages/color-core/test/*.test.ts"
+npm run test:color
 ```
 
 LUT packs are deterministic: building them twice from the same commit gives byte-identical `.cube` files, which is how engine changes that shouldn't touch colour are checked.

@@ -5,23 +5,11 @@ These files describe Kinora's predecessor, CHROMA, and its earlier pricing (Free
 | File | What it was | Replaced by |
 | --- | --- | --- |
 | `CREATOR_TIER_SPEC.md`, `FREE_TIER_SPEC.md`, `PRO_TIER_STATUS.md`, `FEATURE_TIERS.md` | Tier specs for Free / Creator / Pro / Studio | `shared/tiers.ts` (the single source of truth) and the Plans page (`/upgrade`) |
-| `QUICK_REFERENCE.md`, `ROADMAP.md` | CHROMA's 2025 feature roadmap | The operating plan's roadmap (Now / Next / Later, RICE) |
+| `QUICK_REFERENCE.md`, `ROADMAP.md` | CHROMA's 2025 feature roadmap | [The operating plan's roadmap](../OPERATING_PLAN.md#16-roadmap-and-prioritisation) (Now / Next / Later, RICE) |
 | `DEPLOYMENT-replit-2025.md` | Replit deployment guide | `docs/DEPLOY.md` |
 
-## Current plans, in brief
+## Current plans
 
-The amounts charged come from Stripe Price IDs in the environment; the numbers below are the display prices in `shared/tiers.ts` on 8 November 2026.
-
-| | Free | Plus | Pro |
-| --- | --- | --- | --- |
-| Price | $0 | $4.99/mo or $39.99/yr | $9.99/mo or $79/yr |
-| Looks | 24 starter looks | Full library | Full library |
-| Photo export | 2K, 8-bit | Full resolution, 16-bit, tiled | Same |
-| LUTs | 3 a month, 33³ .cube, Rec.709 | Unlimited 33³ | 65³, log and DWG, .dctl |
-| Look Lab | 1 look a month | Unlimited | Unlimited |
-| Video | 15 s, 1080p | 3 min, 4K | Unlimited, 4K |
-| Saved LUTs | 3 | 30 | Unlimited |
-| Check & Repair, batch | No | No | Yes |
-| Resolve / Cine Print packs | No | Buy | Included |
+The current plan limits and display prices are defined in [`shared/tiers.ts`](../../shared/tiers.ts). The operating plan explains how display prices, Stripe Price IDs and charged amounts stay in sync: [Offer and pricing](../OPERATING_PLAN.md#5-offer-and-pricing). This archive does not restate them, so it cannot drift.
 
 Old stored tiers still work: `creator` reads as Plus and `studio` as Pro (`normalizeTier`).

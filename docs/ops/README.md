@@ -1,6 +1,6 @@
 # Kinora operations
 
-Templates and runbooks from the operating plan's playbook (sections 9 to 16). Copy a template, fill it in, keep the filled copy wherever the team keeps notes.
+Templates and runbooks from [the operating plan](../OPERATING_PLAN.md), sections 9 to 16. Copy a template, fill it in, keep the filled copy wherever the team keeps notes.
 
 | File | Use it when |
 | --- | --- |

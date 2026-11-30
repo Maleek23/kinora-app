@@ -43,13 +43,14 @@ Then add this section to `AGENTS.md`, so the two tools never step on each other:
 
 ## 4. Bring Claude up to speed (first message in Claude Code)
 
-Put the files I sent you (`STUDIO-SPEC.md`, `KEISUKE-TASKS.md`) into `kinora-app/docs/plans/` first. Then paste:
+The specs already live in `docs/design/specs/` (`STUDIO-SPEC.md`, `KEISUKE-TASKS.md`). Then paste:
 
 ```
-Read AGENTS.md, README, DEPLOY.md, COLORIST-REVIEW.md and docs/plans/*.
-Check main contains the v7 work (commit 28bdd60 or its descendants: Studio-ready
-Admin.tsx, /get pages, gradebench, lookcodes). Run the full test suite and report.
-Then start docs/plans/STUDIO-SPEC.md, build step 1 (Library + upload engine)
+Read AGENTS.md, README, DEPLOY.md and docs/design/specs/*.
+Check out current main and confirm the tree is clean. Run npm run check,
+npm run test:client, npm run test:server and npm run test:color; report the results.
+The source of truth is this repository; there is no separate reference bundle or missing commit.
+Then start docs/design/specs/STUDIO-SPEC.md, build step 1 (Library + upload engine)
 on branch claude/studio-library, and open a PR.
 ```
 

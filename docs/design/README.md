@@ -1,6 +1,6 @@
 # Kinora design handoff (from Claude)
 
-This is design work, not app code. Commit it to `docs/design/` on a branch; do not merge it into the app source.
+This is design work, not app code. Commit it to `docs/design/` on a branch; do not merge it into the app source. The short, current contract for app code is [`../../design_guidelines.md`](../../design_guidelines.md).
 
 - `prototype/`: the full-app iPhone prototype (open `index.html` through a local server, e.g. `npx serve prototype`). `tools.js` holds the Develop/Export/Look Lab/Packs/Paywall/Settings screens. `media/` holds real Kinora engine renders plus Natural Earth land data (public domain).
 - `nav-map/`: the information architecture (every feature, old to new home).
