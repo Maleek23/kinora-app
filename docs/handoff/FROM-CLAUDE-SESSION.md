@@ -34,7 +34,7 @@ Read in this order: `AGENTS.md` → this file → `docs/OPERATING_PLAN.md` (sect
 - Photos stay on the device. The only server uploads are community posts and shared-roll frames, and only what the user explicitly adds.
 - One branch per phase, small commits, tests green before each commit; after each phase stop and give the founder a short report and a test link.
 - Prices: Plus $4.99/mo or $39.99/yr, Pro $9.99/mo or $79.99/yr, Starter pack $24.99, Cine Print $49.99 (display values in `shared/tiers.ts`; Stripe charges what the Price IDs say).
-- Keep Kinora separate from any work accounts or repos. The Vercel team "ViralAd Tech" is the founder's client/work account: do not deploy Kinora there.
+- Deploy Kinora only to hosting accounts the founder names for it.
 - **Any 3D work (transitions, titles, renders) is made in Blender**, scripted with `blender -b -P script.py`. Blender 5.3.0 is installed on the Mac at `/Applications/Blender.app` (`blender` on PATH). Mac is an Apple M3 with 8 GB RAM: use EEVEE and short 1080p renders.
 - Never put the founder's email or phone in code; local admin emails live only in the untracked `.claude/launch.json` / env.
 
@@ -72,16 +72,15 @@ The live tracker is the Claude artifact **Kinora Launch HQ** (claude.ai, private
 
 ### Founder-only blockers (in order)
 
-1. Re-read the employment agreement (invention assignment, moonlighting), then ask the employer in writing to confirm Kinora is the founder's; book a 1-hour employment/IP lawyer if unclear (~$350–$450). Nothing public until ownership is confirmed. (due 25–27 Nov; milestone 14 Dec)
-2. Fix GitHub billing so CI runs (due 25 Nov), then protect `main` with required checks.
-3. Register kinorafilm.com and claim @kinorafilm on TikTok, Instagram, YouTube and X.
-4. Enrol in the Apple Developer Program ($99/yr), then the App Store Small Business Program (15%).
-5. Hosting: Render Blueprint from `Maleek23/kinora-app` `main` (`render.free.yaml`), Neon DB, R2 bucket + `npm run packs:upload`, Resend (domain, `RESEND_API_KEY`, `EMAIL_FROM`, `POSTAL_ADDRESS`), free cron to `/api/cron/email`, env vars, support mailbox, custom domain.
-6. Stripe: Plus/Pro products and prices, packs + Founder lifetime, webhook (incl. `invoice.paid`), customer portal. Test mode first (`docs/STRIPE_SETUP.md`).
-7. Run a real Shared roll with 3–5 friends and film it (first real-phone test and first Shared-roll short).
-8. Trademark clearance by an attorney (US/EU/UK/JP, classes 9/41/42) before any brand spend or App Store listing; then hire the brand designer (~$2.2k).
-9. Film validation: order ECN-2 35 mm film + colour chart, pick a lab, shoot the paired film/iPhone/Osmo session; run the Resolve round-trip kit on a Mac.
-10. Fill the press kit; lock the brand voice.
+1. Fix GitHub billing so CI runs (due 25 Nov), then protect `main` with required checks.
+2. Register kinorafilm.com and claim @kinorafilm on TikTok, Instagram, YouTube and X.
+3. Enrol in the Apple Developer Program ($99/yr), then the App Store Small Business Program (15%).
+4. Hosting: Render Blueprint from `Maleek23/kinora-app` `main` (`render.free.yaml`), Neon DB, R2 bucket + `npm run packs:upload`, Resend (domain, `RESEND_API_KEY`, `EMAIL_FROM`, `POSTAL_ADDRESS`), free cron to `/api/cron/email`, env vars, support mailbox, custom domain.
+5. Stripe: Plus/Pro products and prices, packs + Founder lifetime, webhook (incl. `invoice.paid`), customer portal. Test mode first (`docs/STRIPE_SETUP.md`).
+6. Run a real Shared roll with 3–5 friends and film it (first real-phone test and first Shared-roll short).
+7. Trademark clearance by an attorney (US/EU/UK/JP, classes 9/41/42) before any brand spend or App Store listing; then hire the brand designer (~$2.2k).
+8. Film validation: order ECN-2 35 mm film + colour chart, pick a lab, shoot the paired film/iPhone/Osmo session; run the Resolve round-trip kit on a Mac.
+9. Fill the press kit; lock the brand voice.
 
 ### Content calendar (8 weeks, Mon 23 Nov → Sun 17 Jan)
 

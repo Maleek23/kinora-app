@@ -46,7 +46,7 @@ Status key: [code] = I build once the repo is connected · [you] = founder actio
    - EN goes on the site (`/guide`, SEO). JA goes on note.com and links to `/get` with a UTM.
    - The guide stays free; the packs inside it are the upsell.
 
-8. **[you] note.com account** for the JA guide and launch article. Use a Kinora-only account, separate from the employer's.
+8. **[you] note.com account** for the JA guide and launch article. Use a Kinora-only account.
 
 ## Positioning vs FilmLog (for pitch and landing copy)
 
