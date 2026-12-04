@@ -3,11 +3,11 @@
 Goal: Claude and OpenCode work in the **same `kinora-app` folder** on your machine.
 - OpenCode stays in charge of pushing to GitHub.
 - Claude uses your computer's git login.
-- Nothing is linked to the Viral Ad Media account.
+- Nothing is linked to any other account.
 
 ## 1. Use a personal Claude account
 
-Sign in with **your own** Claude account (Pro or Max plan), not the Viral Ad Media one. That keeps Kinora fully separate.
+Sign in with **your own** Claude account (Pro or Max plan). That keeps Kinora fully separate.
 
 ## 2. Install Claude Code (pick one)
 
