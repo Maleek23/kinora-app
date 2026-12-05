@@ -44,34 +44,37 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
   const pill = (on: boolean) => dark
     ? (on ? "border-white bg-white text-black" : "border-transparent text-white/85 hover:bg-white/10")
     : (on ? "border-[var(--lab-accent)] bg-[var(--lab-accent)] text-[var(--lab-accent-fg)]" : "border-[var(--lab-line)] text-[var(--lab-fg)] hover:border-[var(--lab-muted)]");
+  // camera chips are compact so the viewfinder stays visible; Develop's keep their size
+  const size = dark ? "min-h-[28px] px-2.5 text-[11px]" : "min-h-[44px] px-4 text-sm";
+  const sub = dark ? "min-h-[26px] px-2.5 text-[10.5px]" : "min-h-[44px] px-3 text-xs";
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Look sections">
+    <div className={`flex flex-col ${dark ? "gap-1" : "gap-1.5"}`}>
+      <div className={`no-scrollbar -mx-1 flex overflow-x-auto px-1 ${dark ? "gap-1" : "gap-1.5"}`} role="tablist" aria-label="Look sections">
         {all.map(({ section, count }) => {
           const on = section === value || (section === "Styles" && inStyles) || (section === "Film" && inFilm);
           return (
             <button key={section} type="button" role="tab" aria-selected={on} onClick={() => onChange(section)}
               data-testid={`look-section-${tid(section)}`}
-              className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 text-sm transition-colors duration-150 ${pill(on)}`}>
+              className={`${size} shrink-0 whitespace-nowrap rounded-full border transition-colors duration-150 ${pill(on)}`}>
               {section === "Seasonal" ? <>Seasonal<span lang="ja" className="ml-1 opacity-70">季節</span></> : section} <span className="opacity-60">{count}</span>
             </button>
           );
         })}
       </div>
       {value === "Seasonal" && (
-        <p className={`px-1 text-xs ${dark ? "text-white/70" : "text-[var(--lab-muted)]"}`} data-testid="look-seasonal-note">
+        <p className={`px-1 ${dark ? "text-[10.5px]" : "text-xs"} ${dark ? "text-white/70" : "text-[var(--lab-muted)]"}`} data-testid="look-seasonal-note">
           {live ? `In season now: ${seasonal.filter(l => inSeason(l.season)).map(l => `${l.nameJa ? `${l.nameJa} ` : ""}${l.name} (${l.season!.label})`).join(", ")}.` : "Nothing is in season this month. Seasonal looks stay in your library all year."}
           {" "}{seasonal.filter(l => !inSeason(l.season)).map(l => `${l.name}: ${l.season!.label}`).join(" · ")}
         </p>
       )}
       {inFilm && (
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Film types" data-testid="look-film-types">
+        <div className={`no-scrollbar -mx-1 flex overflow-x-auto px-1 ${dark ? "gap-1" : "gap-1.5"}`} role="tablist" aria-label="Film types" data-testid="look-film-types">
           {FILM_LOOKS.map(({ section, looks }) => {
             const on = value === section;
             return (
               <button key={section} type="button" role="tab" aria-selected={on} onClick={() => onChange(on ? "Film" : section)}
                 data-testid={`look-section-${tid(section)}`}
-                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(on)}`}>
+                className={`${sub} shrink-0 whitespace-nowrap rounded-full border transition-colors duration-150 ${pill(on)}`}>
                 {section} <span className="opacity-60">{looks.length}</span>
               </button>
             );
@@ -79,21 +82,21 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
         </div>
       )}
       {inStyles && (
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1" role="tablist" aria-label="Style families" data-testid="look-families">
+        <div className={`no-scrollbar -mx-1 flex overflow-x-auto px-1 ${dark ? "gap-1" : "gap-1.5"}`} role="tablist" aria-label="Style families" data-testid="look-families">
           {STYLES_BY_FAMILY.map(({ family, looks }) => {
             const f = `fam:${family}` as LookFilter, on = value === f;
             return (
               <button key={family} type="button" role="tab" aria-selected={on} onClick={() => onChange(on ? "Styles" : f)}
                 data-testid={`look-family-${tid(family)}`}
-                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(on)}`}>
+                className={`${sub} shrink-0 whitespace-nowrap rounded-full border transition-colors duration-150 ${pill(on)}`}>
                 {family} <span className="opacity-60">{looks.length}</span>
               </button>
             );
           })}
           {onSurprise && (
             <button type="button" onClick={onSurprise} data-testid="look-surprise"
-              className={`flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-xs transition-colors duration-150 ${pill(false)}`}>
-              <Shuffle className="h-3.5 w-3.5" aria-hidden /> Surprise me
+              className={`flex ${sub} shrink-0 items-center gap-1 whitespace-nowrap rounded-full border transition-colors duration-150 ${pill(false)}`}>
+              <Shuffle className={dark ? "h-3 w-3" : "h-3.5 w-3.5"} aria-hidden /> Surprise me
             </button>
           )}
         </div>

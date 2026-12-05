@@ -170,71 +170,71 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
     <div className="native-camera-ui darkroom fixed inset-0 z-[70] text-[#ededee]" style={{ colorScheme: "dark" }}>
       {error && <p className="glass absolute inset-x-6 top-1/3 rounded-[12px] p-4 text-center text-sm" role="alert">{error}</p>}
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))]">
-        <div className="relative z-30 flex items-center gap-2">
-          <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full"><X className="h-5 w-5" /></button>
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-1.5 px-[max(12px,env(safe-area-inset-left))] pt-[max(10px,env(safe-area-inset-top))]">
+        <div className="relative z-30 flex items-center gap-1.5">
+          <button type="button" onClick={onClose} aria-label="Close camera" className="glass pointer-events-auto flex h-9 min-h-0 w-9 items-center justify-center rounded-full"><X className="h-4 w-4" /></button>
           <button type="button" onClick={() => setLiveLook(x => !x)} aria-pressed={liveLook}
-            className="glass pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-sm">
+            className="glass pointer-events-auto flex min-h-[32px] items-center gap-1.5 rounded-full px-3 text-[12px]">
             {liveLook ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}{liveLook ? "Look live" : "See it after"}
           </button>
-          <div className="glass pointer-events-auto rounded-full"><SoundButton /></div>
+          <div className="glass pointer-events-auto rounded-full p-0.5"><SoundButton /></div>
           {mode !== "video" && (
-            <div className="glass pointer-events-auto ml-auto flex items-center gap-1 rounded-full p-1" role="radiogroup" aria-label="Capture format">
+            <div className="glass pointer-events-auto ml-auto flex items-center gap-0.5 rounded-full p-0.5" role="radiogroup" aria-label="Capture format">
               {formats.map(f => (
                 <button key={f} type="button" role="radio" aria-checked={format === f} onClick={() => setFormat(f)}
-                  className={`min-h-[44px] rounded-full px-3.5 text-sm ${format === f ? "bg-white text-black" : "hover:bg-white/10"}`}>{FORMAT_LABEL[f]}</button>
+                  className={`min-h-[30px] rounded-full px-2.5 text-[11.5px] ${format === f ? "bg-white text-black" : "text-white/80 hover:bg-white/10"}`}>{FORMAT_LABEL[f]}</button>
               ))}
             </div>
           )}
         </div>
-        {badge && <span className="glass self-start rounded-full px-3 py-1 text-xs" data-testid="live-look-badge">{badge}</span>}
+        {badge && <span className="glass self-start rounded-full px-2.5 py-1 text-[11px]" data-testid="live-look-badge">{badge}</span>}
         {recording && <span className="glass self-start rounded-full px-3 py-1 text-xs text-red-300" role="status">● Recording with the look</span>}
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 px-[max(12px,env(safe-area-inset-left))] pb-[max(16px,env(safe-area-inset-bottom))]">
+      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 px-[max(10px,env(safe-area-inset-left))] pb-[max(14px,env(safe-area-inset-bottom))]">
         {(busy || notice) && <span className="glass self-center rounded-full px-3 py-1 text-xs" role="status">{busy ?? notice}</span>}
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center justify-center gap-1.5">
           {position === "back" && (caps?.lenses ?? ["wide"]).length > 1 && (
-            <div className="glass flex rounded-full p-1" role="radiogroup" aria-label="Lens">
+            <div className="glass flex rounded-full p-0.5" role="radiogroup" aria-label="Lens">
               {(caps?.lenses ?? []).map(l => (
                 <button key={l} type="button" role="radio" aria-checked={lens === l} onClick={() => setLens(l)} disabled={recording}
-                  className={`min-h-[44px] min-w-[44px] rounded-full px-2 text-sm ${lens === l ? "bg-white text-black" : "hover:bg-white/10"}`}>{LENS_LABEL[l]}</button>
+                  className={`min-h-[30px] min-w-[34px] rounded-full px-1.5 font-mono text-[11.5px] ${lens === l ? "bg-white text-black" : "text-white/80 hover:bg-white/10"}`}>{LENS_LABEL[l]}</button>
               ))}
             </div>
           )}
-          <div className="glass min-w-[220px] flex-1 rounded-full px-1"><ExposureDial value={bias} onChange={setExposure} /></div>
+          <div className="glass min-w-[200px] flex-1 rounded-full px-1 pb-0.5"><ExposureDial value={bias} onChange={setExposure} /></div>
         </div>
-        <div className="glass flex flex-col gap-2 rounded-[16px] p-2">
+        <div className="glass flex flex-col gap-1 rounded-[14px] px-1.5 pb-1.5 pt-1.5">
           <SectionChips value={section} onChange={setSection} dark onSurprise={() => setLook(surpriseStyle(section))} />
           {mode === "roll" && roll
             ? (
-              <div className="flex items-center gap-2 px-1 text-sm" data-testid="roll-counter">
-                <Film className="h-4 w-4" /><span className="font-mono tabular-nums">{String(roll.count).padStart(2, "0")}/{roll.size}</span>
+              <div className="flex items-center gap-1.5 px-1 text-[12px]" data-testid="roll-counter">
+                <Film className="h-3.5 w-3.5" /><span className="font-mono tabular-nums">{String(roll.count).padStart(2, "0")}/{roll.size}</span>
                 <span className="truncate text-white/75">{roll.seeAfter ? "Look hidden until developed" : roll.name}</span>
-                <button type="button" onClick={finishRoll} className="ml-auto min-h-[44px] rounded-full px-3 text-xs hover:bg-white/10">{roll.count ? "Develop roll" : "Cancel roll"}</button>
+                <button type="button" onClick={finishRoll} className="ml-auto min-h-[28px] rounded-full bg-white/10 px-2.5 text-[11px] hover:bg-white/20">{roll.count ? "Develop roll" : "Cancel roll"}</button>
               </div>
             )
             : <LookDial looks={strip.map(l => ({ id: l.id, label: l.name, thumb: thumbFor(l.id) }))} value={pickedLook} onChange={setLook} />}
           {mode === "roll" && !roll && (
-            <div className="flex flex-wrap items-center gap-2 px-1">
-              <div className="flex rounded-full bg-white/10 p-1" role="radiogroup" aria-label="Exposures">
+            <div className="flex flex-wrap items-center gap-1.5 px-0.5">
+              <div className="flex rounded-full bg-white/10 p-0.5" role="radiogroup" aria-label="Exposures">
                 {([24, 36] as const).map(n => (
                   <button key={n} type="button" role="radio" aria-checked={rollSize === n} onClick={() => setRollSize(n)}
-                    className={`min-h-[44px] rounded-full px-3 text-sm ${rollSize === n ? "bg-white text-black" : ""}`}>{n} exp.</button>
+                    className={`min-h-[30px] rounded-full px-3 text-[12px] ${rollSize === n ? "bg-white text-black" : "text-white/80"}`}>{n} exp.</button>
                 ))}
               </div>
               <div className="w-full"><LabTimePicker value={rollLab} onChange={setRollLab} /></div>
-              <button type="button" onClick={() => startRoll(false)} className="min-h-[44px] rounded-full bg-white px-4 text-sm font-medium text-black">Load roll</button>
-              <button type="button" onClick={() => startRoll(true)} className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/30 px-3 text-sm"><Shuffle className="h-4 w-4" /> Surprise me</button>
+              <button type="button" onClick={() => startRoll(false)} className="min-h-[36px] rounded-full bg-white px-4 text-[12.5px] font-medium text-black">Load roll</button>
+              <button type="button" onClick={() => startRoll(true)} className="flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/25 px-3 text-[12px]"><Shuffle className="h-3.5 w-3.5" /> Surprise me</button>
             </div>
           )}
-          <label className="flex items-center gap-3 px-1 text-xs text-white/80">
+          <label className="flex items-center gap-2 px-1 text-[11px] text-white/75">
             Strength
             <input type="range" min={0} max={1} step={0.05} value={strength} onChange={e => setStrength(Number(e.target.value))}
-              aria-label="Look strength" className="h-11 flex-1 accent-white" />
+              aria-label="Look strength" className="h-7 flex-1 accent-white" />
             <span className="w-9 text-right font-mono tabular-nums">{Math.round(strength * 100)}%</span>
           </label>
-          <p className="px-1 text-xs text-white/70" data-testid="native-camera-note">
+          <p className="px-1 text-[10.5px] leading-snug text-white/55" data-testid="native-camera-note">
             {mode !== "video"
               ? `${showLook ? "Live preview shows colour; texture (grain, halation, leaks, skin detail) is added when you develop. " : ""}RAW keeps everything the sensor saw for Develop; the graded copy in Photos is colour only.`
               : "Video records with the look's colour baked in (no grain or halation) and saves to Photos."}
@@ -243,23 +243,23 @@ export function NativeCameraView({ onCapture, onClose, onRollDone }: {
         <div className="flex items-center justify-around px-6 pt-1">
           {caps
             ? (
-              <div className="glass flex rounded-full p-1" role="radiogroup" aria-label="Mode">
+              <div className="glass flex rounded-full p-0.5" role="radiogroup" aria-label="Mode">
                 {(caps.video ? (["photo", "roll", "video"] as const) : (["photo", "roll"] as const)).map(m => (
                   <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} disabled={recording}
-                    className={`min-h-[44px] rounded-full px-3 text-sm capitalize ${mode === m ? "bg-white text-black" : "hover:bg-white/10"}`}>{m}</button>
+                    className={`min-h-[30px] rounded-full px-2.5 text-[12px] font-medium capitalize ${mode === m ? "bg-white text-black" : "text-white/80 hover:bg-white/10"}`}>{m}</button>
                 ))}
               </div>
             )
             : <span className="w-11" />}
           {mode !== "video"
             ? <button type="button" onClick={shoot} disabled={!!busy || !caps || (mode === "roll" && !roll)} aria-label="Take photo" data-testid="lab-shutter"
-                className="h-[72px] w-[72px] rounded-full border-4 border-white bg-white/90 shadow-[0_2px_16px_rgba(0,0,0,.4)] transition-transform duration-150 active:scale-95 disabled:opacity-40" />
+                className="h-[66px] w-[66px] rounded-full border-[3px] border-white bg-white/90 shadow-[0_2px_16px_rgba(0,0,0,.4)] transition-transform duration-150 active:scale-95 disabled:opacity-40" />
             : <button type="button" onClick={record} disabled={!!busy || !caps} aria-label={recording ? "Stop recording" : "Start recording"} aria-pressed={recording}
-                className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white transition-transform duration-150 active:scale-95 disabled:opacity-40">
-                <span className={recording ? "h-7 w-7 rounded-md bg-red-500" : "h-14 w-14 rounded-full bg-red-500"} />
+                className="flex h-[66px] w-[66px] items-center justify-center rounded-full border-[3px] border-white transition-transform duration-150 active:scale-95 disabled:opacity-40">
+                <span className={recording ? "h-6 w-6 rounded-md bg-red-500" : "h-[52px] w-[52px] rounded-full bg-red-500"} />
               </button>}
           <button type="button" onClick={() => { setPosition(p => (p === "back" ? "front" : "back")); setLens("wide"); }} aria-label="Switch camera" disabled={recording}
-            className="glass flex h-11 w-11 items-center justify-center rounded-full"><RefreshCw className="h-5 w-5" /></button>
+            className="glass flex h-10 min-h-0 w-10 items-center justify-center rounded-full"><RefreshCw className="h-4 w-4" /></button>
         </div>
       </div>
     </div>

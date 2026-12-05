@@ -56,7 +56,7 @@ function Dial({ items, value, onChange, label, itemWidth, render, testId }: {
         style={{ paddingInline: `calc(50% - ${itemWidth / 2}px)`, scrollbarWidth: "none" }}>
         {items.map(it => (
           <button key={it.id} type="button" role="option" aria-selected={it.id === value} onClick={() => { if (it.id !== value) { detent(); onChange(it.id); } }}
-            className="flex shrink-0 snap-center flex-col items-center justify-center" style={{ width: itemWidth }}>
+            className="flex min-h-0 shrink-0 snap-center flex-col items-center justify-center" style={{ width: itemWidth }}>
             {render(it, it.id === value)}
           </button>
         ))}
@@ -69,13 +69,13 @@ function Dial({ items, value, onChange, label, itemWidth, render, testId }: {
 
 export function LookDial({ looks, value, onChange }: { looks: DialItem[]; value: string; onChange: (id: string) => void }) {
   return (
-    <Dial items={looks} value={value} onChange={onChange} label="Look dial" itemWidth={72} testId="look-dial"
+    <Dial items={looks} value={value} onChange={onChange} label="Look dial" itemWidth={58} testId="look-dial"
       render={(it, active) => (
-        <span className="flex flex-col items-center gap-1 py-1">
+        <span className="flex flex-col items-center gap-0.5 pt-1">
           {it.thumb
-            ? <img src={it.thumb} alt="" draggable={false} className={`h-11 w-11 rounded-full object-cover transition-all duration-150 ${active ? "ring-2 ring-white" : "opacity-60 scale-90"}`} />
-            : <span className={`h-11 w-11 rounded-full bg-white/15 ${active ? "ring-2 ring-white" : "opacity-60 scale-90"}`} aria-hidden />}
-          <span className={`max-w-[68px] truncate text-[11px] leading-tight ${active ? "text-white" : "text-white/55"}`}>{it.label}</span>
+            ? <img src={it.thumb} alt="" draggable={false} className={`h-9 w-9 rounded-full object-cover transition-all duration-150 ${active ? "ring-[1.5px] ring-white" : "opacity-60 scale-90"}`} />
+            : <span className={`h-9 w-9 rounded-full bg-white/15 ${active ? "ring-[1.5px] ring-white" : "opacity-60 scale-90"}`} aria-hidden />}
+          <span className={`max-w-[56px] truncate text-[10px] leading-tight ${active ? "text-white" : "text-white/50"}`}>{it.label}</span>
         </span>
       )} />
   );
@@ -93,11 +93,13 @@ export function ExposureDial({ value, onChange }: { value: number; onChange: (v:
   const items = EV_STEPS.map(v => ({ id: String(v), label: evLabel(v) }));
   const nearest = EV_STEPS.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a), 0);
   return (
-    <Dial items={items} value={String(nearest)} onChange={id => onChange(Number(id))} label="Exposure compensation" itemWidth={44} testId="ev-dial"
+    <Dial items={items} value={String(nearest)} onChange={id => onChange(Number(id))} label="Exposure compensation" itemWidth={30} testId="ev-dial"
       render={(it, active) => (
-        <span className="flex min-h-[44px] flex-col items-center justify-end gap-0.5">
-          <span className={`w-[2px] rounded bg-white ${Number(it.id) % 1 === 0 ? "h-3" : "h-2 opacity-60"}`} aria-hidden />
-          <span className={`font-mono text-[11px] tabular-nums ${active ? "text-white" : "text-white/45"}`}>{it.label}</span>
+        <span className="flex h-[30px] flex-col items-center justify-end gap-0.5">
+          <span className={`w-px rounded bg-white ${Number(it.id) % 1 === 0 ? "h-2.5" : "h-1.5 opacity-50"}`} aria-hidden />
+          <span className={`whitespace-nowrap font-mono text-[9.5px] leading-none tabular-nums ${active ? "text-white" : "text-white/45"}`}>
+            {active || Number(it.id) % 1 === 0 ? it.label : "\u00a0"}
+          </span>
         </span>
       )} />
   );
@@ -110,9 +112,9 @@ export function LightMeter({ reading }: { reading: MeterReading | null }) {
   const pct = ((s + 3) / 6) * 100;
   const verdict = Math.abs(reading.stops) < 0.34 ? "Good" : reading.stops > 0 ? `Over ${reading.stops.toFixed(1)}` : `Under ${Math.abs(reading.stops).toFixed(1)}`;
   return (
-    <div className="glass flex min-h-[44px] items-center gap-2.5 rounded-full px-3 text-xs" role="status" aria-label={`Light meter: ${verdict} stops${reading.zone != null ? `, metered point zone ${reading.zone}` : ""}`} data-testid="light-meter">
-      <span className="relative h-2 w-20 rounded-full bg-gradient-to-r from-sky-400/70 via-white/80 to-amber-300/80" aria-hidden>
-        <span className="absolute top-1/2 h-3.5 w-[3px] -translate-y-1/2 rounded bg-white shadow" style={{ left: `calc(${pct}% - 1.5px)` }} />
+    <div className="glass flex h-7 items-center gap-2 rounded-full px-2.5 text-[10.5px]" role="status" aria-label={`Light meter: ${verdict} stops${reading.zone != null ? `, metered point zone ${reading.zone}` : ""}`} data-testid="light-meter">
+      <span className="relative h-1.5 w-14 rounded-full bg-gradient-to-r from-sky-400/70 via-white/80 to-amber-300/80" aria-hidden>
+        <span className="absolute top-1/2 h-3 w-[2px] -translate-y-1/2 rounded bg-white shadow" style={{ left: `calc(${pct}% - 1.5px)` }} />
       </span>
       <span className="font-mono tabular-nums">{verdict}</span>
       {reading.zone != null && <span className="font-mono tabular-nums text-white/75">Zone {["0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][reading.zone]}</span>}
@@ -128,11 +130,11 @@ export function ModeSwitch({ value, onChange, modes = ["photo", "roll", "reel"],
 }) {
   const label: Record<ShootMode, string> = { photo: "Photo", roll: "Roll", reel: "Reel" };
   return (
-    <div className="glass flex rounded-full p-1" role="radiogroup" aria-label="Shoot mode">
+    <div className="glass flex rounded-full p-0.5" role="radiogroup" aria-label="Shoot mode">
       {modes.map(m => (
         <button key={m} type="button" role="radio" aria-checked={value === m} disabled={disabled} data-testid={`mode-${m}`}
           onClick={() => { if (m !== value) { tick(true); onChange(m); } }}
-          className={`min-h-[44px] rounded-full px-3.5 text-sm transition-colors duration-150 ${value === m ? "bg-white text-black" : "hover:bg-white/10"}`}>{label[m]}</button>
+          className={`min-h-[32px] rounded-full px-3 text-[12px] font-medium transition-colors duration-150 ${value === m ? "bg-white text-black" : "text-white/80 hover:bg-white/10"}`}>{label[m]}</button>
       ))}
     </div>
   );
