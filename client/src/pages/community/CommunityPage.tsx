@@ -54,7 +54,7 @@ export default function CommunityPage() {
       {!err && posts === null && <div className="cm-feed" aria-busy="true">{[0, 1].map((k) => <div key={k} className="cm-post dk-glass cm-ph-skel" />)}</div>}
       {posts && posts.length === 0 && (
         <div className="dk-empty dk-glass">
-          <p className="dk-serif" style={{ fontSize: 26 }}>Nothing here yet</p>
+          <p className="dk-serif" style={{ fontSize: 21 }}>Nothing here yet</p>
           <p className="dk-fine">Be the first: open a photo in Develop, then … → Post to community.</p>
           <Link href="/lab" className="dk-btn-amber">Develop a photo</Link>
         </div>

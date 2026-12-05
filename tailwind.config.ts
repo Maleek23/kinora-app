@@ -5,6 +5,16 @@ export default {
   content: ["./client/index.html", "./client/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      /* Tighter title scale: Tailwind's defaults read oversized on a phone. */
+      fontSize: {
+        lg: ["1.0625rem", { lineHeight: "1.5rem" }], /* 17px */
+        xl: ["1.1875rem", { lineHeight: "1.625rem" }], /* 19px */
+        "2xl": ["1.3125rem", { lineHeight: "1.75rem" }], /* 21px */
+        "3xl": ["1.5625rem", { lineHeight: "1.95rem" }], /* 25px */
+        "4xl": ["1.8125rem", { lineHeight: "2.2rem" }], /* 29px */
+        "5xl": ["2.25rem", { lineHeight: "1.05" }], /* 36px */
+        "6xl": ["2.75rem", { lineHeight: "1.05" }], /* 44px */
+      },
       borderRadius: {
         lg: ".75rem", /* 12px: cards */
         md: ".625rem", /* 10px: inputs, buttons */

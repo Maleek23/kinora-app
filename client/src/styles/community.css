@@ -1,7 +1,7 @@
 /* ── Community: feed, posts, profiles, composer ─────────────────────────────── */
 .cm { display: flex; flex-direction: column; gap: 16px; max-width: 620px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top, 0px)) 16px calc(120px + env(safe-area-inset-bottom, 0px)); }
 .cm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.cm-h1 { font-size: clamp(32px, 9vw, 46px); line-height: .98; }
+.cm-h1 { font-size: clamp(24px, 6.3vw, 34px); line-height: .98; }
 .cm-h1 em { font-style: italic; color: var(--dk-amber); }
 .cm-seg { max-width: 360px; }
 .cm-feed { display: flex; flex-direction: column; gap: 16px; }
