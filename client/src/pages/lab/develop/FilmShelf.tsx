@@ -130,7 +130,7 @@ function Strip({ can, winding, sources, base, onLoad }: {
       </div>
       <div className="dk-fwind" aria-hidden="true"><i /></div>
       <div className="dk-finfo">
-        <div><span className="dk-lcd"><b>{can.code}</b></span> <b className="dk-serif" style={{ fontSize: 22 }}>{can.title}</b></div>
+        <div><span className="dk-lcd"><b>{can.code}</b></span> <b className="dk-serif" style={{ fontSize: 19 }}>{can.title}</b></div>
         <p>{f.label} · {can.iso ? `ISO ${can.iso} · ` : ""}{processFor(look)} · 36 exposures</p>
         <p className="dk-fine">{look.note}</p>
       </div>

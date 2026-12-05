@@ -57,7 +57,7 @@ export default function TripPage({ tripId }: { tripId: string }) {
     return (
       <div className="tp"><div className="tp-scroll">
         <header className="lk-hrow"><button type="button" className="dk-ibtn dk-glass" onClick={back} aria-label="Back"><ArrowLeft aria-hidden /></button><span /><span /></header>
-        <div className="dk-empty dk-glass"><p className="dk-serif" style={{ fontSize: 26 }}>Trip not found</p><p className="dk-fine">Its photos may have been deleted from this device.</p><Link href="/library?s=trips" className="dk-btn-amber">All trips</Link></div>
+        <div className="dk-empty dk-glass"><p className="dk-serif" style={{ fontSize: 21 }}>Trip not found</p><p className="dk-fine">Its photos may have been deleted from this device.</p><Link href="/library?s=trips" className="dk-btn-amber">All trips</Link></div>
       </div></div>
     );
   }

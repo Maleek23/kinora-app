@@ -25,7 +25,7 @@ export function TripsList() {
         <div className="trl-list" aria-busy="true">{[0, 1].map((k) => <span key={k} className="trl-card trl-ph dk-glass" />)}</div>
       ) : trips.length === 0 ? (
         <div className="dk-empty dk-glass">
-          <p className="dk-serif" style={{ fontSize: 26, lineHeight: 1.1 }}>No trips yet</p>
+          <p className="dk-serif" style={{ fontSize: 21, lineHeight: 1.1 }}>No trips yet</p>
           <p className="dk-fine">
             Kinora makes a trip from photos that carry a date and a location: away from home, and no more than a day and a half apart.
             {located ? ` ${located} of your photos have a location so far.` : " None of your photos have a location yet."}

@@ -107,7 +107,7 @@ export default function LookPage({ lookKey: key }: { lookKey: string }) {
     return (
       <div className="lk-page"><div className="lk-scroll">
         <header className="lk-hrow"><button type="button" className="dk-ibtn dk-glass" onClick={() => history.length > 1 ? history.back() : navigate("/looks")} aria-label="Back"><ArrowLeft aria-hidden /></button><span /><span /></header>
-        <div className="dk-empty dk-glass"><p className="dk-serif" style={{ fontSize: 26 }}>Look not found</p><p className="dk-fine">It may have been deleted on this device.</p><Link href="/looks" className="dk-btn-amber">All looks</Link></div>
+        <div className="dk-empty dk-glass"><p className="dk-serif" style={{ fontSize: 21 }}>Look not found</p><p className="dk-fine">It may have been deleted on this device.</p><Link href="/looks" className="dk-btn-amber">All looks</Link></div>
       </div></div>
     );
   }

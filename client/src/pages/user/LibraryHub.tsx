@@ -96,7 +96,7 @@ function Photos({ photos, reload }: { photos: GalleryItem[] | null; reload: () =
   if (!total) {
     return (
       <div className="dk-empty dk-glass">
-        <p className="dk-serif" style={{ fontSize: 26, lineHeight: 1.1 }}>No photos yet</p>
+        <p className="dk-serif" style={{ fontSize: 21, lineHeight: 1.1 }}>No photos yet</p>
         <p className="dk-fine">Develop a photo or shoot one, and it lands here. Nothing uploads.</p>
         <Link href="/lab" className="dk-btn-amber" data-testid="library-import"><Plus className="h-4 w-4" aria-hidden /> Develop a photo</Link>
       </div>
@@ -186,7 +186,7 @@ function Rolls({ photos }: { photos: GalleryItem[] | null }) {
         </div>
       ) : (
         <div className="dk-empty dk-glass">
-          <p className="dk-serif" style={{ fontSize: 24, lineHeight: 1.1 }}>No rolls yet</p>
+          <p className="dk-serif" style={{ fontSize: 20, lineHeight: 1.1 }}>No rolls yet</p>
           <p className="dk-fine">In Shoot, switch to Roll: pick a stock, shoot 24 or 36 frames, and they develop together.</p>
           <Link href="/lab?camera=1" className="dk-btn-amber" data-testid="library-shoot-roll"><Film className="h-4 w-4" aria-hidden /> Shoot a roll</Link>
         </div>
@@ -248,7 +248,7 @@ function MyLooks() {
         </div>
       ) : (
         <div className="dk-empty dk-glass">
-          <p className="dk-serif" style={{ fontSize: 24, lineHeight: 1.1 }}>{chip === "saved" ? "Nothing saved yet" : "No looks of your own yet"}</p>
+          <p className="dk-serif" style={{ fontSize: 20, lineHeight: 1.1 }}>{chip === "saved" ? "Nothing saved yet" : "No looks of your own yet"}</p>
           <p className="dk-fine">{chip === "saved" ? "Tap the bookmark on any look to keep it here, first in Develop and Shoot." : "Look Lab builds one from a reference photo you love."}</p>
           {chip === "saved"
             ? <Link href="/looks" className="dk-btn-amber">Browse looks</Link>

@@ -399,7 +399,7 @@
 
 /* Settings: the Appearance card */
 .sk-settings { border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px; color: var(--dk-ink); }
-.sk-settings-h { font-size: 28px; line-height: 1; margin-bottom: 4px; }
+.sk-settings-h { font-size: 24px; line-height: 1; margin-bottom: 4px; }
 .sk-settings-acc { display: flex; flex-direction: column; gap: 4px; }
 .sk-sound { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; box-shadow: inset 0 1px 0 var(--dk-hair); }
 .sk-sound b { display: block; font-size: 14px; font-weight: 600; }
