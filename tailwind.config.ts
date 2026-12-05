@@ -5,8 +5,10 @@ export default {
   content: ["./client/index.html", "./client/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
-      /* Tighter title scale: Tailwind's defaults read oversized on a phone. */
+      /* Prototype density: UI text 12-14px, titles stepped down. Inputs stay 16px (index.css). */
       fontSize: {
+        sm: ["0.8125rem", { lineHeight: "1.2rem" }], /* 13px */
+        base: ["0.875rem", { lineHeight: "1.35rem" }], /* 14px */
         lg: ["1.0625rem", { lineHeight: "1.5rem" }], /* 17px */
         xl: ["1.1875rem", { lineHeight: "1.625rem" }], /* 19px */
         "2xl": ["1.3125rem", { lineHeight: "1.75rem" }], /* 21px */
