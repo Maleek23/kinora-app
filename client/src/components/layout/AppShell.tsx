@@ -4,6 +4,17 @@ import { LogIn } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { BackButton } from "@/components/layout/BackButton";
 import { GlobalActions } from "@/components/shell/GlobalActions";
+import { readFirstRun } from "@/lib/firstrun";
+import { SAMPLES, VIBE } from "@/pages/onboarding/samples";
+
+/** The photo behind every page, blurred to colour (the prototype's "milky glass
+ *  over blurred film"): the first look picked in "Pick your vibe", else the dunes at dusk. */
+function backdropSrc(): string {
+  let top: string | undefined;
+  try { top = readFirstRun().vibe[0]; } catch { /* first run not stored yet */ }
+  const scene = VIBE.find(([, l]) => l === top)?.[0] ?? "dunes";
+  return SAMPLES[scene].src;
+}
 
 /** Tab roots have no back arrow; every page inside them does. */
 const TAB_ROOTS = ["/", "/looks", "/library", "/me"];
@@ -29,6 +40,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
 
   return (
     <div className="min-h-screen">
+      <div className="dk-bd" aria-hidden="true"><img src={backdropSrc()} alt="" /></div>
       <header className="dk-header" data-testid="app-header">
         <div className="dk-header-row">
           {isRoot ? null : <BackButton />}

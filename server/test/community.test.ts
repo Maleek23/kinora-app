@@ -139,6 +139,45 @@ test("three reports hide a post; the founder admin reviews it; blocks and delete
   assert.equal((await viewer("GET", p.after)).status, 404);
 });
 
+test("follow: counts, the Following feed, notifications for follows and likes, block undoes follows", async () => {
+  const star = client(), fan = client(), lurker = client();
+  await star("POST", "/api/register", { email: "star@example.test", password: PW });
+  await star("PATCH", "/api/community/me", { handle: "star" });
+  await star("POST", "/api/community/guidelines");
+  await fan("POST", "/api/register", { email: "fan@example.test", password: PW });
+  await fan("PATCH", "/api/community/me", { handle: "fan" });
+  await lurker("POST", "/api/register", { email: "lurker@example.test", password: PW });
+  const p = (await post(star, "followed post")).body.post;
+
+  assert.deepEqual((await fan("GET", "/api/community/feed?tab=following")).body.posts, [], "follows nobody yet");
+  assert.equal((await fan("POST", "/api/community/follow/star")).status, 200);
+  assert.equal((await fan("POST", "/api/community/follow/fan")).status, 400, "not yourself");
+  const prof = await fan("GET", "/api/community/u/star");
+  assert.equal(prof.body.followers, 1); assert.equal(prof.body.followed, true);
+  assert.equal((await fan("GET", "/api/community/u/fan")).body.following, 1);
+  assert.deepEqual((await fan("GET", "/api/community/feed?tab=following")).body.posts.map((x: any) => x.id), [p.id]);
+  assert.deepEqual((await lurker("GET", "/api/community/feed?tab=following")).body.posts, [], "signed out or following nobody: empty");
+  assert.deepEqual((await lurker("GET", "/api/community/u/star/followers")).body.people.map((x: any) => x.handle), ["fan"]);
+
+  await fan("POST", `/api/community/posts/${p.id}/like`);
+  await fan("POST", `/api/community/posts/${p.id}/like`); await fan("POST", `/api/community/posts/${p.id}/like`); // unlike, like again
+  const n = await star("GET", "/api/community/notifications");
+  assert.equal(n.status, 200);
+  assert.deepEqual(n.body.items.map((i: any) => i.kind).sort(), ["follow", "like"], "one of each, no pile-up");
+  assert.equal(n.body.unread, 2);
+  assert.equal(n.body.items.find((i: any) => i.kind === "like").post.id, p.id);
+  assert.ok(!JSON.stringify(n.body).includes("fan@example.test"), "no emails in notifications");
+  await star("POST", "/api/community/notifications/read");
+  assert.equal((await star("GET", "/api/community/notifications")).body.unread, 0);
+  assert.equal((await lurker("GET", "/api/community/notifications")).status, 200);
+
+  // Blocking removes the follow both ways, and the blocked person can't follow back
+  await star("POST", "/api/community/block/fan", { on: true });
+  assert.equal((await lurker("GET", "/api/community/u/star")).body.followers, 0);
+  assert.equal((await fan("POST", "/api/community/follow/star")).status, 404);
+  assert.deepEqual((await star("GET", "/api/community/notifications")).body.items, [], "a blocked person's notifications go away");
+});
+
 test("account deletion removes the profile and posts", async () => {
   const a = client();
   await a("POST", "/api/register", { email: "leaver@example.test", password: PW });

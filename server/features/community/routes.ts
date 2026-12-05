@@ -18,6 +18,9 @@ import { media, validKey } from "./media";
  *  - Posts: the edited photo (and optionally its original), resized and with
  *    all metadata (GPS included) stripped by the server, plus the look. Only
  *    what someone taps Post on is uploaded.
+ *  - Follows: follow someone to see their posts under Following. Likes and
+ *    new followers become notifications (the bell). Blocking someone also
+ *    removes any follow between you.
  *  - Safety (App Store 1.2): guidelines accepted before the first post,
  *    report (3 reports hide a post until an admin looks), block, admin
  *    moderation and bans, delete your own posts, deleted with the account.
@@ -75,6 +78,18 @@ async function dto(posts: Post[], viewer?: User) {
     width: p.width, height: p.height, createdAt: p.createdAt, likes: p.likes, liked: liked.has(p.id),
     status: p.status, mine: viewer?.id === p.userId, author: authors.get(p.userId),
   }));
+}
+
+/** Public cards (handle, name, avatar) for these accounts, in order; banned or handle-less accounts are left out. */
+async function peopleCards(ids: number[]) {
+  const profiles = await cs.profilesFor(ids);
+  const out: { handle: string; displayName: string | null; avatarUrl: string | null }[] = [];
+  for (const id of ids) {
+    const p = profiles.get(id); if (!p || p.banned) continue;
+    const u = await storage.getUser(id);
+    out.push({ handle: p.handle, displayName: p.displayName, avatarUrl: u?.avatarUrl ?? null });
+  }
+  return out;
 }
 
 const viewerOf = (req: Request) => (req.isAuthenticated?.() ? (req.user as User) : undefined);
@@ -146,11 +161,65 @@ export function registerCommunityRoutes(app: Express) {
     if (viewer && (await cs.blockedBy(viewer.id)).includes(p.userId)) return res.json({ blocked: true, handle: p.handle });
     const u = await storage.getUser(p.userId);
     const posts = await cs.feed({ sort: "new", limit: 60, authorId: p.userId });
+    const counts = await cs.followCounts(p.userId);
+    const mine = viewer?.id === p.userId;
     res.json({
       handle: p.handle, displayName: p.displayName, location: p.location, tiktok: p.tiktok, joined: p.createdAt,
       bio: u?.bio ?? null, website: u?.website ?? null, instagram: u?.instagram ?? null, avatarUrl: u?.avatarUrl ?? null,
-      mine: viewer?.id === p.userId, posts: await dto(posts, viewer), count: await cs.postCount(p.userId),
+      mine, posts: await dto(posts, viewer), count: await cs.postCount(p.userId),
+      followers: counts.followers, following: counts.following,
+      followed: !!viewer && !mine && (await cs.isFollowing(viewer.id, p.userId)),
+      followsYou: !!viewer && !mine && (await cs.isFollowing(p.userId, viewer.id)),
     });
+  });
+
+  // Followers / following lists
+  app.get("/api/community/u/:handle/:list(followers|following)", async (req, res) => {
+    const p = await cs.profileByHandle(cleanHandle(req.params.handle));
+    if (!p || p.banned) return res.status(404).json({ error: "No one by that handle." });
+    const viewer = viewerOf(req);
+    const hide = new Set(viewer ? await cs.blockedBy(viewer.id) : []);
+    const ids = (req.params.list === "followers" ? await cs.followerIds(p.userId) : await cs.followingIds(p.userId)).filter((id) => !hide.has(id)).slice(0, 500);
+    res.json({ people: await peopleCards(ids) });
+  });
+
+  // ---------- follow ----------
+  app.post("/api/community/follow/:handle", requireAuth, actLimiter, async (req, res) => {
+    const u = req.user as User;
+    const p = await cs.profileByHandle(cleanHandle(req.params.handle));
+    if (!p || p.banned) return res.status(404).json({ error: "No one by that handle." });
+    if (p.userId === u.id) return res.status(400).json({ error: "You can't follow yourself." });
+    const on = req.body?.on !== false;
+    if (on && (await cs.blockedBy(p.userId)).includes(u.id)) return res.status(404).json({ error: "No one by that handle." });
+    const isNew = await cs.follow(u.id, p.userId, on);
+    if (isNew && (await cs.profileByUser(u.id))) await cs.addNote({ userId: p.userId, kind: "follow", actorId: u.id, postId: null });
+    res.json({ following: on, followers: (await cs.followCounts(p.userId)).followers });
+  });
+
+  // ---------- notifications: likes on your posts and new followers ----------
+  app.get("/api/community/notifications", requireAuth, async (req, res) => {
+    const u = req.user as User;
+    const blocked = new Set(await cs.blockedBy(u.id));
+    const notes = (await cs.notes(u.id, 60)).filter((n) => !blocked.has(n.actorId));
+    const profiles = await cs.profilesFor([...new Set(notes.map((n) => n.actorId))]);
+    const following = new Set(await cs.followingIds(u.id));
+    const items = [];
+    for (const n of notes) {
+      const a = profiles.get(n.actorId); if (!a || a.banned) continue;
+      const post = n.postId ? await cs.getPost(n.postId) : null;
+      if (n.postId && (!post || post.status === "removed")) continue;
+      items.push({
+        id: n.id, kind: n.kind, at: n.createdAt, read: n.read,
+        actor: { ...(await authorCard(n.actorId, a)), followed: following.has(n.actorId) },
+        post: post ? { id: post.id, after: `/api/community/media/${post.afterKey}` } : null,
+      });
+    }
+    res.json({ items, unread: items.filter((i) => !i.read).length });
+  });
+
+  app.post("/api/community/notifications/read", requireAuth, async (req, res) => {
+    await cs.markNotesRead((req.user as User).id);
+    res.json({ ok: true });
   });
 
   // ---------- feed ----------
@@ -159,7 +228,9 @@ export function registerCommunityRoutes(app: Express) {
     const sort = req.query.sort === "top" ? "top" : "new";
     const before = Number(req.query.before) || undefined;
     const hide = viewer ? await cs.blockedBy(viewer.id) : [];
-    const posts = await cs.feed({ sort, before, limit: 20, hideAuthors: hide, sinceDays: sort === "top" ? 30 : undefined });
+    // Following: posts from people you follow (nothing when signed out)
+    const authorIds = req.query.tab === "following" ? (viewer ? await cs.followingIds(viewer.id) : []) : undefined;
+    const posts = await cs.feed({ sort, before, limit: 20, authorIds, hideAuthors: hide, sinceDays: sort === "top" ? 30 : undefined });
     // Banned authors' posts are hidden too
     const profiles = await cs.profilesFor([...new Set(posts.map((p) => p.userId))]);
     res.json({ posts: await dto(posts.filter((p) => !profiles.get(p.userId)?.banned), viewer) });
@@ -216,7 +287,10 @@ export function registerCommunityRoutes(app: Express) {
   app.post("/api/community/posts/:id/like", requireAuth, actLimiter, async (req, res) => {
     const p = await cs.getPost(req.params.id);
     if (!p || p.status !== "live") return res.status(404).json({ error: "That post isn't available." });
-    res.json(await cs.toggleLike(p.id, (req.user as User).id));
+    const u = req.user as User;
+    const r = await cs.toggleLike(p.id, u.id);
+    if (r.liked && p.userId !== u.id && (await cs.profileByUser(u.id))) await cs.addNote({ userId: p.userId, kind: "like", actorId: u.id, postId: p.id });
+    res.json(r);
   });
 
   app.post("/api/community/posts/:id/report", requireAuth, actLimiter, async (req, res) => {
@@ -236,6 +310,7 @@ export function registerCommunityRoutes(app: Express) {
     if (!p) return res.status(404).json({ error: "No one by that handle." });
     if (p.userId === u.id) return res.status(400).json({ error: "You can't block yourself." });
     await cs.block(u.id, p.userId, req.body?.on !== false);
+    if (req.body?.on !== false) { await cs.follow(u.id, p.userId, false); await cs.follow(p.userId, u.id, false); }
     res.json({ ok: true, blocked: req.body?.on !== false });
   });
 

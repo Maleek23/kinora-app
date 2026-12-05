@@ -24,7 +24,14 @@ export interface PublicProfile {
   handle: string; displayName: string | null; location: string | null; tiktok: string | null; joined: number;
   bio: string | null; website: string | null; instagram: string | null; avatarUrl: string | null;
   mine: boolean; posts: CPost[]; count: number; blocked?: boolean;
+  followers: number; following: number; followed: boolean; followsYou: boolean;
 }
+export interface Person { handle: string; displayName: string | null; avatarUrl: string | null }
+export interface Note {
+  id: string; kind: "like" | "follow"; at: number; read: boolean;
+  actor: Author & { followed: boolean }; post: { id: string; after: string } | null;
+}
+export type FeedTab = "foryou" | "following";
 
 async function call<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const r = await fetch(path, {
@@ -39,7 +46,12 @@ async function call<T>(path: string, init?: RequestInit & { json?: unknown }): P
 }
 
 export const community = {
-  feed: (sort: "new" | "top", before?: number) => call<{ posts: CPost[] }>(`/api/community/feed?sort=${sort}${before ? `&before=${before}` : ""}`),
+  feed: (sort: "new" | "top", before?: number, tab: FeedTab = "foryou") => call<{ posts: CPost[] }>(`/api/community/feed?sort=${sort}${tab === "following" ? "&tab=following" : ""}${before ? `&before=${before}` : ""}`),
+  post1: (id: string) => call<{ post: CPost }>(`/api/community/posts/${encodeURIComponent(id)}`),
+  follow: (handle: string, on = true) => call<{ following: boolean; followers: number }>(`/api/community/follow/${encodeURIComponent(handle)}`, { method: "POST", json: { on } }),
+  people: (handle: string, list: "followers" | "following") => call<{ people: Person[] }>(`/api/community/u/${encodeURIComponent(handle)}/${list}`),
+  notes: () => call<{ items: Note[]; unread: number }>("/api/community/notifications"),
+  readNotes: () => call<{ ok: true }>("/api/community/notifications/read", { method: "POST", json: {} }),
   profile: (handle: string) => call<PublicProfile>(`/api/community/u/${encodeURIComponent(handle)}`),
   me: () => call<MyProfile>("/api/community/me"),
   saveMe: (patch: Record<string, string | null>) => call<{ ok: true; handle: string }>("/api/community/me", { method: "PATCH", json: patch }),

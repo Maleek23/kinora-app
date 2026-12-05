@@ -6,7 +6,6 @@ import {
 } from "lucide-react";
 import { community } from "@/lib/community";
 import { useAuth } from "@/hooks/use-auth";
-import { StyleCard } from "@/components/layout/Appearance";
 import { ManageBilling } from "@/components/shared/ManageBilling";
 import { gallery, labRolls, library, useLibraryRevision } from "@/lib/lab/gallery";
 import { useLookPrefs } from "@/lib/lab/looklib";
@@ -19,6 +18,7 @@ import { TIER_CONFIG, formatUsd, normalizeTier } from "@shared/tiers";
 import { Group, codeFor } from "./LibraryHub";
 import { FLAGS, setFlag, useFlag, type Flag } from "@/lib/flags";
 import { haptic } from "@/lib/motion";
+import { SettingsGroup } from "@/components/settings/SettingsGroup";
 
 const FRAMES = 36;
 
@@ -45,7 +45,7 @@ function useMine(): Mine | null {
 /**
  * Me (tab, L1), from the prototype's own profile: who you are and your plan,
  * how Kinora looks, what you've made on this device, then settings, help and
- * legal. Nothing here is social: no followers, no public profile.
+ * legal. The long, rarely used lists (help, labs, legal) fold to one row each.
  */
 export default function MeHub() {
   const { user, logoutMutation } = useAuth();
@@ -136,8 +136,6 @@ export default function MeHub() {
         </div>
       )}
 
-      <StyleCard more={user ? <Link href="/settings" className="me-link">More in Settings</Link> : null} />
-
       {mine && mine.recent.length > 0 && (
         <section aria-labelledby="me-frames">
           <div className="dk-section-h"><h2 id="me-frames" className="dk-eyebrow-c">Latest frames</h2><Link href="/library" className="me-link">All photos</Link></div>
@@ -164,7 +162,7 @@ export default function MeHub() {
         { href: "/downloads", icon: Download, title: "Purchases & downloads", sub: "Packs you own" },
       ]} />
 
-      <Group id="me-help" title="Help & guides" rows={[
+      <Group id="me-help" title="Help & guides" fold="Editor guides, installing LUTs, how Kinora works" rows={[
         { href: "/help", icon: HelpCircle, title: "Help", sub: "Answers and contact" },
         { href: "/guides", icon: Clapperboard, title: "Editor guides", sub: "Resolve, Premiere, Final Cut, CapCut and more" },
         { href: "/resources/install-luts", icon: Download, title: "Install LUTs", sub: "Where each editor keeps them" },
@@ -174,15 +172,13 @@ export default function MeHub() {
         { href: "/start", icon: RotateCcw, title: "Restart onboarding", sub: "See the welcome flow and pick your vibe again" },
       ]} />
 
-      <section aria-labelledby="me-labs">
-        <div className="dk-section-h"><h2 id="me-labs" className="dk-eyebrow-c">Labs</h2></div>
-        <div className="dk-list dk-glass me-labs">
+      <SettingsGroup id="me-labs" title="Labs" hint="Features still in the darkroom, on this device">
+        <div className="dk-list sg-list me-labs">
           {FLAGS.map((f) => <LabRow key={f.id} id={f.id} name={f.name} note={f.note} />)}
         </div>
-        <p className="dk-fine me-c">Features still in the darkroom. They may change, and they stay on this device.</p>
-      </section>
+      </SettingsGroup>
 
-      <Group id="me-about" title="About & legal" rows={[
+      <Group id="me-about" title="About & legal" fold="Privacy, terms, refunds" rows={[
         { href: "/about", icon: Info, title: "About Kinora", sub: "Who makes it and why" },
         { href: "/privacy", icon: Shield, title: "Privacy", sub: "Your photos stay on your device" },
         { href: "/terms", icon: FileText, title: "Terms", sub: "Plans, packs and payment" },

@@ -12,7 +12,7 @@ import { useFlag } from "@/lib/flags";
 
 const ICONS: Record<TabKey, () => JSX.Element> = {
   home: IconHome,
-  looks: IconLooks,
+  darkroom: IconLooks,
   create: IconCreate,
   library: IconLibrary,
   me: IconMe,
@@ -22,7 +22,7 @@ const ICONS: Record<TabKey, () => JSX.Element> = {
 const HOLD_MS = 450;
 
 /**
- * The Darkroom tab bar: Home · Looks · Create · Library · Me. A floating pill
+ * The Darkroom tab bar: Home · Darkroom · Create · Library · Me. A floating pill
  * on phones and tablets; a left rail from 1024px (darkroom.css). Create opens
  * the Create sheet; press and hold it to open the camera.
  */

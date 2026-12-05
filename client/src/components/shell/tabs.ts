@@ -1,14 +1,15 @@
 /**
- * The Darkroom shell's five tabs (docs/design/specs/IA-SPEC.md, as decided:
- * Home · Looks · Create · Library · Me) and which tab every existing route
+ * The Darkroom shell's five tabs, as in the prototype (docs/design/prototype):
+ * Home · Darkroom · Create · Library · Me. Darkroom is the community (For you,
+ * Following, Looks, Play), so the looks catalog sits under it too and which tab every existing route
  * belongs to, so nothing in today's app is left without a home
  * (docs/design/nav-map: "Nothing is lost").
  */
-export type TabKey = "home" | "looks" | "create" | "library" | "me";
+export type TabKey = "home" | "darkroom" | "create" | "library" | "me";
 
 export const TABS: { key: TabKey; label: string; href?: string }[] = [
   { key: "home", label: "Home", href: "/" },
-  { key: "looks", label: "Looks", href: "/looks" },
+  { key: "darkroom", label: "Darkroom", href: "/community" },
   { key: "create", label: "Create" },
   { key: "library", label: "Library", href: "/library" },
   { key: "me", label: "Me", href: "/me" },
@@ -16,7 +17,13 @@ export const TABS: { key: TabKey; label: string; href?: string }[] = [
 
 /** Route prefix → tab. First match wins; "/" only matches itself. */
 export const ROUTE_TABS: [string, TabKey][] = [
-  ["/looks", "looks"],
+  // Darkroom: the community, profiles, posts, the looks catalog and Play
+  ["/community", "darkroom"],
+  ["/u", "darkroom"],
+  ["/p", "darkroom"],
+  ["/looks", "darkroom"],
+  ["/look", "darkroom"],
+  ["/play", "darkroom"],
   // Library: your photos (Develop's gallery), your looks, Look Lab, exports and LUT tools
   ["/library", "library"],
   ["/lab", "library"],
@@ -30,9 +37,6 @@ export const ROUTE_TABS: [string, TabKey][] = [
   ["/rolls", "library"],
   // Me: profile, plan, settings, help and guides, admin
   ["/me", "me"],
-  // Community and profiles sit with Home
-  ["/community", "home"],
-  ["/u", "home"],
   ["/settings", "me"],
   ["/upgrade", "me"],
   ["/guides", "me"],

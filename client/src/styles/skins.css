@@ -369,14 +369,14 @@
 .sk-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px 0 6px; border-radius: 999px; font: 600 12px/1 var(--dk-f-ui); color: var(--dk-ink); box-shadow: inset 0 0 0 1px var(--dk-glass-line); }
 .sk-chip[aria-checked="true"] { background: var(--dk-ink); color: var(--dk-inv); }
 .sk-acc { border-top: 1px solid var(--dk-hair); padding-top: 10px; }
-.sk-acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 36px; font-size: 13px; font-weight: 600; color: var(--dk-ink-2); }
+.sk-acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 36px; font-size: 12.5px; font-weight: 600; color: var(--dk-ink-2); }
 .sk-acc > summary::-webkit-details-marker { display: none; }
 .sk-acc > summary svg { width: 16px; height: 16px; transition: transform .2s var(--dk-ease); }
 .sk-acc[open] > summary svg { transform: rotate(180deg); }
 .sk-sw-row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 .sk-sw-row + .sk-sw-row { box-shadow: inset 0 1px 0 var(--dk-hair); }
 .sk-sw-row > span { flex: 1; min-width: 0; }
-.sk-sw-row b { display: block; font-size: 14px; font-weight: 600; }
+.sk-sw-row b { display: block; font-size: 13px; font-weight: 600; }
 .sk-sw-row small { display: block; font-size: 12px; color: var(--dk-ink-2); margin-top: 2px; }
 .sk-switch { position: relative; width: 50px; height: 30px; flex: 0 0 auto; border-radius: 999px; background: color-mix(in srgb, var(--dk-ink) 18%, transparent); transition: background .2s var(--dk-ease); }
 .sk-switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: transform .22s var(--dk-spring); }
@@ -390,9 +390,9 @@
 .sk-prev { display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 13px; aspect-ratio: 3 / 4; overflow: hidden; }
 .sk-prev i { display: block; border-radius: 6px; }
 .sk-prev.is-safelight { background: #13100E; } .sk-prev.is-safelight .a { background: #FF9A3C; } .sk-prev.is-safelight .b { background: rgba(246, 239, 231, .16); } .sk-prev.is-safelight .t { color: #F6EFE7; font-family: var(--dk-f-serif); }
-.sk-prev.is-red { background: #0B0202; } .sk-prev.is-red .a { background: #F0442E; } .sk-prev.is-red .b { background: rgba(255, 90, 60, .2); } .sk-prev.is-red .t { color: #FF6A4D; font: 700 13px/1 var(--dk-f-cond); text-transform: uppercase; }
-.sk-prev.is-contact { background: #F4F3EF; box-shadow: inset 0 0 0 1px rgba(17, 17, 17, .5); } .sk-prev.is-contact .a { background: #111; } .sk-prev.is-contact .b { background: #fff; box-shadow: inset 0 0 0 1px #111; } .sk-prev.is-contact .t { color: #111; font: 650 13px/1 var(--dk-f-ui); letter-spacing: -.04em; }
-.sk-prev .t { font-size: 15px; line-height: 1; white-space: nowrap; overflow: hidden; }
+.sk-prev.is-red { background: #0B0202; } .sk-prev.is-red .a { background: #F0442E; } .sk-prev.is-red .b { background: rgba(255, 90, 60, .2); } .sk-prev.is-red .t { color: #FF6A4D; font: 700 12.5px/1 var(--dk-f-cond); text-transform: uppercase; }
+.sk-prev.is-contact { background: #F4F3EF; box-shadow: inset 0 0 0 1px rgba(17, 17, 17, .5); } .sk-prev.is-contact .a { background: #111; } .sk-prev.is-contact .b { background: #fff; box-shadow: inset 0 0 0 1px #111; } .sk-prev.is-contact .t { color: #111; font: 650 12.5px/1 var(--dk-f-ui); letter-spacing: -.04em; }
+.sk-prev .t { font-size: 13.5px; line-height: 1; white-space: nowrap; overflow: hidden; }
 .sk-prev .ph { flex: 1; border-radius: 8px; background: url(/media/landing/src-lamp-1280.webp) center / cover; }
 .sk-prev .b { height: 12px; }
 .sk-prev .a { height: 14px; border-radius: 999px; }
@@ -402,6 +402,6 @@
 .sk-settings-h { font-size: 24px; line-height: 1; margin-bottom: 4px; }
 .sk-settings-acc { display: flex; flex-direction: column; gap: 4px; }
 .sk-sound { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; box-shadow: inset 0 1px 0 var(--dk-hair); }
-.sk-sound b { display: block; font-size: 14px; font-weight: 600; }
+.sk-sound b { display: block; font-size: 13px; font-weight: 600; }
 .sk-sound small { display: block; font-size: 12px; color: var(--dk-ink-2); margin-top: 2px; }
 .sk-sound .dk-seg { background: color-mix(in srgb, var(--dk-ink) 6%, transparent); }
