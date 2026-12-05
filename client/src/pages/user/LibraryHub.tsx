@@ -1,3 +1,4 @@
+import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { BarChart3, BookOpen, Box, Check, CheckSquare, ChevronRight, Columns2, Download, Film, Layers, Plus, RefreshCw, Wand2, Zap } from "lucide-react";
@@ -295,7 +296,13 @@ function Row({ href, icon: Icon, title, sub, testid }: { href: string; icon: Luc
 
 interface GroupRow { href: string; icon: LucideIcon; title: string; sub: string }
 
-export function Group({ id, title, rows }: { id: string; title: string; rows: GroupRow[] }) {
+export function Group({ id, title, rows, fold }: { id: string; title: string; rows: GroupRow[]; fold?: string }) {
+  // fold: collapsed to one row with this hint, for the long, rarely used lists
+  if (fold) return (
+    <SettingsGroup id={id} title={title} hint={fold} testId={id}>
+      <div className="dk-list sg-list">{rows.map((r) => <Row key={r.href + r.title} {...r} />)}</div>
+    </SettingsGroup>
+  );
   return (
     <section aria-labelledby={id}>
       <div className="dk-section-h"><h2 id={id} className="dk-eyebrow-c">{title}</h2></div>

@@ -1,3 +1,4 @@
+import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { useState, useEffect } from "react";
 import { getTierDisplayName, normalizeTier } from "@shared/tiers";
 import { useAuth } from "@/hooks/use-auth";
@@ -152,16 +153,13 @@ export default function AccountSettings() {
             both, directly beneath them. The wrapper also used to be
             min-h-screen + container p-6, which stacked a second full page
             padding inside the shell's own. */}
-        <div className="space-y-6">
+        <div className="space-y-2">
           {(user as { isAdmin?: boolean } | null)?.isAdmin && (
             <Link href="/admin" className="k-btn-line" data-testid="settings-admin">Admin: growth numbers and the beta list</Link>
           )}
           {/* Appearance: skin, mode and accessibility, saved on this device */}
-          <section id="appearance" className="sk-settings dk-glass" aria-labelledby="settings-appearance">
-            <div>
-              <h2 id="settings-appearance" className="dk-serif sk-settings-h">Appearance</h2>
-              <p className="dk-fine">Saved on this device. Photos always show in their own colours.</p>
-            </div>
+          <SettingsGroup id="appearance" title="Appearance" hint="Skin, light or dark, accessibility. Saved on this device." open>
+            <div className="sk-settings">
             <SkinPicks />
             <ModeSeg />
             <div className="sk-settings-acc">
@@ -169,17 +167,12 @@ export default function AccountSettings() {
               <A11ySwitches />
               <SoundSeg />
             </div>
-          </section>
+            </div>
+          </SettingsGroup>
 
           {/* Account Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                Account
-              </CardTitle>
-              <CardDescription>Your email and subscription tier</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <SettingsGroup title="Account" hint="Your email and subscription tier">
+            <div className="space-y-4">
               <div>
                 <Label className="text-sm font-medium">Email</Label>
                 <div className="flex items-center gap-2 mt-2 p-3 bg-muted rounded-lg">
@@ -221,18 +214,12 @@ export default function AccountSettings() {
                   <Link href="/downloads" className="k-btn-line" data-testid="settings-downloads">Open</Link>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </SettingsGroup>
 
           {/* Professional Profile */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                Profile
-              </CardTitle>
-              <CardDescription>Tell us about your work and experience</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <SettingsGroup title="Profile" hint="Tell us about your work and experience">
+            <div>
               <form onSubmit={handleProfileSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="username">Display name</Label>
@@ -390,18 +377,12 @@ export default function AccountSettings() {
                   )}
                 </Button>
               </form>
-            </CardContent>
-          </Card>
+            </div>
+          </SettingsGroup>
 
           {/* Change password */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                Change password
-              </CardTitle>
-              <CardDescription>Update your password to keep your account secure</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <SettingsGroup title="Change password" hint="Update your password to keep your account secure">
+            <div>
               <form onSubmit={handlePasswordSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="current-password">Current password</Label>
@@ -462,29 +443,24 @@ export default function AccountSettings() {
                   )}
                 </Button>
               </form>
-            </CardContent>
-          </Card>
+            </div>
+          </SettingsGroup>
 
           {/* "Give a month, get a month" (only when REFERRALS_ON; never in the iPhone app) */}
           <ReferralCard />
 
           {/* Help and support */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">Help and support</CardTitle>
-              <CardDescription>Answers about exports, Resolve, plans, refunds and privacy</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
+          <SettingsGroup title="Help and support" hint="Answers about exports, Resolve, plans, refunds and privacy">
+            <div className="space-y-2 text-sm">
               <Link href="/help" className="k-btn-line" data-testid="settings-help">Open the help centre</Link>
               <p className="text-muted-foreground">
                 Still stuck? Email <a href={`mailto:${supportEmail}`} className="underline">{supportEmail}</a> from {user.email}.
               </p>
-            </CardContent>
-          </Card>
+            </div>
+          </SettingsGroup>
 
           {/* Log out */}
-          <Card>
-            <CardContent className="pt-6">
+          <div className="sg-plain">
               <Button
                 variant="outline"
                 onClick={() => logoutMutation.mutate()}
@@ -493,19 +469,14 @@ export default function AccountSettings() {
               >
                 Log out
               </Button>
-            </CardContent>
-          </Card>
+          </div>
 
           {/* Delete account (App Store guideline 5.1.1(v); on the web too) */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">Delete account</CardTitle>
-              <CardDescription>Remove your Kinora account and the data on our server</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <SettingsGroup title="Delete account" hint="Remove your Kinora account and the data on our server" danger>
+            <div>
               <DeleteAccount hasSubscription={!!user.stripeSubscriptionId} />
-            </CardContent>
-          </Card>
+            </div>
+          </SettingsGroup>
         </div>
       </div>
       
