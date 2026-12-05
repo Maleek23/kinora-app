@@ -35,11 +35,11 @@ export function SoundButton() {
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="true" data-testid="sound-button"
-        aria-label={`Sounds: ${STRINGS[LABEL[mode].k].en}`} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10">
+        aria-label={`Sounds: ${STRINGS[LABEL[mode].k].en}`} className="flex h-8 min-h-0 w-8 items-center justify-center rounded-full hover:bg-white/10">
         <Icon className="h-4 w-4" />
       </button>
       {open && (
-        <div className="absolute right-0 top-[52px] z-30 w-[264px] rounded-[16px] border border-white/10 bg-[#18181a] p-2 text-left shadow-[0_12px_40px_rgba(0,0,0,.5)]" data-testid="sound-settings">
+        <div className="absolute right-0 top-[44px] z-30 w-[264px] rounded-[16px] border border-white/10 bg-[#18181a] p-2 text-left shadow-[0_12px_40px_rgba(0,0,0,.5)]" data-testid="sound-settings">
           <p className="px-2 pb-1 pt-1 text-xs text-white/70"><Bi k="shutterSounds" className="ml-2 text-white/50" /></p>
           <div role="radiogroup" aria-label={tr("shutterSounds")} className="flex flex-col">
             {SOUND_MODES.map(m => {

@@ -8,16 +8,18 @@ const LABEL: Record<LabTime, StringKey> = { now: "labNow", "1h": "lab1h", overni
 /** Roll setup: how long the finished roll spends at the lab (ラボ時間). */
 export function LabTimePicker({ value, onChange }: { value: LabTime; onChange: (t: LabTime) => void }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-xs text-white/70"><Bi k="labTime" className="ml-2 text-white/55" /></span>
-      <div className="flex self-start rounded-full bg-white/10 p-1" role="radiogroup" aria-label={tr("labTime")} data-testid="roll-labtime">
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+      <span className="shrink-0 text-[10.5px] leading-tight text-white/65"><Bi k="labTime" block className="text-[9px] text-white/45" /></span>
+      <div className="flex rounded-full bg-white/10 p-0.5" role="radiogroup" aria-label={tr("labTime")} data-testid="roll-labtime">
         {LAB_TIMES.map(t => (
           <button key={t} type="button" role="radio" aria-checked={value === t} onClick={() => onChange(t)} data-testid={`roll-labtime-${t}`}
-            className={`flex min-h-[44px] flex-col items-center justify-center rounded-full px-3.5 text-sm leading-tight ${value === t ? "bg-white text-black" : ""}`}><Bi k={LABEL[t]} block className="text-[10px] opacity-70" /></button>
+            className={`flex min-h-[32px] flex-col items-center justify-center rounded-full px-3 text-[12px] leading-none ${value === t ? "bg-white text-black" : "text-white/80"}`}><Bi k={LABEL[t]} block className="mt-0.5 text-[8.5px] opacity-65" /></button>
         ))}
       </div>
+      </div>
       {value !== "now" && (
-        <p className="text-xs text-white/65" data-testid="roll-labtime-note">
+        <p className="text-[10.5px] leading-snug text-white/60" data-testid="roll-labtime-note">
           {STRINGS[value === "1h" ? "labNote1h" : "labNoteOvernight"].en} {STRINGS.labFree.en}
           <span lang="ja" className="block text-white/50">{STRINGS[value === "1h" ? "labNote1h" : "labNoteOvernight"].ja}{STRINGS.labFree.ja}</span>
         </p>
