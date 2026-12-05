@@ -15,8 +15,8 @@ import { isAppRoute } from "./app-routes";
 const app = fs.readFileSync(path.resolve(import.meta.dirname, "../App.tsx"), "utf8");
 const routes = [...app.matchAll(/path="([^"]+)"/g)].map((m) => m[1]).filter((p) => !p.includes(":"));
 
-test("the tabs are Home · Looks · Create · Library · Me", () => {
-  assert.deepEqual(TABS.map((t) => t.label), ["Home", "Looks", "Create", "Library", "Me"]);
+test("the tabs are Home · Darkroom · Create · Library · Me", () => {
+  assert.deepEqual(TABS.map((t) => t.label), ["Home", "Darkroom", "Create", "Library", "Me"]);
 });
 
 test("every app route has a tab", () => {
@@ -28,8 +28,11 @@ test("every app route has a tab", () => {
 
 test("routes land on the right tab", () => {
   assert.equal(tabFor("/"), "home");
-  assert.equal(tabFor("/looks"), "looks");
-  assert.equal(tabFor("/looks/compare"), "looks");
+  assert.equal(tabFor("/looks"), "darkroom");
+  assert.equal(tabFor("/looks/compare"), "darkroom");
+  assert.equal(tabFor("/community"), "darkroom");
+  assert.equal(tabFor("/u/someone"), "darkroom");
+  assert.equal(tabFor("/p/abc"), "darkroom");
   assert.equal(tabFor("/lab"), "library");
   assert.equal(tabFor("/studio"), "library");
   assert.equal(tabFor("/analyze"), "library");

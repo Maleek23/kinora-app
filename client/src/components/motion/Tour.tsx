@@ -21,7 +21,7 @@ interface Step { sel: string; t: string; d: string; pad?: number; round?: number
 export const TOURS: Record<TourName, Step[]> = {
   home: [
     { sel: '[data-testid="tab-create"] .dk-disc', t: "Create", d: "Edit a photo, shoot, or make a look. Press and hold for the camera.", pad: 6, round: 40 },
-    { sel: '[data-testid="tab-looks"]', t: "Looks", d: "Every Kinora look, rendered on real photos. Open one to see it, save it or get the LUT.", pad: 2 },
+    { sel: '[data-testid="tab-darkroom"]', t: "Darkroom", d: "What people are developing. Follow them, hold a post to see the original, and use any look on your own photo.", pad: 2 },
     { sel: '[data-testid="tab-library"]', t: "Library", d: "Everything you've made: photos, rolls, looks and exports.", pad: 2 },
     { sel: '[data-testid="home-continue"], [data-testid="home-first"]', t: "Pick up here", d: "Your last edit waits here. Tap to carry on where you left off.", pad: 6 },
     { sel: '[data-testid="tab-me"]', t: "Me", d: "Plan, style, settings and help. Replay these tips from Me.", pad: 2 },
