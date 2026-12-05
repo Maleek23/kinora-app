@@ -44,6 +44,7 @@ import MeHub from "@/pages/user/MeHub";
 import CommunityPage from "@/pages/community/CommunityPage";
 import { RollsHome, RollJoin, RollScreen } from "@/pages/rolls/SharedRolls";
 import ProfilePage from "@/pages/community/ProfilePage";
+import PostPage from "@/pages/community/PostPage";
 import EditProfile from "@/pages/community/EditProfile";
 import Guidelines from "@/pages/community/Guidelines";
 import { hideWebPurchases } from "@/lib/native/platform";
@@ -200,10 +201,13 @@ function Router() {
         </Route>
         <Route path="/rolls" component={RollsHome} />
         <Route path="/community">
-          {() => <AppShell title="Community" description="Edits people shared, with their looks"><CommunityPage /></AppShell>}
+          {() => <AppShell title="Darkroom" description="What people are developing"><CommunityPage /></AppShell>}
         </Route>
         <Route path="/community/guidelines">
           {() => <AppShell title="Community guidelines" description="What's welcome, and what isn't"><Guidelines /></AppShell>}
+        </Route>
+        <Route path="/p/:id">
+          {(params: { id: string }) => <AppShell title="Post" description="From the Darkroom"><PostPage id={decodeURIComponent(params.id)} /></AppShell>}
         </Route>
         <Route path="/u/:handle">
           {(params: { handle: string }) => <AppShell title={`@${params.handle}`} description="Kinora profile"><ProfilePage handle={decodeURIComponent(params.handle)} /></AppShell>}

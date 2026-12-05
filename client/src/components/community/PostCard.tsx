@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { Heart, MoreHorizontal, Wand2 } from "lucide-react";
-import { KSheet } from "@/components/shell/KSheet";
-import { REPORT_REASONS, ago, community, mediaUrl, useLookHref, type CPost } from "@/lib/community";
+import { PostMenu } from "./PostMenu";
+import { ago, community, mediaUrl, useLookHref, type CPost } from "@/lib/community";
 import { lookCode } from "@/pages/lab/develop/film";
 import { haptic } from "@/lib/motion";
 
@@ -13,7 +13,7 @@ import { haptic } from "@/lib/motion";
 export function PostCard({ p, signedIn, onGone, onBlocked }: { p: CPost; signedIn: boolean; onGone?: (id: string) => void; onBlocked?: (handle: string) => void }) {
   const [likes, setLikes] = useState({ n: p.likes, on: p.liked });
   const [hold, setHold] = useState(false);
-  const [menu, setMenu] = useState<null | "menu" | "report">(null);
+  const [menu, setMenu] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const href = useLookHref(p);
   const handle = p.author?.handle;
@@ -36,7 +36,7 @@ export function PostCard({ p, signedIn, onGone, onBlocked }: { p: CPost; signedI
           </Link>
         ) : <span className="cm-who"><Avatar url={null} label={name} /><b>{name}</b></span>}
         <time className="cm-time" dateTime={new Date(p.createdAt).toISOString()}>{ago(p.createdAt)}</time>
-        <button type="button" className="cm-more" aria-label="More" onClick={() => setMenu("menu")}><MoreHorizontal aria-hidden /></button>
+        <button type="button" className="cm-more" aria-label="More" onClick={() => setMenu(true)}><MoreHorizontal aria-hidden /></button>
       </header>
 
       <div className="cm-img" style={{ aspectRatio: `${p.width} / ${p.height}` }}
@@ -58,31 +58,7 @@ export function PostCard({ p, signedIn, onGone, onBlocked }: { p: CPost; signedI
       {p.caption && <p className="cm-cap">{p.caption}</p>}
       {note && <p className="dk-fine" role="status">{note} {!signedIn && <Link href="/auth" className="underline">Log in</Link>}</p>}
 
-      <KSheet open={menu === "menu"} onOpenChange={(v) => !v && setMenu(null)} title="Post" testId="community-post-menu">
-        <div className="cm-menu">
-          {p.mine ? (
-            <button type="button" className="is-danger" onClick={async () => { await community.remove(p.id).catch(() => undefined); setMenu(null); onGone?.(p.id); }}>Delete this post</button>
-          ) : (<>
-            <button type="button" onClick={() => (signedIn ? setMenu("report") : (setMenu(null), setNote("Log in to report a post.")))}>Report this post</button>
-            {handle && <button type="button" onClick={async () => {
-              if (!signedIn) { setMenu(null); setNote("Log in to block someone."); return; }
-              await community.block(handle).catch(() => undefined); setMenu(null); onBlocked?.(handle);
-            }}>Block @{handle}</button>}
-          </>)}
-          <button type="button" onClick={() => setMenu(null)}>Cancel</button>
-        </div>
-      </KSheet>
-
-      <KSheet open={menu === "report"} onOpenChange={(v) => !v && setMenu(null)} eyebrow="Report" title="What's wrong with it?" description="Reports are private. Kinora reviews them, and a post reported by several people is hidden until it's checked." testId="community-report">
-        <div className="cm-menu">
-          {REPORT_REASONS.map(([k, label]) => (
-            <button key={k} type="button" onClick={async () => {
-              try { const r = await community.report(p.id, k); setNote(r.hidden ? "Thanks. It's hidden while Kinora reviews it." : "Thanks for reporting. Kinora will review it."); } catch (e) { setNote((e as Error).message); }
-              setMenu(null);
-            }}>{label}</button>
-          ))}
-        </div>
-      </KSheet>
+      <PostMenu p={p} open={menu} onClose={() => setMenu(false)} signedIn={signedIn} onGone={onGone} onBlocked={onBlocked} onNote={setNote} />
     </article>
   );
 }
