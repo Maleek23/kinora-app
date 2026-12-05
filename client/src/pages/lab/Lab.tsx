@@ -1228,7 +1228,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
           </span>
           <button type="button" className="dk-pill dk-hold" aria-pressed={showOriginal} aria-label="Hold to compare with the original" data-testid="lab-hold"
             {...holdOriginal} {...holdKeys} onContextMenu={e => e.preventDefault()}>
-            <Eye /><span>Hold to compare</span>
+            <Eye /><span className="dk-hold-l">Hold to compare</span><span className="dk-hold-s">Compare</span>
           </button>
           <button type="button" className="dk-pill is-amber" onClick={onClose} data-testid="lab-done">Done</button>
         </header>
