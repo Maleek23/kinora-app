@@ -13,7 +13,7 @@ export default function ProfilePage({ handle }: { handle: string }) {
   const [view, setView] = useState<"grid" | "feed">("grid");
   useEffect(() => { setP(null); setErr(null); community.profile(handle).then(setP).catch((e) => setErr((e as Error).message)); }, [handle]);
 
-  if (err) return <div className="cm"><div className="dk-empty dk-glass"><p className="dk-serif" style={{ fontSize: 26 }}>Not found</p><p className="dk-fine">{err}</p><Link href="/community" className="dk-btn-amber">Community</Link></div></div>;
+  if (err) return <div className="cm"><div className="dk-empty dk-glass"><p className="dk-serif" style={{ fontSize: 21 }}>Not found</p><p className="dk-fine">{err}</p><Link href="/community" className="dk-btn-amber">Community</Link></div></div>;
   if (!p) return <div className="cm" aria-busy="true"><p className="dk-fine">Loading…</p></div>;
   if (p.blocked) return <div className="cm"><div className="dk-empty dk-glass"><p className="dk-fine">You blocked @{p.handle}.</p><button type="button" className="dk-btn-ghost" onClick={async () => { await community.block(p.handle, false); setP(await community.profile(p.handle)); }}>Unblock</button></div></div>;
   const name = p.displayName || `@${p.handle}`;
