@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { ClipboardPaste, Download, Sparkles, Trash2, X } from "lucide-react";
+import { ClipboardPaste, Download, MapPin, Sparkles, Trash2, X } from "lucide-react";
 import { KSheet } from "@/components/shell/KSheet";
 import { gallery, library, useLibraryRevision, type GalleryItem, type SavedLook } from "@/lib/lab/gallery";
 import { DEFAULT_PARAMS, LOOKS, LOOK_SECTIONS, sectionOf, type LabParams } from "@/lib/lab/pipeline";
@@ -15,11 +15,15 @@ import { useSample } from "@/pages/onboarding/samples";
 import { haptic } from "@/lib/motion";
 import { useAuth } from "@/hooks/use-auth";
 import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { flagOn } from "@/lib/flags";
+import { makeTrip } from "@/lib/trips/names";
+import { invalidateTrips } from "@/lib/trips/useTrips";
 
 /**
  * Library › Photos › Select: the batch bar. Put a look on every selected
- * photo, paste a copied edit, export them all as finished photos, or delete.
+ * photo, paste a copied edit, make a trip of them, export them all as
+ * finished photos, or delete.
  * Each photo keeps its own crop and white balance; only the look travels.
  */
 export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
@@ -29,7 +33,10 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
   onDone: () => void;
   onChanged: (note: string) => void;
 }) {
-  const [sheet, setSheet] = useState<null | "look" | "export" | "delete">(null);
+  const [sheet, setSheet] = useState<null | "look" | "export" | "delete" | "trip">(null);
+  const [tripName, setTripName] = useState("");
+  const [, navigate] = useLocation();
+  const trips = flagOn("trips");
   const { user } = useAuth();
   const copied = readCopiedEdit();
   const n = items.length;
@@ -54,6 +61,7 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
         <div className="lib-batch-acts">
           <button type="button" disabled={!n} onClick={() => setSheet("look")} data-testid="batch-look"><Sparkles /><span>Look</span></button>
           <button type="button" disabled={!n || !copied} onClick={paste} data-testid="batch-paste" title={copied ? `Paste the edit from ${copied.from}` : "Copy an edit in Develop first"}><ClipboardPaste /><span>Paste edit</span></button>
+          {trips && <button type="button" disabled={!n} onClick={() => setSheet("trip")} data-testid="batch-trip" aria-label="Make a trip"><MapPin /><span>Trip</span></button>}
           <button type="button" disabled={!n} onClick={() => setSheet("export")} data-testid="batch-export"><Download /><span>Export</span></button>
           <button type="button" disabled={!n} onClick={() => setSheet("delete")} data-testid="batch-delete" className="is-danger"><Trash2 /><span>Delete</span></button>
         </div>
@@ -68,6 +76,23 @@ export function BatchBar({ items, all, onSelectAll, onDone, onChanged }: {
         }} />
 
       <ExportSheet open={sheet === "export"} onClose={() => setSheet(null)} items={items} onDone={note => { setSheet(null); onChanged(note); }} />
+
+      <KSheet open={sheet === "trip"} onOpenChange={v => !v && setSheet(null)} eyebrow="Make a trip" title={`A trip of ${plural(n)}`}
+        description="Photos with a location go on the map in the order you took them; the rest count on their day. It stays on this device." testId="batch-trip-sheet">
+        <form className="lib-trip-form" onSubmit={e => {
+          e.preventDefault();
+          const id = makeTrip(tripName || "My trip", items.map(i => i.id));
+          invalidateTrips(); haptic("success"); setSheet(null); setTripName("");
+          navigate(`/trip/${encodeURIComponent(id)}`);
+        }}>
+          <label className="dk-flabel" htmlFor="trip-name">Trip name</label>
+          <input id="trip-name" className="tp-where-in" value={tripName} onChange={e => setTripName(e.target.value)} placeholder="e.g. Japan, October" maxLength={60} autoComplete="off" data-testid="batch-trip-name" />
+          <div className="lib-sheet-acts">
+            <button type="button" className="dk-btn-ghost" onClick={() => setSheet(null)}>Cancel</button>
+            <button type="submit" className="dk-btn-amber" data-testid="batch-trip-make">Make the trip</button>
+          </div>
+        </form>
+      </KSheet>
 
       <KSheet open={sheet === "delete"} onOpenChange={v => !v && setSheet(null)} eyebrow="Delete" title={`Delete ${plural(n)}?`}
         description="They're removed from Kinora on this device, with their edits. This can't be undone. Copies already in Photos or Files stay." testId="batch-delete-sheet">
