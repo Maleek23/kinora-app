@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { Link } from "wouter";
-import { MapPin } from "lucide-react";
+import { ChevronRight, Map as MapIcon, MapPin } from "lucide-react";
 import { fmtRange, useTrips } from "@/lib/trips/useTrips";
 
 /** Library → Trips: every trip Kinora found in this device's photos. */
@@ -21,6 +21,11 @@ export function TripsList() {
           Reading dates and places on this device
         </p>
       )}
+      <Link href="/map" className="trl-map dk-glass" data-testid="library-photo-map">
+        <span className="trl-map-ic"><MapIcon aria-hidden /></span>
+        <span><b>Photo map</b><small>{located ? `${located} ${located === 1 ? "photo" : "photos"} with a place, as pins on the map` : "Every photo with a place, as pins on the map"}</small></span>
+        <ChevronRight aria-hidden />
+      </Link>
       {trips === null ? (
         <div className="trl-list" aria-busy="true">{[0, 1].map((k) => <span key={k} className="trl-card trl-ph dk-glass" />)}</div>
       ) : trips.length === 0 ? (
