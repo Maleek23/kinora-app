@@ -27,7 +27,7 @@ const SERIF = () => font("--dk-f-serif", "Georgia, serif");
 const COND = () => font("--dk-f-cond", "'Arial Narrow', sans-serif");
 
 /** One frame through its own edit (colour, 33-point), at most `edge` px, plus its latent "negative" for the reveal. */
-async function renderFrame(it: GalleryItem, edge: number): Promise<{ canvas: HTMLCanvasElement; latent: HTMLCanvasElement }> {
+export async function renderFrame(it: GalleryItem, edge: number): Promise<{ canvas: HTMLCanvasElement; latent: HTMLCanvasElement }> {
   const bmp = await createImageBitmap(it.blob, { imageOrientation: "from-image" } as ImageBitmapOptions);
   const k = Math.min(1, edge / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));

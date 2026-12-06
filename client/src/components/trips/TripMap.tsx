@@ -11,7 +11,7 @@ import { haptic, prefersReducedMotion } from "@/lib/motion";
  * photos. In pin mode a tap returns that spot (to place photos exactly).
  */
 
-export interface MapPoint { lat: number; lng: number; label: string; aria: string }
+export interface MapPoint { lat: number; lng: number; label: string; aria: string; /** A photo for the pin (the photo map); the label becomes its count. */ thumb?: string }
 export interface TripMapHandle { focus: (i: number) => void; fit: () => void }
 
 export const MAP_STYLE = "https://tiles.openfreemap.org/styles/dark";
@@ -41,8 +41,16 @@ export const TripMap = forwardRef<TripMapHandle, {
   points: MapPoint[]; active: number; onPin: (i: number) => void; label: string;
   /** Pin mode: the next tap on the map returns its coordinates. */
   onPick?: (p: { lat: number; lng: number }) => void;
+  /** Draw the route between the points (trips); off for the photo map. */
+  route?: boolean;
+  /** Text on the fit button. */
+  fitLabel?: string;
+  /** Fit only these points (indexes) instead of all of them; the map moves when it changes. */
+  fitIdx?: number[] | null;
+  /** Room to keep clear around the fitted points, for whatever floats over the map. */
+  pad?: { top: number; bottom: number; left: number; right: number };
 }>(
-  function TripMap({ points, active, onPin, label, onPick }, ref) {
+  function TripMap({ points, active, onPin, label, onPick, route = true, fitLabel = "Fit trip", fitIdx = null, pad = { top: 56, bottom: 72, left: 48, right: 48 } }, ref) {
     const host = useRef<HTMLDivElement>(null);
     const map = useRef<MlMap | null>(null);
     const markers = useRef<Marker[]>([]);
@@ -51,13 +59,19 @@ export const TripMap = forwardRef<TripMapHandle, {
     const [ready, setReady] = useState(false);
 
     const bounds = (): LngLatBoundsLike | null => {
-      if (!points.length) return null;
-      const lngs = points.map((p) => p.lng), lats = points.map((p) => p.lat);
+      const ps = fitIdx?.length ? fitIdx.map((i) => points[i]).filter(Boolean) : points;
+      if (!ps.length) return null;
+      const lngs = ps.map((p) => p.lng), lats = ps.map((p) => p.lat);
       return [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
     };
     const fit = (anim = true) => {
       const m = map.current, b = bounds(); if (!m || !b) return;
-      m.fitBounds(b, { padding: { top: 56, bottom: 72, left: 48, right: 48 }, maxZoom: 15, duration: anim && !prefersReducedMotion() ? 700 : 0 });
+      const [[w, so], [e, n]] = b as [[number, number], [number, number]];
+      const opts = { padding: pad, maxZoom: 15 };
+      // Photos on several continents can be wider than the map at any zoom: then show them all at the widest view
+      const cam = m.cameraForBounds(b, opts) ?? { center: [(w + e) / 2, (so + n) / 2] as [number, number], zoom: m.getMinZoom() };
+      const zoom = Math.max(cam.zoom ?? 0, m.getMinZoom());
+      if (anim && !prefersReducedMotion()) m.easeTo({ ...cam, zoom, duration: 700 }); else m.jumpTo({ ...cam, zoom });
     };
 
     useImperativeHandle(ref, () => ({
@@ -99,11 +113,15 @@ export const TripMap = forwardRef<TripMapHandle, {
         markers.current.forEach((mk) => mk.remove());
         markers.current = points.map((p, i) => {
           const el = document.createElement("button");
-          el.type = "button"; el.className = `tm-pin${i === active ? " is-on" : ""}`; el.textContent = p.label; el.setAttribute("aria-label", p.aria);
+          el.type = "button"; el.className = `tm-pin${p.thumb ? " is-ph" : ""}${i === active ? " is-on" : ""}`; el.setAttribute("aria-label", p.aria);
+          if (p.thumb) {
+            const img = document.createElement("img"); img.src = p.thumb; img.alt = ""; img.decoding = "async"; el.appendChild(img);
+            if (p.label !== "1") { const n = document.createElement("span"); n.textContent = p.label; el.appendChild(n); }
+          } else el.textContent = p.label;
           el.addEventListener("click", (ev) => { ev.stopPropagation(); haptic("select"); onPin(i); });
           return new ml.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(m);
         });
-        const line = { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: points.map((p) => [p.lng, p.lat]) } };
+        const line = { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: route ? points.map((p) => [p.lng, p.lat]) : [] } };
         const src = m.getSource("kn-route") as { setData?: (d: unknown) => void } | undefined;
         if (src?.setData) src.setData(line);
         else {
@@ -117,6 +135,8 @@ export const TripMap = forwardRef<TripMapHandle, {
     }, [points, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => { markers.current.forEach((mk, i) => mk.getElement().classList.toggle("is-on", i === active)); }, [active]);
+    const fitKey = fitIdx?.join(",") ?? "";
+    useEffect(() => { if (ready) fit(true); }, [fitKey]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { const el = map.current?.getCanvas(); if (el) el.style.cursor = onPick ? "crosshair" : ""; }, [onPick]);
 
     return (
@@ -127,7 +147,7 @@ export const TripMap = forwardRef<TripMapHandle, {
           <button type="button" className="tm-btn" aria-label="Zoom in" onClick={() => { map.current?.zoomIn(); haptic("tick"); }}><Plus aria-hidden /></button>
           <button type="button" className="tm-btn" aria-label="Zoom out" onClick={() => { map.current?.zoomOut(); haptic("tick"); }}><Minus aria-hidden /></button>
         </div>
-        {points.length > 0 && <button type="button" className="tm-fit" onClick={() => { fit(true); haptic("select"); }}><Maximize2 aria-hidden />Fit trip</button>}
+        {points.length > 0 && <button type="button" className="tm-fit" onClick={() => { fit(true); haptic("select"); }}><Maximize2 aria-hidden />{fitLabel}</button>}
         {onPick && <span className="tm-pickhint">Tap the map where you took it</span>}
       </div>
     );
