@@ -57,6 +57,7 @@ export const TripMap = forwardRef<TripMapHandle, {
     const pick = useRef(onPick); pick.current = onPick;
     const [failed, setFailed] = useState(false);
     const [ready, setReady] = useState(false);
+    const fitted = useRef("");
 
     const bounds = (): LngLatBoundsLike | null => {
       const ps = fitIdx?.length ? fitIdx.map((i) => points[i]).filter(Boolean) : points;
@@ -129,7 +130,9 @@ export const TripMap = forwardRef<TripMapHandle, {
           m.addLayer({ id: "kn-route-glow", type: "line", source: "kn-route", paint: { "line-color": "#FF9A3C", "line-opacity": 0.3, "line-width": 8 }, layout: { "line-cap": "round", "line-join": "round" } });
           m.addLayer({ id: "kn-route", type: "line", source: "kn-route", paint: { "line-color": "#FF9A3C", "line-width": 2.6 }, layout: { "line-cap": "round", "line-join": "round" } });
         }
-        fit(false);
+        // Fit when the set of places changes, not when a pin only gains its photo
+        const key = points.map((p) => `${p.lat},${p.lng}`).join("|");
+        if (key !== fitted.current) { fitted.current = key; fit(false); }
       })();
       return () => { alive = false; };
     }, [points, ready]); // eslint-disable-line react-hooks/exhaustive-deps
