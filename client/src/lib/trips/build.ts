@@ -76,14 +76,20 @@ export function buildTrips(photos: TripPhoto[], cities: City[]): Trip[] {
     if (cur && p.t - cur[cur.length - 1].t <= TRIP_GAP_H * 3600000) cur.push(p); else segs.push([p]);
   }
 
-  return segs.filter((s) => s.length >= MIN_PHOTOS).map((seg) => {
+  return segs.filter((s) => s.length >= MIN_PHOTOS).map((seg) => tripOf(seg, cities)).reverse(); // newest trip first
+}
+
+/** One trip from photos in time order: places, days and a title. */
+function tripOf(seg: (TripPhoto & { t: number })[], cities: City[]): Trip {
+  {
     const places: Place[] = [];
     let cur: (typeof seg) = [];
     const close = () => {
       if (!cur.length) return;
       const lat = cur.reduce((s, p) => s + p.lat, 0) / cur.length, lng = cur.reduce((s, p) => s + p.lng, 0) / cur.length;
-      const c = nearestCity({ lat, lng }, cities);
-      places.push({ lat, lng, start: cur[0].at, end: cur[cur.length - 1].at, day: cur[0].at.slice(0, 10), ids: cur.map((p) => p.id), name: c?.n ?? fmtCoord({ lat, lng }), country: c?.c ?? "" });
+      // A city within 80 km names the place; failing that "Near" the closest one within 250 km; only then coordinates
+      const c = nearestCity({ lat, lng }, cities), near = c ? null : nearestCity({ lat, lng }, cities, 250);
+      places.push({ lat, lng, start: cur[0].at, end: cur[cur.length - 1].at, day: cur[0].at.slice(0, 10), ids: cur.map((p) => p.id), name: c?.n ?? (near ? `Near ${near.n}` : fmtCoord({ lat, lng })), country: (c ?? near)?.c ?? "" });
       cur = [];
     };
     for (const p of seg) {
@@ -116,7 +122,28 @@ export function buildTrips(photos: TripPhoto[], cities: City[]): Trip[] {
       start: seg[0].at.slice(0, 10), end: seg[seg.length - 1].at.slice(0, 10),
       days, places, ids: seg.map((p) => p.id),
     };
-  }).reverse(); // newest trip first
+  }
+}
+
+/**
+ * A trip the person made from photos they picked (Library → Select → Make a
+ * trip). Photos with a location become places; the rest still count on their day.
+ */
+export function buildManualTrip(id: string, title: string, located: TripPhoto[], dated: { id: string; at: string }[], cities: City[]): Trip | null {
+  const ps = located.filter((p) => Number.isFinite(epoch(p))).map((p) => ({ ...p, t: epoch(p) })).sort((a, b) => a.t - b.t || a.id.localeCompare(b.id));
+  const base: Trip = ps.length ? tripOf(ps, cities) : { id, title, sub: "", start: "", end: "", days: [], places: [], ids: [] };
+  const extra = dated.filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d.at) && !base.ids.includes(d.id));
+  for (const d of extra) {
+    const day = d.at.slice(0, 10);
+    let td = base.days.find((x) => x.day === day);
+    if (!td) { td = { day, ids: [], places: [] }; base.days.push(td); }
+    td.ids.push(d.id);
+  }
+  base.days.sort((a, b) => a.day.localeCompare(b.day));
+  const ids = [...base.ids, ...extra.map((d) => d.id)];
+  if (!ids.length) return null;
+  const allDays = base.days.map((d) => d.day);
+  return { ...base, id, title: title || base.title, ids, start: allDays[0] ?? base.start, end: allDays[allDays.length - 1] ?? base.end };
 }
 
 // ---------------------------------------------------------------- trips from time zones

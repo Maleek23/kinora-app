@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { ArrowLeft, Check, Clapperboard, X } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Film, Share2, X } from "lucide-react";
 import { gallery } from "@/lib/lab/gallery";
 import { decodeTo } from "@/lib/lab/pairs";
 import { DEFAULT_PARAMS, LOOKS, pickLook, sectionOf } from "@/lib/lab/pipeline";
@@ -15,11 +15,16 @@ import { TripMap, type TripMapHandle } from "@/components/trips/TripMap";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { useLookThumbs, type SourcePixels } from "@/pages/lab/develop/thumbs";
 import { codeFor } from "@/pages/user/LibraryHub";
+import { dayPlace, drawTripCard, fmtKm, renderTrip, tripFilm, tripKm, type TripFrame } from "@/lib/trips/tripfilm";
+import { canvasPng } from "@/lib/lab/rollreveal";
+import { deliverFiles } from "@/lib/lab/batch";
 
 /**
  * Trip (/trip/:id), an L3 page (docs/design/prototype: Trip). A map with
- * numbered places and the route, a day dial, and a card per place that
- * follows the map. "Develop trip" (L4) puts one look on every frame.
+ * numbered places and the route, a day strip, the numbers (days, places,
+ * frames, km), and a card per place that follows the map. "Develop whole
+ * trip" (L4) puts one look on every frame; the trip film and route card are
+ * made on this device to share.
  */
 
 const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
@@ -69,6 +74,9 @@ export default function TripPage({ tripId }: { tripId: string }) {
   };
   const frames = day ? trip.days.find((d) => d.day === day)?.ids.length ?? 0 : trip.ids.length;
 
+  const dist = tripKm(trip);
+  const dayNo = day ? trip.days.findIndex((d) => d.day === day) + 1 : 0;
+
   return (
     <div className="tp" data-testid="trip-page">
       <div className="tp-scroll">
@@ -77,45 +85,64 @@ export default function TripPage({ tripId }: { tripId: string }) {
           <span className="dk-eyebrow-c">Trip</span>
           <span />
         </header>
-        <div className="tp-head">
-          <span className="tp-lcd" aria-label={`${trip.days.length} days, ${trip.places.length} places, ${trip.ids.length} frames`}>
-            <i>DAYS</i><b>{String(trip.days.length).padStart(2, "0")}</b><i>·</i><i>PLACES</i><b>{String(trip.places.length).padStart(2, "0")}</b><i>·</i><i>FR</i><b>{trip.ids.length}</b>
-          </span>
-          <h1 className="dk-serif tp-h">{trip.title}</h1>
-          <p className="tp-sub">{fmtRange(trip.start, trip.end)}{trip.sub ? ` · ${trip.sub}` : ""}</p>
-        </div>
 
         {trip.zone && <WherePrompt trip={trip} />}
 
-        {trip.places.length === 0 ? (
-          <div className="tp-grid" data-testid="trip-photos">
-            {trip.ids.map((id) => { const it = items.get(id); return it && <TripThumb key={id} id={id} blob={it.blob} />; })}
-          </div>
-        ) : <>
+        {trip.places.length > 0 && <>
         <div className="tp-map">
           <TripMap ref={map} points={points} active={shown.findIndex(({ i }) => i === active)} label={`Map of ${trip.title}`}
             onPin={(k) => pick(shown[k].i)}
             onPick={picking ? (ll) => { pinTripDay(trip.id, picking, ll); setPicking(null); } : undefined} />
         </div>
 
-        <div className="tp-days" role="radiogroup" aria-label="Day">
-          <button type="button" role="radio" aria-checked={!day} className="tp-day dk-glass" onClick={() => { setDay(null); setActive(-1); haptic("select"); }}>All days</button>
+        <div className="tp-days" role="radiogroup" aria-label="Day" data-testid="trip-days">
+          <button type="button" role="radio" aria-checked={!day} className="tp-day" onClick={() => { setDay(null); setActive(-1); haptic("select"); }}><b>All</b><small>{trip.days.length} days</small></button>
           {trip.days.map((d, k) => (
-            <button key={d.day} type="button" role="radio" aria-checked={day === d.day} className="tp-day dk-glass" onClick={() => { setDay(d.day); setActive(-1); haptic("select"); }}>
-              <b>Day {k + 1}</b> {dayLabel(d.day)}
+            <button key={d.day} type="button" role="radio" aria-checked={day === d.day} aria-label={`Day ${k + 1}, ${dayLabel(d.day)}${dayPlace(trip, d.day) ? `, ${dayPlace(trip, d.day)}` : ""}`} className="tp-day"
+              onClick={() => { setDay(d.day); setActive(-1); haptic("select"); }}>
+              <b>D{k + 1}</b><small>{dayPlace(trip, d.day) || dayLabel(d.day)}</small>
             </button>
           ))}
         </div>
+        </>}
 
+        <div className="tp-head">
+          <span className="dk-eyebrow-c tp-when">{fmtRange(trip.start, trip.end)}{trip.sub ? ` · ${trip.sub}` : ""}</span>
+          <h1 className="dk-serif tp-h">{trip.title}</h1>
+        </div>
+
+        <dl className="tp-stats" data-testid="trip-stats">
+          <div><dd>{trip.days.length}</dd><dt>Days</dt></div>
+          <div><dd>{trip.places.length}</dd><dt>Places</dt></div>
+          <div><dd>{trip.ids.length}</dd><dt>Frames</dt></div>
+          {dist >= 1 && <div><dd>{fmtKm(dist)}</dd><dt>Km</dt></div>}
+        </dl>
+
+        <div className="tp-acts">
+          <button type="button" className="dk-btn-amber tp-dev" onClick={() => { setDev(true); haptic("select"); }} data-testid="trip-develop">
+            <Clapperboard aria-hidden /> {day ? `Develop day ${dayNo}` : "Develop whole trip"} <small>{frames} frames</small>
+          </button>
+          <ShareTrip trip={trip} items={items} />
+        </div>
+
+        {trip.places.length === 0 ? (
+          <div className="tp-grid" data-testid="trip-photos">
+            {trip.ids.map((id) => { const it = items.get(id); return it && <TripThumb key={id} id={id} blob={it.blob} />; })}
+          </div>
+        ) : (
         <ol className="tp-places">
-          {shown.map(({ p, i }) => {
+          {shown.map(({ p, i }, k) => {
             const looks = [...new Set(p.ids.map((id) => { const it = items.get(id); return it ? codeFor(it) : null; }).filter(Boolean))];
             const cam = items.get(p.ids[0])?.info?.model;
+            const newDay = k === 0 || shown[k - 1].p.day !== p.day;
+            const dk = trip.days.findIndex((d) => d.day === p.day);
             return (
-              <li key={i} ref={(el) => { cards.current[i] = el; }} className={`tp-place dk-glass${i === active ? " is-on" : ""}`}>
+              <li key={i} ref={(el) => { cards.current[i] = el; }} className="tp-li">
+                {newDay && <h2 className="tp-dayh"><span className="dk-serif">Day {dk + 1}{dayPlace(trip, p.day) ? ` · ${dayPlace(trip, p.day)}` : ""}</span><small>{dayLabel(p.day)}</small></h2>}
+                <div className={`tp-place dk-glass${i === active ? " is-on" : ""}`}>
                 <button type="button" className="tp-place-h" onClick={() => pick(i)} aria-pressed={i === active}>
                   <span className="tp-num">{i + 1}</span>
-                  <span className="min-w-0"><b>{p.name}</b><small>{dayLabel(p.day)} · {hm(p.start)}{p.end !== p.start ? `–${hm(p.end)}` : ""} · {p.ids.length} {p.ids.length === 1 ? "frame" : "frames"}{cam ? ` · ${cam}` : ""}</small></span>
+                  <span className="min-w-0"><b>{p.name}</b><small>{hm(p.start)}{p.end !== p.start ? `–${hm(p.end)}` : ""} · {p.ids.length} {p.ids.length === 1 ? "frame" : "frames"}{cam ? ` · ${cam}` : ""}</small></span>
                   {looks.length > 0 && <span className="dk-code tp-look">{looks[0]}{looks.length > 1 ? ` +${looks.length - 1}` : ""}</span>}
                 </button>
                 {trip.zone && (
@@ -133,21 +160,66 @@ export default function TripPage({ tripId }: { tripId: string }) {
                   ))}
                   {p.ids.length > 6 && <span className="tp-more">+{p.ids.length - 6}</span>}
                 </div>
+                </div>
               </li>
             );
           })}
         </ol>
-        </>}
+        )}
         <p className="dk-fine tp-c">{trip.zone ? "Found from the time zone in your photos (they have no location); pin the exact spots yourself. " : ""}Places come from each photo's location, read on this device; your photos are never uploaded. Map: OpenStreetMap contributors via OpenFreeMap (it sees the area shown, not your photos).</p>
-      </div>
-
-      <div className="lk-dock dk-glass-hi">
-        <span className="tp-dock-t"><b>{day ? `Day ${trip.days.findIndex((d) => d.day === day) + 1}` : "Whole trip"}</b><small>{frames} frames</small></span>
-        <button type="button" className="lk-use" onClick={() => { setDev(true); haptic("select"); }} data-testid="trip-develop"><Clapperboard aria-hidden /><span>Develop {day ? "this day" : "trip"}</span></button>
       </div>
 
       {dev && <DevelopTrip trip={trip} day={day} items={items} onClose={() => setDev(false)} />}
     </div>
+  );
+}
+
+/* ---------- The trip film and the route card, made on this device ---------- */
+function ShareTrip({ trip, items }: { trip: Trip; items: Map<string, import("@/lib/lab/gallery").GalleryItem> }) {
+  const [busy, setBusy] = useState<null | "film" | "card">(null);
+  const [pct, setPct] = useState(0);
+  const [msg, setMsg] = useState<string | null>(null);
+  const cache = useRef<{ key: string; frames: TripFrame[] } | null>(null);
+  const slug = trip.title.replace(/[^\w-]+/g, "_").slice(0, 40) || "trip";
+  const frames = async (share: number) => {
+    const key = trip.ids.map((id) => `${id}:${items.get(id)?.params?.look ?? ""}`).join("|");
+    if (cache.current?.key === key) return cache.current.frames;
+    const f = await renderTrip(trip, items, (it) => codeFor(it), 24, (x) => setPct(Math.round(x * share)));
+    cache.current = { key, frames: f };
+    return f;
+  };
+  const film = async () => {
+    setBusy("film"); setMsg(null); setPct(0); haptic("select");
+    try {
+      const f = await frames(35);
+      const { blob, ext } = await tripFilm(trip, f, (x) => setPct(35 + Math.round(x * 65)));
+      const how = await deliverFiles([new File([blob], `${slug}_trip_film.${ext}`, { type: blob.type })], trip.title);
+      setMsg(how === "shared" ? "Shared." : "Saved to your downloads."); haptic("success");
+    } catch (e) { setMsg((e as Error).message || "Couldn't make the trip film."); }
+    finally { setBusy(null); }
+  };
+  const card = async () => {
+    setBusy("card"); setMsg(null); setPct(0); haptic("select");
+    try {
+      const f = await frames(90);
+      const png = await canvasPng(drawTripCard(trip, f));
+      const how = await deliverFiles([new File([png], `${slug}_route.png`, { type: "image/png" })], trip.title);
+      setMsg(how === "shared" ? "Shared." : "Saved to your downloads."); haptic("success");
+    } catch (e) { setMsg((e as Error).message || "Couldn't make the route card."); }
+    finally { setBusy(null); }
+  };
+  return (
+    <>
+      <div className="tp-acts2">
+        <button type="button" className="dk-btn-ghost dk-glass" onClick={film} disabled={!!busy} data-testid="trip-film">
+          <Film aria-hidden /> {busy === "film" ? `Making… ${pct}%` : "Make trip video"}
+        </button>
+        <button type="button" className="dk-btn-ghost dk-glass" onClick={card} disabled={!!busy} data-testid="trip-share">
+          <Share2 aria-hidden /> {busy === "card" ? `Drawing… ${pct}%` : "Share trip"}
+        </button>
+      </div>
+      <p className="dk-fine tp-share-note" role="status">{msg ?? "The video and the route card are made on this device. They show place names, never exact coordinates."}</p>
+    </>
   );
 }
 

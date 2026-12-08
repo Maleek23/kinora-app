@@ -36,7 +36,7 @@ export function NavBar() {
     // A Look page (L3) is a full-screen photo page with its own back button
     location.startsWith("/look/") ||
     // Trip (L3) and Guess the stock bring their own headers
-    location.startsWith("/trip/") || location === "/play" ||
+    location.startsWith("/trip/") || location === "/map" || location === "/play" ||
     // Plans (L4) is full screen too
     location === "/upgrade" ||
     isPublicAppRoute(location) ||
