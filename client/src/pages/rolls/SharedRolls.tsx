@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { ArrowLeft, Camera, Check, Copy, Film, ImagePlus, Link2, LogOut, Plus, Share2, Sparkles, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, Camera, Check, Copy, Film, ImagePlus, LogOut, Plus, Share2, Sparkles, Trash2, Users, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { siteOrigin } from "@/lib/native/platform";
 import { mediaUrl, toJpeg } from "@/lib/community";
@@ -31,19 +31,27 @@ const DEFAULT_LOOK = "kinora-k1";
 function Shell({ title, back, children, right }: { title: string; back?: string; children: React.ReactNode; right?: React.ReactNode }) {
   const [, navigate] = useLocation();
   return (
-    <div className="darkroom flex min-h-screen flex-col bg-[#0f0f10] pb-24 text-[#ededee]" style={{ colorScheme: "dark" }}>
-      <header className="flex items-center gap-2 border-b border-white/10 px-[max(16px,env(safe-area-inset-left))] py-3 pt-[max(12px,env(safe-area-inset-top))]">
-        {back && (
-          <button type="button" onClick={() => navigate(back)} aria-label="Back" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10">
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-        )}
-        <Users className="h-4 w-4 text-amber-300" aria-hidden />
-        <h1 className="min-w-0 truncate text-sm font-medium" data-testid="rolls-title">{title}</h1>
-        <span className="ml-auto">{right}</span>
-      </header>
-      <main className="mx-auto w-full max-w-3xl flex-1 px-[max(16px,env(safe-area-inset-left))] pt-4">{children}</main>
+    <div className="dark rl" style={{ colorScheme: "dark" }}>
+      <div className="rl-scroll">
+        <header className="rl-h">
+          {back ? (
+            <button type="button" onClick={() => navigate(back)} aria-label="Back" className="dk-ibtn dk-glass"><ArrowLeft aria-hidden /></button>
+          ) : <span />}
+          <h1 className="dk-eyebrow-c rl-h-t" data-testid="rolls-title">{title}</h1>
+          <span className="rl-h-r">{right}</span>
+        </header>
+        <main className="rl-main">{children}</main>
+      </div>
     </div>
+  );
+}
+
+/** The frame counter as an LCD readout: FR 07/24. */
+function FrameLcd({ exposed, size, big }: { exposed: number; size: number; big?: boolean }) {
+  return (
+    <span className={`dk-lcd${big ? " rl-lcd-big" : ""}`} aria-label={`${exposed} of ${size} frames exposed`}>
+      <i>FR</i><b>{String(exposed).padStart(2, "0")}</b><i>/{size}</i>
+    </span>
   );
 }
 
@@ -56,16 +64,6 @@ function SignInFirst({ next, why }: { next: string; why: string }) {
       <Link href={`/auth?next=${encodeURIComponent(next)}`} className="mt-4 inline-flex rounded-[10px] bg-amber-300 px-4 py-2.5 text-sm font-semibold text-black" data-testid="rolls-signin">
         Sign in or create an account
       </Link>
-    </div>
-  );
-}
-
-/** A big LCD-style counter: frames exposed on the roll. */
-function Counter({ exposed, size }: { exposed: number; size: number }) {
-  return (
-    <div className="flex items-end gap-1 font-mono tabular-nums" aria-label={`${exposed} of ${size} frames exposed`}>
-      <span className="text-5xl leading-none text-amber-300">{String(exposed).padStart(2, "0")}</span>
-      <span className="pb-1 text-lg text-white/50">/{size}</span>
     </div>
   );
 }
@@ -186,53 +184,68 @@ function CreateRoll({ atLimit, onCancel, onMade }: { atLimit: boolean; onCancel:
     } catch (x) { setErr((x as Error).message); setBusy(false); }
   };
 
+  const pickWhen = choices.find((c) => c.id === when);
+  const sizeIdx = ROLL_SIZES.indexOf(size as (typeof ROLL_SIZES)[number]);
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5" data-testid="roll-create">
+    <form onSubmit={submit} className="rl-form" data-testid="roll-create">
+      <div className="rl-hero">
+        <h2 className="dk-serif rl-title">Load a roll</h2>
+        <FrameLcd exposed={0} size={size} />
+      </div>
       {atLimit && (
-        <p className="rounded-[12px] border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs text-white/80" data-testid="roll-limit">
-          Free hosts one roll at a time. Develop or delete the one you're hosting, or <Link href="/upgrade" className="text-amber-300 underline">go Plus</Link> to host as many as you like. Joining friends' rolls is always free.
+        <p className="rl-note dk-glass" data-testid="roll-limit">
+          Free hosts one roll at a time. Develop or delete the one you're hosting, or <Link href="/upgrade" className="rl-link">go Plus</Link> to host as many as you like. Joining friends' rolls is always free.
         </p>
       )}
-      <label className="flex flex-col gap-1.5">
-        <span className="text-xs text-white/60">Name the roll</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required placeholder="Lagos weekend, Ada's birthday…"
-          className="rounded-[10px] border border-white/15 bg-white/[0.04] px-3 py-3 text-base outline-none focus:border-amber-300" data-testid="roll-name" />
+      <label className="rl-lbl">
+        <span className="dk-eyebrow-c">Roll name</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required placeholder="Lagos weekend"
+          className="rl-name dk-glass" data-testid="roll-name" />
       </label>
 
-      <div>
-        <p className="mb-2 text-xs text-white/60">The roll's look: every frame develops through it</p>
+      <div className="rl-lbl">
+        <span className="dk-eyebrow-c">Film stock · every frame develops through it</span>
         <LookDial looks={strip.map((l) => ({ id: l.id, label: l.name, thumb: thumbFor(l.id) }))} value={look} onChange={setLook} />
-        <p className="mt-1 text-center text-sm" data-testid="roll-create-look">{lookName(look)}</p>
+        <p className="rl-look" data-testid="roll-create-look"><b>{lookName(look)}</b><span className="dk-lcd">{lookCode(lookName(look))}</span></p>
       </div>
 
-      <fieldset>
-        <legend className="mb-2 text-xs text-white/60">Exposures</legend>
-        <div className="grid grid-cols-3 gap-2">
+      <fieldset className="rl-lbl">
+        <legend className="dk-eyebrow-c">Exposures, shared by everyone</legend>
+        <div className="rl-seg" style={{ "--n": ROLL_SIZES.length, "--i": Math.max(0, sizeIdx) } as React.CSSProperties}>
+          <span className="rl-seg-i" aria-hidden />
           {ROLL_SIZES.map((n) => (
-            <button key={n} type="button" onClick={() => setSize(n)} aria-pressed={size === n}
-              className={`rounded-[10px] py-3 font-mono text-lg ${size === n ? "bg-amber-300 text-black" : "bg-white/[0.06] text-white/80"}`} data-testid={`roll-size-${n}`}>{n}</button>
+            <button key={n} type="button" onClick={() => setSize(n)} aria-pressed={size === n} data-testid={`roll-size-${n}`}>{n} exposures</button>
           ))}
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend className="mb-2 text-xs text-white/60">It develops</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {choices.map((c) => (
-            <button key={c.id} type="button" onClick={() => setWhen(c.id)} aria-pressed={when === c.id}
-              className={`flex flex-col items-start rounded-[10px] px-3 py-2.5 text-left ${when === c.id ? "bg-amber-300 text-black" : "bg-white/[0.06] text-white/85"}`} data-testid={`roll-when-${c.id}`}>
-              <b className="text-sm font-semibold">{c.label}</b>
-              <span className={`text-xs ${when === c.id ? "text-black/70" : "text-white/55"}`}>{c.sub}</span>
-            </button>
-          ))}
+      <fieldset className="rl-lbl">
+        <legend className="dk-eyebrow-c">Develops</legend>
+        <div className="rl-dev dk-glass">
+          <div className="dk-lcdp rl-dev-lcd" aria-live="polite">
+            <i>{pickWhen?.label ?? "When the host says"}</i>
+            <span className="dk-big">{pickWhen?.at ? pickWhen.sub : "ON CUE"}</span>
+          </div>
+          <div className="rl-when">
+            {choices.map((c) => (
+              <button key={c.id} type="button" onClick={() => setWhen(c.id)} aria-pressed={when === c.id} data-testid={`roll-when-${c.id}`}>
+                <b>{c.label}</b><small>{c.sub}</small>
+              </button>
+            ))}
+          </div>
         </div>
-        <p className="mt-2 text-xs text-white/50">As the host you can always develop it early.</p>
+        <p className="dk-fine">As the host you can always develop it early.</p>
       </fieldset>
 
-      {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
-      <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="flex-1 rounded-[10px] bg-white/[0.06] py-3 text-sm">Cancel</button>
-        <button type="submit" disabled={busy || !name.trim()} className="flex-[2] rounded-[10px] bg-amber-300 py-3 text-sm font-semibold text-black disabled:opacity-50" data-testid="roll-create-submit">
+      <div className="rl-private dk-glass">
+        <b>Private roll</b>
+        <span>Only people with the link can join. Nobody sees a frame, not even their own, until the roll develops.</span>
+      </div>
+
+      {err && <p role="alert" className="rl-err">{err}</p>}
+      <div className="rl-acts">
+        <button type="button" onClick={onCancel} className="rl-ghost dk-glass">Cancel</button>
+        <button type="submit" disabled={busy || !name.trim()} className="dk-btn-amber rl-go" data-testid="roll-create-submit">
           {busy ? "Loading the roll…" : "Load the roll"}
         </button>
       </div>
@@ -268,7 +281,7 @@ export function RollJoin({ code }: { code: string }) {
           <p className="font-mono text-[11px] tracking-[0.2em] text-amber-300/90">SHARED ROLL · {lookCode(lookName(inv.look))}</p>
           <h2 className="mt-2 text-2xl font-semibold">{inv.name}</h2>
           <p className="mt-1 text-sm text-white/65">{inv.host.name ? `${inv.host.name} is hosting` : "A friend is hosting"} · {lookName(inv.look)}</p>
-          <div className="mt-5 flex justify-center"><Counter exposed={inv.exposed} size={inv.size} /></div>
+          <div className="mt-5 flex justify-center"><FrameLcd exposed={inv.exposed} size={inv.size} big /></div>
           <p className="mt-2 text-xs text-white/60">{inv.members} {inv.members === 1 ? "person" : "people"} · {rollStatus({ ...inv, when: inv.when }, now)}</p>
           <p className="mx-auto mt-4 max-w-sm text-xs leading-relaxed text-white/55">
             {inv.developed
@@ -317,7 +330,7 @@ export function RollScreen({ id }: { id: string }) {
   if (!roll) return <Shell title="Shared roll" back="/rolls">{err ? <p role="alert" className="mt-10 text-center text-sm text-red-300">{err}</p> : <p className="py-16 text-center text-sm text-white/50">Loading the roll…</p>}</Shell>;
 
   return (
-    <Shell title={roll.name} back="/rolls" right={<span className="font-mono text-xs text-white/60">{roll.exposed}/{roll.size}</span>}>
+    <Shell title={roll.name} back="/rolls" right={<FrameLcd exposed={roll.exposed} size={roll.size} />}>
       {roll.developed ? <Developed roll={roll} onChange={load} /> : <Waiting roll={roll} now={now} onChange={load} />}
     </Shell>
   );
@@ -368,59 +381,52 @@ function Waiting({ roll, now, onChange }: { roll: RollDetail; now: number; onCha
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <section className="rounded-[16px] border border-white/10 bg-black p-5" data-testid="roll-waiting">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-mono text-[11px] tracking-[0.2em] text-amber-300/90">{lookName(roll.look).toUpperCase()}</p>
-            <div className="mt-3"><Counter exposed={roll.exposed} size={roll.size} /></div>
-            <p className="mt-2 text-xs text-white/60">frames exposed · {roll.mine} by you</p>
-          </div>
-          <div className="text-right">
-            <p className="text-[11px] uppercase tracking-wider text-white/45">Develops</p>
-            <p className="mt-1 font-mono text-lg text-white" data-testid="roll-countdown">{roll.when ? (roll.when > now ? countdown(roll.when - now) : "now") : "on cue"}</p>
-            <p className="text-xs text-white/50">{roll.when ? new Date(roll.when).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "when the host says"}</p>
-          </div>
+    <div className="rl-form">
+      <section className="dk-lcdp rl-wait" data-testid="roll-waiting">
+        <div className="dk-lr"><span>{lookName(roll.look)}</span><i>{roll.mine} by you</i></div>
+        <div className="dk-lr rl-wait-row">
+          <span className="rl-wait-fr"><i>FR</i> <span className="dk-big">{String(roll.exposed).padStart(2, "0")}</span><i>/{roll.size}</i></span>
+          <span className="rl-wait-dev"><i>Develops</i> <span className="dk-big" data-testid="roll-countdown">{roll.when ? (roll.when > now ? countdown(roll.when - now) : "now") : "on cue"}</span>
+            <i>{roll.when ? new Date(roll.when).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "when the host says"}</i></span>
         </div>
         {/* Undeveloped strip: one dark cell per exposure */}
-        <div className="mt-4 grid grid-cols-12 gap-[3px]" aria-hidden>
-          {Array.from({ length: roll.size }, (_, i) => (
-            <span key={i} className={`aspect-[2/3] rounded-[2px] ${i < roll.exposed ? "bg-gradient-to-b from-[#3a2214] to-[#1c120c]" : "bg-white/[0.05]"}`} />
-          ))}
+        <div className="rl-strip" style={{ "--n": Math.min(roll.size, 24) } as React.CSSProperties} aria-hidden>
+          {Array.from({ length: roll.size }, (_, i) => <span key={i} className={i < roll.exposed ? "is-on" : ""} />)}
         </div>
-        <p className="mt-3 text-xs text-white/50">Like film, nobody sees a frame until the roll develops, not even their own.</p>
+        <i>Like film, nobody sees a frame until the roll develops, not even their own.</i>
       </section>
 
-      <section className="grid grid-cols-2 gap-2">
-        <button type="button" disabled={!!busy || left <= 0} onClick={() => shoot.current?.click()} className="flex items-center justify-center gap-2 rounded-[12px] bg-amber-300 py-3.5 text-sm font-semibold text-black disabled:opacity-50" data-testid="roll-shoot">
-          <Camera className="h-5 w-5" aria-hidden /> Shoot a frame
+      <section className="rl-acts rl-acts-w">
+        <button type="button" disabled={!!busy || left <= 0} onClick={() => shoot.current?.click()} className="dk-btn-amber rl-go" data-testid="roll-shoot">
+          <Camera aria-hidden /> Shoot a frame
         </button>
-        <button type="button" disabled={!!busy || left <= 0} onClick={() => pick.current?.click()} className="flex items-center justify-center gap-2 rounded-[12px] bg-white/[0.08] py-3.5 text-sm font-medium disabled:opacity-50" data-testid="roll-add">
-          <ImagePlus className="h-5 w-5" aria-hidden /> Add photos
+        <button type="button" disabled={!!busy || left <= 0} onClick={() => pick.current?.click()} className="rl-ghost dk-glass" data-testid="roll-add">
+          <ImagePlus aria-hidden /> Add photos
         </button>
         <input ref={shoot} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void add(e.target.files)} />
         <input ref={pick} type="file" accept="image/*" multiple className="hidden" onChange={(e) => void add(e.target.files)} data-testid="roll-file" />
       </section>
-      {left <= 0 && <p className="text-center text-sm text-amber-300">The roll is full. {roll.when ? "It develops on time." : roll.host ? "Develop it when you're ready." : "The host develops it."}</p>}
-      {msg && <p role="status" className="text-center text-xs text-white/70" data-testid="roll-msg">{msg}</p>}
+      {left <= 0 && <p className="rl-full">The roll is full. {roll.when ? "It develops on time." : roll.host ? "Develop it when you're ready." : "The host develops it."}</p>}
+      {msg && <p role="status" className="dk-fine rl-msg" data-testid="roll-msg">{msg}</p>}
 
       <Invite roll={roll} />
       <People roll={roll} onChange={onChange} />
 
-      <section className="flex flex-wrap gap-2 pb-6">
+      <section className="rl-more">
         {roll.host ? (<>
-          <button type="button" disabled={!!busy || roll.exposed === 0} onClick={developNow} className="flex items-center gap-2 rounded-[10px] bg-white/[0.08] px-4 py-2.5 text-sm disabled:opacity-50" data-testid="roll-develop-now">
-            <Sparkles className="h-4 w-4 text-amber-300" aria-hidden /> Develop now
+          <button type="button" disabled={!!busy || roll.exposed === 0} onClick={developNow} className="rl-ghost dk-glass" data-testid="roll-develop-now">
+            <Sparkles aria-hidden /> Develop now
           </button>
-          <button type="button" onClick={del} className="flex items-center gap-2 rounded-[10px] px-4 py-2.5 text-sm text-red-300 hover:bg-red-400/10" data-testid="roll-delete">
-            <Trash2 className="h-4 w-4" aria-hidden /> Delete roll
+          <button type="button" onClick={del} className="rl-ghost rl-danger" data-testid="roll-delete">
+            <Trash2 aria-hidden /> Delete roll
           </button>
         </>) : (
-          <button type="button" onClick={leave} className="flex items-center gap-2 rounded-[10px] px-4 py-2.5 text-sm text-white/70 hover:bg-white/[0.06]" data-testid="roll-leave">
-            <LogOut className="h-4 w-4" aria-hidden /> Leave roll
+          <button type="button" onClick={leave} className="rl-ghost" data-testid="roll-leave">
+            <LogOut aria-hidden /> Leave roll
           </button>
         )}
       </section>
+      <p className="dk-fine">Anyone with the link can ask to join. Members can leave or remove their own frames at any time.</p>
     </div>
   );
 }
@@ -428,14 +434,13 @@ function Waiting({ roll, now, onChange }: { roll: RollDetail; now: number; onCha
 function Invite({ roll }: { roll: RollDetail }) {
   const url = inviteUrl(siteOrigin(), roll.code);
   const [copied, setCopied] = useState(false);
-  const [qr, setQr] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (!qr || !canvas.current) return;
+    if (!canvas.current) return;
     const ctx = canvas.current.getContext("2d")!;
     ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, 220, 220);
     drawQr(ctx, qrEncode(url), 10, 10, 200);
-  }, [qr, url]);
+  }, [url]);
   const share = async () => {
     const text = `Join my shared roll "${roll.name}" on Kinora. We all shoot, then it develops for everyone at once.`;
     if (navigator.share) { try { await navigator.share({ title: roll.name, text, url }); return; } catch { /* closed: fall back to copy */ } }
@@ -443,16 +448,17 @@ function Invite({ roll }: { roll: RollDetail }) {
   };
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* shown below */ } };
   return (
-    <section className="rounded-[14px] border border-white/10 bg-white/[0.03] p-4" data-testid="roll-invite-box">
-      <p className="flex items-center gap-2 text-sm font-medium"><Link2 className="h-4 w-4 text-amber-300" aria-hidden /> Invite friends</p>
-      <p className="mt-1 text-xs text-white/55">Anyone with this link can join the roll and add frames (up to 20 people).</p>
-      <p className="mt-3 truncate rounded-[8px] bg-black/50 px-3 py-2 font-mono text-xs text-white/80" data-testid="roll-invite-url">{url}</p>
-      <div className="mt-2 grid grid-cols-3 gap-2">
-        <button type="button" onClick={share} className="flex items-center justify-center gap-1.5 rounded-[10px] bg-amber-300 py-2.5 text-xs font-semibold text-black" data-testid="roll-share-link"><Share2 className="h-4 w-4" aria-hidden /> Send</button>
-        <button type="button" onClick={copy} className="flex items-center justify-center gap-1.5 rounded-[10px] bg-white/[0.08] py-2.5 text-xs" data-testid="roll-copy-link">{copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />} {copied ? "Copied" : "Copy"}</button>
-        <button type="button" onClick={() => setQr((v) => !v)} aria-pressed={qr} className="rounded-[10px] bg-white/[0.08] py-2.5 text-xs">QR code</button>
+    <section className="rl-invite" data-testid="roll-invite-box">
+      <h2 className="dk-serif rl-title">Bring your people.</h2>
+      <div className="rl-inv-card dk-glass">
+        <div className="rl-qr"><canvas ref={canvas} width={220} height={220} aria-label="QR code for the invite link" data-testid="roll-qr" /></div>
+        <span className="dk-eyebrow-c rl-qr-c">Scan to join · up to 20 people</span>
+        <div className="rl-link-row">
+          <span className="rl-url" data-testid="roll-invite-url">{url.replace(/^https?:\/\//, "")}</span>
+          <button type="button" onClick={copy} className="dk-btn-amber rl-copy" data-testid="roll-copy-link">{copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? "Copied" : "Copy link"}</button>
+        </div>
+        <button type="button" onClick={share} className="rl-ghost rl-send" data-testid="roll-share-link"><Share2 aria-hidden /> Send the invite</button>
       </div>
-      {qr && <canvas ref={canvas} width={220} height={220} className="mx-auto mt-3 block rounded-[8px]" aria-label="QR code for the invite link" data-testid="roll-qr" />}
     </section>
   );
 }
@@ -463,18 +469,18 @@ function People({ roll, onChange }: { roll: RollDetail; onChange: () => Promise<
     try { await rollsApi.removePerson(roll.id, pid); await onChange(); } catch (e) { alert((e as Error).message); }
   };
   return (
-    <section className="rounded-[14px] border border-white/10 bg-white/[0.03] p-4" data-testid="roll-people">
-      <p className="text-sm font-medium">{roll.people.length} on this roll</p>
-      <ul className="mt-2 flex flex-col gap-1.5">
+    <section className="rl-people" data-testid="roll-people">
+      <div className="rl-sec-h"><h2 className="dk-serif">On this roll</h2><span className="dk-eyebrow-c">{roll.people.length} of 20</span></div>
+      <ul>
         {roll.people.map((p, i) => {
           const label = personLabel(p, i);
           return (
-            <li key={p.id} className="flex items-center gap-2 text-sm">
-              {p.avatarUrl ? <img src={mediaUrl(p.avatarUrl)} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-xs">{label.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>}
-              <span className="min-w-0 flex-1 truncate">{label}{p.host && <span className="ml-1.5 text-xs text-amber-300">host</span>}</span>
-              <span className="font-mono text-xs text-white/55">{p.frames} {p.frames === 1 ? "frame" : "frames"}</span>
+            <li key={p.id} className="rl-person dk-glass">
+              {p.avatarUrl ? <img src={mediaUrl(p.avatarUrl)} alt="" /> : <span className="rl-av" aria-hidden>{label.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>}
+              <span className="rl-person-t"><b>{label}</b><small>{p.host ? "Started the roll" : "On the roll"}</small></span>
+              <span className="dk-lcd" aria-label={`${p.frames} ${p.frames === 1 ? "frame" : "frames"}`}><i>FR</i><b>{String(p.frames).padStart(2, "0")}</b></span>
               {roll.host && !p.me && (
-                <button type="button" onClick={() => remove(p.id, label)} aria-label={`Remove ${label}`} className="flex h-8 w-8 items-center justify-center rounded-full text-white/50 hover:bg-white/10"><X className="h-4 w-4" /></button>
+                <button type="button" onClick={() => remove(p.id, label)} aria-label={`Remove ${label}`} className="rl-x"><X aria-hidden /></button>
               )}
             </li>
           );
