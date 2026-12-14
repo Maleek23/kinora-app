@@ -1,7 +1,7 @@
 /**
  * A trip, made to share: a route card (4:5) and a vertical trip film (9:16).
- * The route is drawn as a diagram from the places' own coordinates (no map
- * tiles), so both are made entirely on this device and include only what the
+ * The route is drawn over Natural Earth land shapes bundled with the app (no
+ * map tiles, no map service), so both are made entirely on this device and include only what the
  * person chooses to share: the places' names and the frames they picked.
  */
 import type { GalleryItem } from "@/lib/lab/gallery";
@@ -9,8 +9,9 @@ import { renderFrame } from "@/lib/lab/rollreveal";
 import { pickCodec } from "@/lib/lab/beforeafter";
 import { isVideo } from "@/lib/lab/video";
 import { km, type Place, type Trip } from "./build";
+import { drawLand, loadLand, mercXY, toCanvas, RAD, type MercView } from "./land";
 
-const INK = "#FFF7EE", AMBER = "#FF9A3C", DIM = "rgba(255,247,238,0.55)", BG = "#0E0B09", PANEL = "#17110D";
+const INK = "#FFF7EE", AMBER = "#FF9A3C", DIM = "rgba(255,247,238,0.55)", BG = "#0E0B09";
 const cssFont = (v: string, fallback: string) => {
   try { return getComputedStyle(document.documentElement).getPropertyValue(v).trim() || fallback; } catch { return fallback; }
 };
@@ -41,17 +42,41 @@ const range = (t: Trip) => (t.start === t.end ? shortDate(t.start, { day: "numer
 interface Box { x: number; y: number; w: number; h: number }
 const merc = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI) / 360));
 
-/** Screen positions for the places, fitted into the box with its aspect kept. */
-function project(ps: Place[], b: Box, pad = 70): { x: number; y: number }[] {
-  if (!ps.length) return [];
-  const xs = ps.map((p) => p.lng), ys = ps.map((p) => merc(p.lat));
+/** Screen positions for the places, fitted into the box with its aspect kept, and the view that puts them there. */
+function project(ps: Place[], b: Box, pad = 70): { pts: { x: number; y: number }[]; view: MercView } {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, clip = { x: b.x, y: b.y, w: b.w, h: b.h };
+  if (!ps.length) return { pts: [], view: { mx: 0, my: 0.6, k: b.w / 6.4, ox: cx, oy: cy, clip } };
+  const ms = ps.map(mercXY), xs = ms.map((m) => m.x), ys = ms.map((m) => m.y);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const sx = (x1 - x0) * (Math.PI / 180), sy = y1 - y0;
-  const span = Math.max(sx, sy, 1e-5);
-  const k = Math.min((b.w - pad * 2) / Math.max(sx, span * 0.3), (b.h - pad * 2) / Math.max(sy, span * 0.3));
-  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-  const mx = ((x0 + x1) / 2) * (Math.PI / 180), my = (y0 + y1) / 2;
-  return ps.map((p) => ({ x: cx + (p.lng * (Math.PI / 180) - mx) * k, y: cy - (merc(p.lat) - my) * k }));
+  const sx = x1 - x0, sy = y1 - y0, span = Math.max(sx, sy, 1e-5);
+  let k = Math.min((b.w - pad * 2) / Math.max(sx, span * 0.3), (b.h - pad * 2) / Math.max(sy, span * 0.3));
+  // never closer than about half a degree across, so there's coast and land around a one-city trip
+  k = Math.min(k, b.w / (0.5 * RAD));
+  const view: MercView = { mx: (x0 + x1) / 2, my: (y0 + y1) / 2, k, ox: cx, oy: cy, clip };
+  return { pts: ms.map((m) => toCanvas(view, m)), view };
+}
+
+const SEA = "#0D1315", LAND = "#3A3029", COAST = "rgba(255,200,150,0.3)";
+
+/** A small locator in the panel's corner: the country or region, with the route's area marked. For trips that fit in a few degrees. */
+function drawLocator(ctx: CanvasRenderingContext2D, main: MercView, b: Box) {
+  const spanDeg = main.clip.w / main.k / RAD;
+  if (spanDeg > 6) return;
+  const w = Math.round(b.w * 0.3), h = Math.round(w * 0.82), x = b.x + b.w - w - 22, y = b.y + 22;
+  const v: MercView = { mx: main.mx, my: main.my, k: w / (24 * RAD), ox: x + w / 2, oy: y + h / 2, clip: { x, y, w, h } };
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 18); ctx.clip();
+  ctx.fillStyle = SEA; ctx.fillRect(x, y, w, h);
+  drawLand(ctx, v, "#4A3D33", COAST, 1);
+  // the main panel's area
+  const tl = toCanvas(v, { x: main.mx - (main.clip.w / 2) / main.k, y: main.my + (main.clip.h / 2) / main.k });
+  const br = toCanvas(v, { x: main.mx + (main.clip.w / 2) / main.k, y: main.my - (main.clip.h / 2) / main.k });
+  const rw = br.x - tl.x, rh = br.y - tl.y;
+  ctx.strokeStyle = AMBER; ctx.lineWidth = 3;
+  if (rw > 14) { ctx.strokeRect(tl.x, tl.y, rw, rh); }
+  else { ctx.fillStyle = AMBER; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, 7, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, 15, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.restore();
+  ctx.strokeStyle = "rgba(255,247,238,0.35)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, y, w, h, 18); ctx.stroke();
 }
 
 /**
@@ -61,11 +86,13 @@ function project(ps: Place[], b: Box, pad = 70): { x: number; y: number }[] {
 function drawRoute(ctx: CanvasRenderingContext2D, t: Trip, b: Box, progress = 1, focus?: string) {
   ctx.save();
   ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 36); ctx.clip();
-  ctx.fillStyle = PANEL; ctx.fillRect(b.x, b.y, b.w, b.h);
-  ctx.fillStyle = "rgba(255,247,238,0.07)";
+  ctx.fillStyle = SEA; ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = "rgba(255,247,238,0.06)";
   for (let gx = b.x + 24; gx < b.x + b.w; gx += 36) for (let gy = b.y + 24; gy < b.y + b.h; gy += 36) ctx.fillRect(gx, gy, 2, 2);
 
-  const pts = project(t.places, b);
+  const { pts, view } = project(t.places, b);
+  drawLand(ctx, view, LAND, COAST, 2);
+  drawLocator(ctx, view, b);
   // the path, drawn segment by segment up to `progress`
   const segs = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
   const total = segs.reduce((s, v) => s + v, 0) || 1;
@@ -142,6 +169,7 @@ export interface TripFrame { id: string; canvas: HTMLCanvasElement; place: Place
 
 /** Up to `max` photos spread over the trip, each through its own edit. */
 export async function renderTrip(t: Trip, items: Map<string, GalleryItem>, codeOf: (it: GalleryItem) => string | null, max = 24, onProgress?: (f: number) => void, edge = 1100): Promise<TripFrame[]> {
+  await loadLand();
   const order = t.places.flatMap((p) => p.ids.map((id) => ({ id, p }))).filter(({ id }) => { const it = items.get(id); return it && !isVideo(it.blob); });
   const pick = order.length <= max ? order : Array.from({ length: max }, (_, i) => order[Math.round((i * (order.length - 1)) / (max - 1))]);
   const out: TripFrame[] = [];
