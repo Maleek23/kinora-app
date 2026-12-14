@@ -24,21 +24,23 @@ export const AtlasMap = forwardRef<TripMapHandle, {
   maxFitK?: number;
   /** When zoomed in to a few degrees, a small map of the country in the corner with the view marked, named by this. */
   locator?: string | boolean;
-}>(function AtlasMap({ points, active, onPin, label, route = true, fitLabel = "Fit trip", fitIdx = null, pad = { top: 46, bottom: 62, left: 40, right: 52 }, cityLabels, animate = true, maxFitK = 60000, locator = false }, ref) {
+  /** How far down the locator sits (px), to clear controls laid over the map. */
+  locatorTop?: number;
+}>(function AtlasMap({ points, active, onPin, label, route = true, fitLabel = "Fit trip", fitIdx = null, pad = { top: 46, bottom: 62, left: 40, right: 52 }, cityLabels, animate = true, maxFitK = 60000, locator = false, locatorTop = 10 }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const pins = useRef<(HTMLButtonElement | null)[]>([]);
   const view = useRef({ k: 400, cx: 0, cy: 0.6, w: 300, h: 200, dpr: 1, prog: animate && !prefersReducedMotion() ? 0 : 1 });
   const raf = useRef(0), tw = useRef(0);
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
-  const latest = useRef({ points, active, route, cityLabels, locator }); latest.current = { points, active, route, cityLabels, locator };
+  const latest = useRef({ points, active, route, cityLabels, locator, locatorTop }); latest.current = { points, active, route, cityLabels, locator, locatorTop };
 
   const toScreen = (m: { x: number; y: number }) => { const v = view.current; return { x: (m.x - v.cx) * v.k + v.w / 2, y: (v.cy - m.y) * v.k + v.h / 2 }; };
   const fromScreen = (x: number, y: number) => { const v = view.current; return { x: (x - v.w / 2) / v.k + v.cx, y: v.cy - (y - v.h / 2) / v.k }; };
 
   const paint = () => {
     const c = cv.current?.getContext("2d"), el = host.current; if (!c || !el) return;
-    const v = view.current, { w, h } = v, { points: pts, active: act, route: rt, cityLabels: labs, locator: loc } = latest.current;
+    const v = view.current, { w, h } = v, { points: pts, active: act, route: rt, cityLabels: labs, locator: loc, locatorTop: locTop } = latest.current;
     const cs = getComputedStyle(el), col = (n: string, f: string) => cs.getPropertyValue(n).trim() || f;
     c.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
     c.fillStyle = col("--dk-map-sea", "#0D1315"); c.fillRect(0, 0, w, h);
@@ -68,7 +70,7 @@ export const AtlasMap = forwardRef<TripMapHandle, {
     }
     // the locator: the country around the view, with the view marked
     if (loc && w / v.k / RAD < 8) {
-      const lw = Math.min(118, Math.round(w * 0.3)), lh = Math.round(lw * 0.8), lx = 10, ly = 10;
+      const lw = Math.min(118, Math.round(w * 0.3)), lh = Math.round(lw * 0.8), lx = 10, ly = locTop;
       const lk = lw / (26 * RAD);
       c.save(); c.beginPath(); c.roundRect(lx, ly, lw, lh, 12); c.clip();
       c.fillStyle = col("--dk-map-sea", "#0D1315"); c.fillRect(lx, ly, lw, lh);
