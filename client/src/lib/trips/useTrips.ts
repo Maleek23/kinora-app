@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { gallery, type GalleryItem } from "@/lib/lab/gallery";
 import { readSourceInfo } from "@/lib/lab/meta";
-import { buildTrips, buildZoneTrips, homeOffsets, nearestCity, placeTrip, type Trip, type TripPhoto } from "./build";
-import { namedPlaces, tripPins } from "./names";
+import { buildManualTrip, buildTrips, buildZoneTrips, homeOffsets, nearestCity, placeTrip, type Trip, type TripPhoto } from "./build";
+import { madeTrips, namedPlaces, tripPins } from "./names";
 
 /**
  * Trips for this device's photos. Photos imported before Trips existed are
@@ -30,7 +30,15 @@ async function assemble(all: GalleryItem[]) {
     const city = names[t.id] ?? (first ? (() => { const c = nearestCity(first, CITIES, 200); return c ? { ...c } : null; })() : null);
     return city ? { ...placeTrip(t, city, p), zone: t.zone } : t;
   });
-  const trips = [...buildTrips(photos, CITIES), ...zoneTrips].sort((a, b) => b.start.localeCompare(a.start));
+  // Trips the person made from picked photos (Library → Select → Make a trip)
+  const byId = new Map(all.map((i) => [i.id, i]));
+  const made = madeTrips().map((m) => {
+    const its = m.ids.map((id) => byId.get(id)).filter(Boolean) as GalleryItem[];
+    const loc = its.filter((i) => i.info?.at && typeof i.info.lat === "number" && typeof i.info.lng === "number").map((i) => ({ id: i.id, at: i.info!.at!, tz: i.info!.tz, lat: i.info!.lat!, lng: i.info!.lng! }));
+    const dated = its.map((i) => ({ id: i.id, at: i.info?.at ?? new Date(i.created).toISOString().slice(0, 19) }));
+    return buildManualTrip(m.id, m.title, loc, dated, CITIES);
+  }).filter(Boolean) as Trip[];
+  const trips = [...made, ...buildTrips(photos, CITIES), ...zoneTrips].sort((a, b) => b.start.localeCompare(a.start));
   return { trips, items: new Map(all.map((i) => [i.id, i])), located: photos.length };
 }
 

@@ -42,3 +42,27 @@ export function pinTripDay(tripId: string, day: string, spot: { lat: number; lng
   try { localStorage.setItem(PINS, JSON.stringify(all)); } catch { /* private mode */ }
   window.dispatchEvent(new Event("kinora:trips-changed"));
 }
+
+// ---------------------------------------------------------------- trips people made
+
+const MADE = "kinora.trips.made.v1";
+export interface MadeTrip { id: string; title: string; ids: string[]; created: number }
+
+export function madeTrips(): MadeTrip[] {
+  try { return JSON.parse(localStorage.getItem(MADE) || "[]") as MadeTrip[]; } catch { return []; }
+}
+
+/** Save a trip from picked photos; returns its id. */
+export function makeTrip(title: string, ids: string[]): string {
+  const id = `m-${Date.now().toString(36)}`;
+  const all = madeTrips();
+  all.unshift({ id, title: title.trim().slice(0, 60), ids: [...new Set(ids)], created: Date.now() });
+  try { localStorage.setItem(MADE, JSON.stringify(all)); } catch { /* private mode: lasts for this visit */ }
+  window.dispatchEvent(new Event("kinora:trips-changed"));
+  return id;
+}
+
+export function deleteMadeTrip(id: string) {
+  try { localStorage.setItem(MADE, JSON.stringify(madeTrips().filter((t) => t.id !== id))); } catch { /* private mode */ }
+  window.dispatchEvent(new Event("kinora:trips-changed"));
+}

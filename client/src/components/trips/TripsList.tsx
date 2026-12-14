@@ -1,11 +1,20 @@
 import { useEffect, useMemo } from "react";
-import { Link } from "wouter";
-import { MapPin } from "lucide-react";
+import { Link, useLocation } from "wouter";
+import { ChevronRight, Map as MapIcon, MapPin } from "lucide-react";
 import { fmtRange, useTrips } from "@/lib/trips/useTrips";
+import { AtlasMap } from "./AtlasMap";
 
 /** Library → Trips: every trip Kinora found in this device's photos. */
 export function TripsList() {
   const { trips, items, scanned, total, located } = useTrips();
+  const [, navigate] = useLocation();
+  // One pin per trip, named by its country, on the illustrated map
+  const pins = useMemo(() => (trips ?? []).filter((t) => t.places.length).map((t) => {
+    const n = t.places.length, cs = new Map<string, number>();
+    for (const p of t.places) if (p.country) cs.set(p.country, (cs.get(p.country) ?? 0) + 1);
+    const country = [...cs.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return { id: t.id, lat: t.places.reduce((s, p) => s + p.lat, 0) / n, lng: t.places.reduce((s, p) => s + p.lng, 0) / n, label: country || t.title, aria: `Open ${t.title}` };
+  }), [trips]);
   const covers = useMemo(() => (trips ?? []).map((t) => {
     const it = items.get(t.ids[Math.floor(t.ids.length / 2)]) ?? items.get(t.ids[0]);
     return it ? URL.createObjectURL(it.blob) : "";
@@ -21,6 +30,17 @@ export function TripsList() {
           Reading dates and places on this device
         </p>
       )}
+      {pins.length > 0 && (
+        <div className="trl-atlas" data-testid="library-trips-map">
+          <AtlasMap points={pins} active={-1} route={false} label="Map of your trips" fitLabel="Fit all" maxFitK={2500}
+            pad={{ top: 40, bottom: 60, left: 60, right: 70 }} animate={false} onPin={(i) => navigate(`/trip/${encodeURIComponent(pins[i].id)}`)} />
+        </div>
+      )}
+      <Link href="/map" className="trl-map dk-glass" data-testid="library-photo-map">
+        <span className="trl-map-ic"><MapIcon aria-hidden /></span>
+        <span><b>Photo map</b><small>{located ? `${located} ${located === 1 ? "photo" : "photos"} with a place, as pins on the map` : "Every photo with a place, as pins on the map"}</small></span>
+        <ChevronRight aria-hidden />
+      </Link>
       {trips === null ? (
         <div className="trl-list" aria-busy="true">{[0, 1].map((k) => <span key={k} className="trl-card trl-ph dk-glass" />)}</div>
       ) : trips.length === 0 ? (
