@@ -12,6 +12,8 @@ import { nameTripPlace, pinTripDay, searchCities, tripPins } from "@/lib/trips/n
 import { Crosshair } from "lucide-react";
 import type { City } from "@/lib/trips/cities";
 import { TripMap, type TripMapHandle } from "@/components/trips/TripMap";
+import { AtlasMap } from "@/components/trips/AtlasMap";
+import { CITIES } from "@/lib/trips/cities";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { useLookThumbs, type SourcePixels } from "@/pages/lab/develop/thumbs";
 import { codeFor } from "@/pages/user/LibraryHub";
@@ -40,6 +42,8 @@ export default function TripPage({ tripId }: { tripId: string }) {
   // Pinning the exact spot for one day (trips found from time zones)
   const [picking, setPicking] = useState<string | null>(null);
   const map = useRef<TripMapHandle>(null);
+  // The illustrated map shows the country (Japan, the Baltic); the street map shows exact spots and is where a spot is pinned
+  const [streets, setStreets] = useState(false);
   const cards = useRef<(HTMLElement | null)[]>([]);
 
   useEffect(() => { if (trip) document.title = `${trip.title} · Kinora`; }, [trip]);
@@ -54,6 +58,20 @@ export default function TripPage({ tripId }: { tripId: string }) {
     return m;
   }, [shown, items]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+
+  // place names for the illustrated map: known cities around the trip
+  const labels = useMemo(() => {
+    if (!trip?.places.length) return [];
+    const la = trip.places.map((p) => p.lat), lo = trip.places.map((p) => p.lng);
+    const [a, b, c, d] = [Math.min(...la) - 3, Math.max(...la) + 3, Math.min(...lo) - 4, Math.max(...lo) + 4];
+    return CITIES.filter((ct) => ct.lat > a && ct.lat < b && ct.lng > c && ct.lng < d);
+  }, [trip]);
+
+  const country = useMemo(() => {
+    const cs = new Map<string, number>();
+    for (const p of trip?.places ?? []) if (p.country) cs.set(p.country, (cs.get(p.country) ?? 0) + 1);
+    return cs.size === 1 ? [...cs.keys()][0] : "";
+  }, [trip]);
 
   const back = () => (history.length > 1 ? history.back() : navigate("/library?s=trips"));
 
@@ -89,10 +107,21 @@ export default function TripPage({ tripId }: { tripId: string }) {
         {trip.zone && <WherePrompt trip={trip} />}
 
         {trip.places.length > 0 && <>
-        <div className="tp-map">
-          <TripMap ref={map} points={points} active={shown.findIndex(({ i }) => i === active)} label={`Map of ${trip.title}`}
-            onPin={(k) => pick(shown[k].i)}
-            onPick={picking ? (ll) => { pinTripDay(trip.id, picking, ll); setPicking(null); } : undefined} />
+        <div className="tp-map" data-mode={streets || picking ? "streets" : "atlas"}>
+          {streets || picking ? (
+            <TripMap ref={map} points={points} active={shown.findIndex(({ i }) => i === active)} label={`Street map of ${trip.title}`}
+              onPin={(k) => pick(shown[k].i)}
+              onPick={picking ? (ll) => { pinTripDay(trip.id, picking, ll); setPicking(null); } : undefined} />
+          ) : (
+            <AtlasMap ref={map} points={points} active={shown.findIndex(({ i }) => i === active)} label={`Map of ${trip.title}`}
+              cityLabels={labels} locator={country || true} onPin={(k) => pick(shown[k].i)} />
+          )}
+          {!picking && (
+            <div className="tp-mapmode" role="radiogroup" aria-label="Map style" data-testid="trip-mapmode">
+              <button type="button" role="radio" aria-checked={!streets} onClick={() => { setStreets(false); haptic("select"); }}>Map</button>
+              <button type="button" role="radio" aria-checked={streets} onClick={() => { setStreets(true); haptic("select"); }}>Streets</button>
+            </div>
+          )}
         </div>
 
         <div className="tp-days" role="radiogroup" aria-label="Day" data-testid="trip-days">

@@ -6,6 +6,7 @@ import { nearestCity } from "@/lib/trips/build";
 import type { City } from "@/lib/trips/cities";
 import type { GalleryItem } from "@/lib/lab/gallery";
 import { TripMap, type TripMapHandle } from "@/components/trips/TripMap";
+import { AtlasMap } from "@/components/trips/AtlasMap";
 import { codeFor } from "@/pages/user/LibraryHub";
 import { haptic } from "@/lib/motion";
 
@@ -59,6 +60,8 @@ export default function PhotoMapPage() {
   const [active, setActive] = useState(-1);
   const [cities, setCities] = useState<City[] | null>(null);
   const map = useRef<TripMapHandle>(null);
+  // The illustrated map fits every continent on a phone; the street map is for one place at a time
+  const [streets, setStreets] = useState(false);
 
   useEffect(() => { document.title = "Photo map · Kinora"; import("@/lib/trips/cities").then((m) => setCities(m.CITIES)); }, []);
   useEffect(() => {
@@ -93,7 +96,7 @@ export default function PhotoMapPage() {
   }, [spots, cities]);
   const wide = spots.length > 1 && Math.max(...spots.map((s) => s.lng)) - Math.min(...spots.map((s) => s.lng)) > 100;
   const [group, setGroup] = useState<string | null>(null);
-  const cur = group === "all" ? null : groups.find((g) => g.name === group) ?? (wide && group === null ? groups[0] : null);
+  const cur = group === "all" ? null : groups.find((g) => g.name === group) ?? (streets && wide && group === null ? groups[0] : null);
   const fitIdx = cur?.idx ?? null;
 
   const sel = spots[active];
@@ -106,14 +109,23 @@ export default function PhotoMapPage() {
   return (
     <div className="pm" data-testid="photo-map">
       <div className="pm-map">
-        <TripMap ref={map} points={points} active={active} route={false} fitIdx={fitIdx} pad={PAD} fitLabel={cur ? `Fit ${cur.name}` : "Fit all"} label="Map of your photos"
-          onPin={(i) => { setActive(i); map.current?.focus(i); }} />
+        {streets ? (
+          <TripMap ref={map} points={points} active={active} route={false} fitIdx={fitIdx} pad={PAD} fitLabel={cur ? `Fit ${cur.name}` : "Fit all"} label="Street map of your photos"
+            onPin={(i) => { setActive(i); map.current?.focus(i); }} />
+        ) : (
+          <AtlasMap ref={map} points={points} active={active} route={false} fitIdx={fitIdx} pad={PAD} fitLabel={cur ? `Fit ${cur.name}` : "Fit all"} label="Map of your photos"
+            animate={false} onPin={(i) => { setActive(i); map.current?.focus(i); }} />
+        )}
       </div>
       <div className="pm-top">
         <button type="button" className="dk-ibtn dk-glass" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : navigate("/library?s=trips"))}><ArrowLeft aria-hidden /></button>
         <span className="pm-title dk-glass">
           <b>Photo map</b>
           <small>{reading ? `Reading places · ${scanned}/${total}` : `${located} ${located === 1 ? "photo" : "photos"} · ${spots.length} ${spots.length === 1 ? "spot" : "spots"}${trips?.length ? ` · ${trips.length} ${trips.length === 1 ? "trip" : "trips"}` : ""}`}</small>
+        </span>
+        <span className="pm-mode tp-mapmode" role="radiogroup" aria-label="Map style" data-testid="photo-map-mode">
+          <button type="button" role="radio" aria-checked={!streets} onClick={() => { setStreets(false); haptic("select"); }}>Map</button>
+          <button type="button" role="radio" aria-checked={streets} onClick={() => { setStreets(true); haptic("select"); }}>Streets</button>
         </span>
       </div>
 
