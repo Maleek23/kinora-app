@@ -114,7 +114,7 @@ export default function PhotoMapPage() {
             onPin={(i) => { setActive(i); map.current?.focus(i); }} />
         ) : (
           <AtlasMap ref={map} points={points} active={active} route={false} fitIdx={fitIdx} pad={PAD} fitLabel={cur ? `Fit ${cur.name}` : "Fit all"} label="Map of your photos"
-            animate={false} onPin={(i) => { setActive(i); map.current?.focus(i); }} />
+            animate={false} locator locatorTop={74} onPin={(i) => { setActive(i); map.current?.focus(i); }} />
         )}
       </div>
       <div className="pm-top">
