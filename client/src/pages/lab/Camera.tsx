@@ -86,7 +86,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const rendererRef = useRef<LabRenderer | null>(null);
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [look, setLook] = useState(DEFAULT_PARAMS.look);
-  const [section, setSection] = useState<LookFilter>("All");
+  const [section, setSection] = useState<LookFilter>("For you");
   // Hidden looks stay out of the viewfinder dial, favourites first; each shows a photo through the look
   const { strip, thumbFor } = useCameraLookStrip(section);
   const [liveLook, setLiveLook] = useState(true);

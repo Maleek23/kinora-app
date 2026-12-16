@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { goBack } from "@/lib/nav-history";
-import { FILM_SECTIONS, SectionChips, looksFor, surpriseStyle, type LookFilter } from "./SectionChips";
+import { FILM_SECTIONS, SectionChips, looksFor, startSection, surpriseStyle, type LookFilter } from "./SectionChips";
+import { startParams } from "@/lib/firstrun";
 import { TickWheel, signed, type WheelSpec } from "./develop/TickWheel";
 import { FilmShelf } from "./develop/FilmShelf";
 import { ExportScreen } from "./develop/ExportScreen";
@@ -225,7 +226,7 @@ export default function Lab({ inShell = false }: { inShell?: boolean } = {}) {
   }, [focused]);
 
   const [importMsg, setImportMsg] = useState<string | null>(null);
-  const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = DEFAULT_PARAMS, replaceNav = false, opts: CaptureOpts = {}) => {
+  const addFiles = useCallback(async (files: File[] | Blob[], names?: string[], params: LabParams = startParams(), replaceNav = false, opts: CaptureOpts = {}) => {
     const now = Date.now();
     const added: GalleryItem[] = [];
     setImportMsg(null);
@@ -533,7 +534,7 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
   params: LabParams; setParams: (p: Partial<LabParams>) => void; custom: CustomLut | null; thumbSrc: SourcePixels | null;
 }) {
   const currentLook = LOOKS.find(l => l.id === params.look);
-  const [section, setSection] = useState<LookFilter>(currentLook && sectionOf(currentLook) !== "Signature" ? sectionOf(currentLook) : "All");
+  const [section, setSection] = useState<LookFilter>(() => startSection(currentLook));
   const lookPrefs = useLookPrefs();
   const looks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
@@ -552,6 +553,7 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
     strip.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView({ inline: "center", block: "nearest" });
   }, [section]);
   const sections: { id: LookFilter; label: string; n: number }[] = [
+    { id: "For you" as LookFilter, label: "For you", n: looksFor("For you").length },
     { id: "All" as LookFilter, label: "All", n: LOOKS.length },
     { id: "Film" as LookFilter, label: "Film", n: looksFor("Film").length },
     ...LOOK_SECTIONS.filter(s => !FILM_SECTIONS.includes(s)).map(s => ({ id: s as LookFilter, label: s, n: looksFor(s).length })),
@@ -1591,7 +1593,7 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
   // Show the section holding the current look; the chips switch sections.
   const currentLook = LOOKS.find(l => l.id === params.look);
-  const [section, setSection] = useState<LookFilter>(currentLook && sectionOf(currentLook) !== "Signature" ? sectionOf(currentLook) : "All");
+  const [section, setSection] = useState<LookFilter>(() => startSection(currentLook));
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [saving, setSaving] = useState(false);
   const [learning, setLearning] = useState(false);
