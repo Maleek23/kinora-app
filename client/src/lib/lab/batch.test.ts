@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_PARAMS, LOOKS, type LabParams } from "./pipeline";
-import { editOnly, pastePatch, withLook, type CopiedEdit } from "./batch";
+import { batchManifest, batchPhotoFileName, editOnly, exportLookName, pastePatch, withLook, type CopiedEdit } from "./batch";
 import type { SavedLook } from "./gallery";
 
 const photo = (p: Partial<LabParams>) => ({ ...DEFAULT_PARAMS, ...p }) as LabParams;
@@ -38,4 +38,25 @@ test("a saved look brings its grade and LUT, never its own crop", () => {
   assert.equal(r.params.look, "film-160s"); assert.equal(r.params.saturation, -0.2);
   assert.equal(r.params.aspect, "1:1"); assert.equal(r.params.straighten, undefined);
   assert.equal(r.custom?.title, "t");
+});
+
+test("a batch output is named for the look it was graded with", () => {
+  assert.equal(batchPhotoFileName("IMG_1234.jpg", "P-400 Portrait", "", "jpg"), "IMG_1234_P-400_Portrait_kinora.jpg");
+  assert.equal(batchPhotoFileName("IMG 5.HEIC", "N-500T Night Cine", "_2048px", "jpg"), "IMG_5_N-500T_Night_Cine_kinora_2048px.jpg");
+});
+
+test("the export look name follows Develop: built-in name, else the custom LUT's title", () => {
+  assert.equal(exportLookName(photo({ look: "film-p400" }), null), "P-400 Portrait");
+  assert.equal(exportLookName(photo({ look: "custom" }), { size: 2, data: new Float32Array(24), title: "My Imported LUT" }), "My Imported LUT");
+  assert.equal(exportLookName(photo({ look: "custom" }), null), "Custom");
+});
+
+test("the batch manifest names each file's look and recipe, and omits a recipe it doesn't have", () => {
+  const m = batchManifest([
+    { file: "IMG_1234_P-400_Portrait_kinora.jpg", original: "IMG_1234.jpg", look: "P-400 Portrait", recipe: "KNR1-ABC" },
+    { file: "IMG_5_My_Imported_LUT_kinora.jpg", original: "IMG 5.HEIC", look: "My Imported LUT", recipe: null },
+  ], new Date("2026-12-16T12:00:00Z"));
+  assert.match(m, /Kinora batch export — 2026-12-16/);
+  assert.match(m, /IMG_1234_P-400_Portrait_kinora\.jpg — from IMG_1234\.jpg — look: P-400 Portrait — recipe: KNR1-ABC/);
+  assert.match(m, /IMG_5_My_Imported_LUT_kinora\.jpg — from IMG 5\.HEIC — look: My Imported LUT\n/);
 });

@@ -5,7 +5,8 @@
  * reading and date: only the look and grade travel.
  */
 import { DEFAULT_PARAMS, LOOKS, bakeLut, bakeHeadLut, cropRect, needsHeadLut, orientFor, pickLook, type CustomLut, type LabParams } from "./pipeline";
-import { PHOTO_KEYS, recipePatch } from "./recipecode";
+import { PHOTO_KEYS, encodeRecipe, recipePatch } from "./recipecode";
+import { slug } from "./looklib";
 import { gallery, type GalleryItem, type SavedLook } from "./gallery";
 import { estimateSceneKelvin } from "./filmbalance";
 import { SkinMeter, skinSettings, sourceLut } from "./skin";
@@ -117,6 +118,25 @@ export async function effectiveParams(it: GalleryItem): Promise<LabParams> {
 
 export interface BatchExportProgress { index: number; total: number; name: string; fraction: number }
 
+/** The display name of the look a photo's edit uses — the same rule Develop's export name follows. */
+export function exportLookName(params: Pick<LabParams, "look">, custom: CustomLut | null): string {
+  return LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "Custom";
+}
+
+/** A batch output's file name: the photo's own name, then the look it was graded with, so a pile of exports stays tellable apart. */
+export function batchPhotoFileName(originalName: string, lookName: string, suffix: string, ext: string): string {
+  const base = (originalName.replace(/\.[^.]+$/, "") || "kinora").replace(/[^\w-]+/g, "_").slice(0, 60);
+  return `${base}_${slug(lookName)}_kinora${suffix}.${ext}`;
+}
+
+export interface BatchManifestEntry { file: string; original: string; look: string; recipe: string | null }
+
+/** The manifest that travels with a multi-photo batch: one line per file, naming the look (and recipe code, when the edit has one) behind it. */
+export function batchManifest(entries: BatchManifestEntry[], date: Date): string {
+  const lines = entries.map(e => `${e.file} — from ${e.original} — look: ${e.look}${e.recipe ? ` — recipe: ${e.recipe}` : ""}`);
+  return [`Kinora batch export — ${date.toISOString().slice(0, 10)}`, `${entries.length} photo${entries.length === 1 ? "" : "s"}`, "", ...lines, ""].join("\n");
+}
+
 /**
  * Render each photo full size with its own edit, crop and texture (the same
  * engine and tiles as a single export), in the saved size and format.
@@ -125,6 +145,7 @@ export interface BatchExportProgress { index: number; total: number; name: strin
 export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExportProgress) => void, choice: PhotoChoice = loadPhotoChoice(), signal?: AbortSignal): Promise<{ files: File[]; skipped: string[] }> {
   const photos = items.filter(i => i.blob.type.startsWith("image/"));
   const files: File[] = [], skipped: string[] = items.filter(i => !i.blob.type.startsWith("image/")).map(i => i.name);
+  const manifest: BatchManifestEntry[] = [];
   const info = FORMAT_INFO[choice.format];
   for (let i = 0; i < photos.length; i++) {
     if (signal?.aborted) break;
@@ -141,12 +162,17 @@ export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExpo
         cropFor: (w, h) => cropRect(eff, w, h),
         onProgress: f => onProgress({ index: i, total: photos.length, name: it.name, fraction: f }),
       }, choice);
-      const base = (it.name.replace(/\.[^.]+$/, "") || "kinora").replace(/[^\w-]+/g, "_").slice(0, 60);
-      files.push(new File([res.blob], `${base}_kinora${fileSuffix(choice)}.${res.ext}`, { type: info.mime }));
+      const lookName = exportLookName(eff, custom);
+      const fileName = batchPhotoFileName(it.name, lookName, fileSuffix(choice), res.ext);
+      files.push(new File([res.blob], fileName, { type: info.mime }));
+      let recipe: string | null = null;
+      try { recipe = LOOKS.some(l => l.id === eff.look) ? encodeRecipe(eff) : null; } catch { recipe = null; }
+      manifest.push({ file: fileName, original: it.name, look: lookName, recipe });
     } catch {
       skipped.push(it.name);
     }
   }
+  if (manifest.length > 1) files.push(new File([batchManifest(manifest, new Date())], "kinora_batch_manifest.txt", { type: "text/plain" }));
   return { files, skipped };
 }
 
