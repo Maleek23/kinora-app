@@ -44,8 +44,11 @@ export function ExportScreen({
 }) {
   const { user } = useAuth();
   const tier = normalizeTier(user?.tier);
-  const [t, setT] = useState(() => defaultExportTarget());
-  const [foot, setFoot] = useState<"normal" | "log">(() => (TARGETS[defaultExportTarget()].log === true ? "log" : "normal"));
+  // Opens on saving the edit itself (the photo or video); the LUT for the person's editor is one tap away
+  const PHOTO = TARGETS.findIndex(x => x.id === "photo");
+  const lutDefault = defaultExportTarget();
+  const [t, setT] = useState(PHOTO);
+  const [foot, setFoot] = useState<"normal" | "log">("normal");
   const [grid, setGrid] = useState(33);
   const [format, setFormat] = useState<"cube" | "3dl">("cube");
   const [logSpace, setLogSpace] = useState(() => {
@@ -113,7 +116,7 @@ export function ExportScreen({
     : `${({ 17: "SMALL GRID", 32: "PROFILE GRID", 33: "STANDARD GRID", 65: "FINE GRID" } as Record<number, string>)[job.kind === "lut" || job.kind === "log" ? job.size : 33]} · ${job.kind === "finished" ? "" : job.size}³`;
   const buttonText = busy
     ? (job.kind === "lut" ? "Writing…" : `${finished ? (video ? "Rendering" : "Rendering") : "Baking"} ${Math.round(progress * 100)}%`)
-    : finished ? (video ? "Export video" : "Export photo") : lutFormat === "xmp" ? "Export profile" : `Export .${lutFormat}`;
+    : finished ? (video ? "Save video" : "Save photo") : lutFormat === "xmp" ? "Export profile" : `Export .${lutFormat}`;
 
   const hint = (() => {
     if (foot === "log" && (target.id === "capcut" || target.id === "photo")) return <><b>Log footage in CapCut?</b> Convert it to Rec.709 first (for DJI, with DJI's own LUT), then add the Kinora LUT.</>;
@@ -204,6 +207,11 @@ export function ExportScreen({
           {status?.ok && !busy ? <><Check aria-hidden /> Exported</> : buttonText}
         </button>
         {status && <p className={`dk-ex-status${status.ok ? "" : " is-err"}`} role="status">{status.text}</p>}
+        {finished && !busy && (
+          <button type="button" className="dk-btn-ghost dk-ex-share" onClick={() => pick(lutDefault)} data-testid="export-to-lut">
+            Use this look in {TARGETS[lutDefault].app} (LUT)
+          </button>
+        )}
         {status?.ok && !busy && onShareCard && (
           <button type="button" className="dk-btn-ghost dk-ex-share" onClick={onShareCard} data-testid="export-share-card">
             <Share2 aria-hidden /> Share your look card

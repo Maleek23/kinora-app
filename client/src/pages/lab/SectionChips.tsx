@@ -1,5 +1,7 @@
 import { Shuffle } from "lucide-react";
-import { LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, type LookSection } from "@/lib/lab/pipeline";
+import { LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, type LookSection, type Stock } from "@/lib/lab/pipeline";
+import { prefs as lookPrefs } from "@/lib/lab/looklib";
+import { STARTER_LOOKS } from "@/lib/firstrun";
 import { inSeason, type StyleFamily } from "@/lib/lab/styles";
 
 /** The real film stocks, grouped under one "Film" chip with these as sub-chips. */
@@ -8,7 +10,19 @@ const FILM_LOOKS = LOOKS_BY_SECTION.filter(g => FILM_SECTIONS.includes(g.section
 const isFilm = (f: string) => f === "Film" || (FILM_SECTIONS as string[]).includes(f);
 
 /** A section of the look strip, one family of the style library, all film stocks, the seasonal looks, or every look at once. */
-export type LookFilter = LookSection | "All" | "Film" | "Seasonal" | `fam:${StyleFamily}`;
+export type LookFilter = LookSection | "For you" | "All" | "Film" | "Seasonal" | `fam:${StyleFamily}`;
+/** "For you": the person's favourite looks (onboarding pins its picks), then a few starters. A short list to begin with; All is one tap away. */
+export const forYouLooks = () => {
+  const favs = lookPrefs.get().favs.filter(k => k.startsWith("k:")).map(k => k.slice(2));
+  const ids = [...new Set([...favs, ...STARTER_LOOKS])];
+  return ids.map(id => LOOKS.find(l => l.id === id)).filter((l): l is (typeof LOOKS)[number] => !!l);
+};
+/** The strip's first filter: For you when the current look is in it (or there is none), else the current look's own section. */
+export const startSection = (look?: Stock | null): LookFilter => {
+  if (!look || forYouLooks().some(l => l.id === look.id)) return "For you";
+  const s = sectionOf(look);
+  return s === "Signature" ? "For you" : s;
+};
 /** Seasonal looks, the ones in season this month first. Out of season they stay here and in their family. */
 export const seasonalLooks = (d = new Date()) => {
   const all = LOOKS.filter(l => l.season);
@@ -16,6 +30,7 @@ export const seasonalLooks = (d = new Date()) => {
 };
 export const looksFor = (f: LookFilter) => {
   if (f === "All") return LOOKS;
+  if (f === "For you") return forYouLooks();
   if (f === "Seasonal") return seasonalLooks();
   if (f === "Film") return FILM_LOOKS.flatMap(g => g.looks);
   if (f.startsWith("fam:")) return STYLES_BY_FAMILY.find(g => g.family === f.slice(4))?.looks ?? LOOKS;
@@ -36,9 +51,10 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
   const seasonal = seasonalLooks();
   const live = seasonal.filter(l => inSeason(l.season)).length;
   const seasonChip = seasonal.length ? [{ section: "Seasonal" as LookFilter, count: seasonal.length }] : [];
+  const mine = { section: "For you" as LookFilter, count: forYouLooks().length };
   const all: { section: LookFilter; count: number }[] = live
-    ? [{ section: "All", count: LOOKS.length }, ...seasonChip, ...rest.slice(0, 1), film, ...rest.slice(1)]
-    : [{ section: "All", count: LOOKS.length }, ...rest.slice(0, 1), film, ...rest.slice(1), ...seasonChip];
+    ? [mine, { section: "All", count: LOOKS.length }, ...seasonChip, ...rest.slice(0, 1), film, ...rest.slice(1)]
+    : [mine, { section: "All", count: LOOKS.length }, ...rest.slice(0, 1), film, ...rest.slice(1), ...seasonChip];
   const inStyles = value === "Styles" || value.startsWith("fam:");
   const inFilm = isFilm(value);
   const pill = (on: boolean) => dark

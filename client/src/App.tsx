@@ -202,7 +202,7 @@ function Router() {
         </Route>
         <Route path="/rolls" component={RollsHome} />
         <Route path="/community">
-          {() => <AppShell title="Darkroom" description="What people are developing"><CommunityPage /></AppShell>}
+          {() => <AppShell title="Community" description="What people are developing"><CommunityPage /></AppShell>}
         </Route>
         <Route path="/community/guidelines">
           {() => <AppShell title="Community guidelines" description="What's welcome, and what isn't"><Guidelines /></AppShell>}

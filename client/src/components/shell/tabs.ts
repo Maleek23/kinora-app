@@ -1,7 +1,7 @@
 /**
  * The Darkroom shell's five tabs, as in the prototype (docs/design/prototype):
- * Home · Darkroom · Create · Library · Me. Darkroom is the community (For you,
- * Following, Looks, Play), so the looks catalog sits under it too and which tab every existing route
+ * Home · Community · Create · Library · Me. Community (key "darkroom") holds For you,
+ * Following, Looks and Play, so the looks catalog sits under it too and which tab every existing route
  * belongs to, so nothing in today's app is left without a home
  * (docs/design/nav-map: "Nothing is lost").
  */
@@ -9,7 +9,7 @@ export type TabKey = "home" | "darkroom" | "create" | "library" | "me";
 
 export const TABS: { key: TabKey; label: string; href?: string }[] = [
   { key: "home", label: "Home", href: "/" },
-  { key: "darkroom", label: "Darkroom", href: "/community" },
+  { key: "darkroom", label: "Community", href: "/community" },
   { key: "create", label: "Create" },
   { key: "library", label: "Library", href: "/library" },
   { key: "me", label: "Me", href: "/me" },

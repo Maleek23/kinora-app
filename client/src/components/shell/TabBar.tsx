@@ -22,7 +22,7 @@ const ICONS: Record<TabKey, () => JSX.Element> = {
 const HOLD_MS = 450;
 
 /**
- * The Darkroom tab bar: Home · Darkroom · Create · Library · Me. A floating pill
+ * The tab bar: Home · Community · Create · Library · Me. A floating pill
  * on phones and tablets; a left rail from 1024px (darkroom.css). Create opens
  * the Create sheet; press and hold it to open the camera.
  */

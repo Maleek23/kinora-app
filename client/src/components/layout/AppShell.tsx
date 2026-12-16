@@ -46,7 +46,7 @@ export function AppShell({ title, description, flush = false, children }: AppShe
           {isRoot ? null : <BackButton />}
           <div className="dk-header-title">
             {isRoot && location === "/" ? (
-              <span className="dk-wordmark" aria-label="Kinora darkroom">KINORA<span>darkroom</span></span>
+              <span className="dk-wordmark" aria-label="Kinora film lab">KINORA<span>film lab</span></span>
             ) : (
               <>
                 <h1 data-testid="appnav-title">{title}</h1>

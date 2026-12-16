@@ -5,6 +5,7 @@
  * remembered so Plans opens on it.
  */
 import { prefs as lookPrefs, lookKey } from "@/lib/lab/looklib";
+import { DEFAULT_PARAMS, LOOKS, type LabParams } from "@/lib/lab/pipeline";
 
 export type Shoot = "iPhone" | "Android" | "DJI" | "Camera";
 export type Editor = "CapCut" | "Resolve" | "Premiere" | "Final Cut" | "LumaFusion";
@@ -45,7 +46,17 @@ export function pinLooks(ids: string[]) {
   for (const id of ids) { const k = lookKey.builtin(id); if (!have.has(k)) lookPrefs.toggleFav(k); }
 }
 
-/** Export's starting target from what the person edits and shoots with (index into the knob). */
+/** The look a newly opened photo starts in: the first look picked in onboarding, else the house look. */
+export function startLook(fr: Pick<FirstRun, "vibe"> = readFirstRun()): string {
+  return fr.vibe.find(id => LOOKS.some(l => l.id === id)) ?? DEFAULT_PARAMS.look;
+}
+/** Starting settings for a newly opened photo (the house defaults in the person's first look). */
+export const startParams = (): LabParams => ({ ...DEFAULT_PARAMS, look: startLook() });
+
+/** The starter looks in the look strip's "For you" set, after the person's own favourites. */
+export const STARTER_LOOKS = ["kinora-k1", "film-160s", "film-g200", "film-500t", "film-e100", "film-m250"];
+
+/** Export's starting LUT target from what the person edits and shoots with (index into the knob). */
 export function defaultExportTarget(fr: Pick<FirstRun, "editors" | "shoot"> = readFirstRun()): number {
   if (fr.editors.includes("Resolve")) return fr.shoot.includes("DJI") ? 3 : 1;
   if (fr.editors.includes("Final Cut") && fr.shoot.includes("iPhone")) return 2;

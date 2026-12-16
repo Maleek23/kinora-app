@@ -15,8 +15,8 @@ import { isAppRoute } from "./app-routes";
 const app = fs.readFileSync(path.resolve(import.meta.dirname, "../App.tsx"), "utf8");
 const routes = [...app.matchAll(/path="([^"]+)"/g)].map((m) => m[1]).filter((p) => !p.includes(":"));
 
-test("the tabs are Home · Darkroom · Create · Library · Me", () => {
-  assert.deepEqual(TABS.map((t) => t.label), ["Home", "Darkroom", "Create", "Library", "Me"]);
+test("the tabs are Home · Community · Create · Library · Me", () => {
+  assert.deepEqual(TABS.map((t) => t.label), ["Home", "Community", "Create", "Library", "Me"]);
 });
 
 test("every app route has a tab", () => {
