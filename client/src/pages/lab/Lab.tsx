@@ -29,9 +29,10 @@ import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, RESOLVE_PROJECTS, bakeLogLut, dwgCubeFileName, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, shortName, writeLogCube, type ResolveProject } from "@/lib/lab/logexport";
 import {
   ASPECTS, cropRect, orientFor, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOK_SECTIONS, PRINT_LAB_KEYS, printLabState, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
-  transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
+  filmTableReady, transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer } from "@/lib/lab/renderer";
+import { bakeLutAsync, ensureFilmTable } from "@/lib/lab/colorworker";
 import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { RecipeSheet } from "@/pages/looks/RecipeSheet";
 import { RecipeCodeError, decodeRecipe, encodeRecipe, recipePatch } from "@/lib/lab/recipecode";
@@ -375,8 +376,20 @@ function Gallery({ inShell, items, allItems, lab, labNow, loaded, notice, onOpen
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const groups = useMemo(() => groupByDate(items), [items]);
-  const urls = useMemo(() => new Map(items.map(i => [i.id, URL.createObjectURL(i.blob)])), [items]);
-  useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls]);
+  // One object URL per photo, kept while the photo stays: making new URLs for every item
+  // on each change (a new shot, a rename) had every tile decode its full-size original again
+  const urlCache = useRef(new Map<string, { blob: Blob; url: string }>());
+  const urls = useMemo(() => {
+    const cache = urlCache.current, out = new Map<string, string>();
+    for (const i of items) {
+      let e = cache.get(i.id);
+      if (!e || e.blob !== i.blob) { if (e) URL.revokeObjectURL(e.url); e = { blob: i.blob, url: URL.createObjectURL(i.blob) }; cache.set(i.id, e); }
+      out.set(i.id, e.url);
+    }
+    for (const [id, e] of cache) if (!out.has(id)) { URL.revokeObjectURL(e.url); cache.delete(id); }
+    return out;
+  }, [items]);
+  useEffect(() => () => { urlCache.current.forEach(e => URL.revokeObjectURL(e.url)); urlCache.current.clear(); }, []);
 
   const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])].filter(f => f.type.startsWith("image/") || f.type.startsWith("video/") || isDng(f));
@@ -524,7 +537,8 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
   const lookPrefs = useLookPrefs();
   const looks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
-  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
+  // Thumbnails follow exposure in 1/3-stop steps, so a slider drag doesn't redo all 150 of them on every tick
+  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3 };
   const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
   const customKey = custom ? `custom:${custom.title}:${custom.size}:${custom.data.length}${bk}` : "";
   const jobs = useMemo<ThumbJob[]>(() => [
@@ -544,8 +558,10 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
     { id: "Seasonal" as LookFilter, label: "Seasonal", n: looksFor("Seasonal").length },
   ].filter(s => s.n > 0);
   const pick = (id: string) => { haptic(4); setParams(pickLook(params, id)); };
-  const Tile = ({ id, k, code, title, on, onClick }: { id: string; k: string; code: string; title: string; on: boolean; onClick: () => void }) => (
-    <button type="button" className="dk-th" role="radio" aria-checked={on} aria-label={`${code} ${title}`} onClick={onClick} data-testid={`look-${id}`}>
+  // A plain function, not a component: a component defined in here is a new type on every
+  // render, so React threw away and rebuilt all 150 tiles each time a thumbnail arrived
+  const tile = ({ id, k, code, title, on, onClick }: { id: string; k: string; code: string; title: string; on: boolean; onClick: () => void }) => (
+    <button key={id} type="button" className="dk-th" role="radio" aria-checked={on} aria-label={`${code} ${title}`} onClick={onClick} data-testid={`look-${id}`}>
       <span>{thumbs[k] ? <img src={thumbs[k]} alt="" draggable={false} /> : <span className="dk-sw">{(swatches[id] ?? ["#222", "#333", "#444"]).map((c, i) => <i key={i} style={{ background: c }} />)}</span>}</span>
       <b>{code}</b><small>{title}</small>
     </button>
@@ -560,11 +576,9 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
         ))}
       </div>
       <div ref={strip} className="dk-thumbs" role="radiogroup" aria-label="Look" data-testid="look-strip">
-        <Tile id="neutral" k={"neutral" + bk} code="RAW" title="Original" on={params.look === "neutral"} onClick={() => pick("neutral")} />
-        {custom && <Tile id="custom" k={customKey} code="YOURS" title={custom.title} on={params.look === "custom"} onClick={() => setParams({ look: "custom" })} />}
-        {looks.filter(l => l.id !== "neutral").map(l => (
-          <Tile key={l.id} id={l.id} k={l.id + bk} code={lookCode(l.name)} title={lookTitle(l.name)} on={params.look === l.id} onClick={() => pick(l.id)} />
-        ))}
+        {tile({ id: "neutral", k: "neutral" + bk, code: "RAW", title: "Original", on: params.look === "neutral", onClick: () => pick("neutral") })}
+        {custom && tile({ id: "custom", k: customKey, code: "YOURS", title: custom.title, on: params.look === "custom", onClick: () => setParams({ look: "custom" }) })}
+        {looks.filter(l => l.id !== "neutral").map(l => tile({ id: l.id, k: l.id + bk, code: lookCode(l.name), title: lookTitle(l.name), on: params.look === l.id, onClick: () => pick(l.id) }))}
       </div>
     </>
   );
@@ -805,6 +819,13 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   }, [params, custom]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onSave({ ...item, ...latest.current }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Free this editor's GPU context when it closes: each opened photo gets a new
+  // canvas, and browsers drop the oldest context (blanking a view) after about 16
+  useEffect(() => () => {
+    rendererRef.current?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    rendererRef.current = null;
+  }, []);
+
   // Load the photo (or the video's frames) into the GPU
   useEffect(() => {
     let alive = true;
@@ -881,24 +902,46 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // Re-bake the LUT whenever color settings change
   const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.skinLine, params.skinRange, params.skinWarmth, params.grade, printDeb, eff.sceneKelvin, custom?.title]);
   const neutralLut = useMemo(() => identityLut(17), []); // the untouched source
+  // The full look LUT (and the leak's headroom LUT) for the current colour settings.
+  // They're baked in the colour worker, so a new look or a first film look never
+  // freezes the screen; until one lands the previous look (or a quick draft) shows.
   const lookLutRef = useRef<{ key: string; data: Float32Array } | null>(null);
-  const lookLut = () => {
-    if (lookLutRef.current?.key !== colorKey) lookLutRef.current = { key: colorKey, data: bakeLut(eff, custom, 33) };
-    return lookLutRef.current.data;
-  };
-  // Light leaks add exposure above source white: their headroom LUT, baked only while a leak is on
   const wantHead = needsHeadLut(eff);
   const headLutRef = useRef<{ key: string; data: Float32Array } | null>(null);
-  const headLut = () => {
-    if (!wantHead) return null;
-    if (headLutRef.current?.key !== colorKey) headLutRef.current = { key: colorKey, data: bakeHeadLut(eff, custom, 33) };
-    return headLutRef.current.data;
+  const lutReady = () => lookLutRef.current?.key === colorKey && (!wantHead || headLutRef.current?.key === colorKey);
+  const headFor = () => (wantHead && headLutRef.current?.key === colorKey ? { data: headLutRef.current.data, size: 33 } : null);
+  /** The current look LUT, waiting for the worker if it isn't baked yet. */
+  const lookLutAsync = async (): Promise<Float32Array> => {
+    if (lookLutRef.current?.key === colorKey) return lookLutRef.current.data;
+    const key = colorKey, { lut } = await bakeLutAsync(eff, custom, 33);
+    if (key === colorKeyRef.current) lookLutRef.current = { key, data: lut };
+    return lut;
   };
-  const headFor = () => { const h = headLut(); return h ? { data: h, size: 33 } : null; };
+  const colorKeyRef = useRef(colorKey); colorKeyRef.current = colorKey;
   useEffect(() => {
     const r = rendererRef.current; if (!r) return;
-    if (showOriginal) r.setLut(neutralLut, 17, null);
-    else r.setLut(lookLut(), 33, headFor());
+    if (showOriginal) { r.setLut(neutralLut, 17, null); return; }
+    if (lutReady()) { r.setLut(lookLutRef.current!.data, 33, headFor()); return; }
+    // While a slider moves, a 17³ draft (7× quicker) follows the finger, but only
+    // when the film table is already here: building one on this thread is what froze
+    const editing = Date.now() - lastEdit.current.at < 250;
+    if ((editing || !lookLutRef.current) && filmTableReady(eff)) {
+      r.setLut(bakeLut(eff, custom, 17), 17, wantHead ? { data: bakeHeadLut(eff, custom, 17), size: 17 } : null);
+    } else if (!lookLutRef.current) {
+      r.setLut(neutralLut, 17, null); // first open of a new film look: the photo as shot, then the look
+    }
+    const ctl = new AbortController(), key = colorKey, effNow = eff, head = wantHead;
+    const t = window.setTimeout(() => {
+      bakeLutAsync(effNow, custom, 33, { head, slot: "develop", signal: ctl.signal }).then(res => {
+        if (ctl.signal.aborted) return;
+        lookLutRef.current = { key, data: res.lut };
+        if (res.head) headLutRef.current = { key, data: res.head };
+        const r2 = rendererRef.current; if (!r2) return;
+        r2.setLut(res.lut, 33, res.head ? { data: res.head, size: 33 } : null);
+        drawRef.current();
+      }, () => { /* replaced by a newer setting */ });
+    }, editing ? 150 : 0);
+    return () => { clearTimeout(t); ctl.abort(); };
   }, [colorKey, showOriginal, custom, wantHead]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Measure where the skin lands after the look: one small copy of a photo, or a
@@ -916,7 +959,8 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
       }
       if (!alive) return;
       const meter = new SkinMeter(), ss = skinSettings(params);
-      const look = { data: lookLut(), size: 33 }, src = sourceLut(params);
+      const look = { data: await lookLutAsync(), size: 33 }, src = sourceLut(params);
+      if (!alive) return;
       for (const f of frames) meter.add(f.data, f.width, f.height, look, src, ss);
       setSkinMeasure(meter.result(ss));
     }, 250);
@@ -999,6 +1043,8 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
 
   const exportFile = async (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts: ExportOpts = {}) => {
     const base = slug(name);
+    // The look's film table is built in the colour worker, not here (the bakes below reuse it)
+    await ensureFilmTable(eff); await ensureFilmTable(lookOnly(params));
     if (t.id === "video") {
       // Free: up to the plan's length; 4K comes with Plus (fit = export at 1080p instead)
       const srcLong = Math.max(srcSize.w, srcSize.h);
@@ -1173,6 +1219,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // Export screen: the look's name is the file name; every LUT is baked here from this look
   const exportName = () => `${(params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.name) ?? "Kinora"} look`;
   const exportLut = async (size: number, format: LutFormat) => {
+    await ensureFilmTable(lookOnly(params));
     // A Lightroom profile counts like a standard .cube (32 points sits inside the free 33 grid)
     lutCheck({ grid: format === "3dl" ? 17 : format === "xmp" ? 33 : size, format: format === "xmp" ? "cube" : format });
     if (freeLuts) countLut();
@@ -1499,6 +1546,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
         recipe={(() => { try { return LOOKS.some(l => l.id === params.look) ? encodeRecipe(params) : null; } catch { return null; } })()}
         render={async () => {
           // The edit as it exports (colour, crop, texture), at Instagram size; the server strips metadata
+          await ensureFilmTable(eff);
           const res = await exportPhoto({
             src: item.blob, p3: item.params.sourceGamut === "p3",
             lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,
@@ -1556,7 +1604,8 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
   const sectionLooks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
   const shownSaved = arrange(saved, l => lookKey.saved(l.id), lookPrefs);
   // Thumbnails show this photo through each look's colour only (no texture), on the photo's own base settings
-  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
+  // Thumbnails follow exposure in 1/3-stop steps, so a slider drag doesn't redo all 150 of them on every tick
+  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3 };
   const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
   const customKey = custom ? `custom:${custom.title}:${custom.size}:${custom.data.length}${bk}` : "";
   const thumbJobs = useMemo<ThumbJob[]>(() => [

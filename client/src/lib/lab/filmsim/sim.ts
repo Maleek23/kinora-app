@@ -1050,7 +1050,11 @@ const optsKey = (stock: FilmStockId, opts: FilmOptions = {}) =>
 function chainFor(stock: FilmStockId, opts: FilmOptions = {}): Chain {
   const key = optsKey(stock, opts);
   let ch = chains.get(key);
-  if (!ch) { ch = buildChain(stock, opts); chains.set(key, ch); }
+  if (!ch) {
+    ch = buildChain(stock, opts); chains.set(key, ch);
+    // Print Lab makes a new chain per setting; keep the most recent ones only
+    if (chains.size > CACHE_MAX) chains.delete(chains.keys().next().value!);
+  }
   return ch;
 }
 
@@ -1076,12 +1080,16 @@ export const filmUnshaper = (u: number) => MID * 2 ** (FILM_LUT_STOPS.lo + u * (
 
 export interface FilmLut { size: number; data: Float32Array }
 const luts = new Map<string, FilmLut>();
+/** Most film tables (and chains) kept at once: ~0.4 MB each at 33³. */
+const CACHE_MAX = 24;
+const lutKey = (stock: FilmStockId, size: number, opts?: FilmOptions) => `${optsKey(stock, opts)}|${size}`;
+function keep(key: string, lut: FilmLut) {
+  luts.delete(key); luts.set(key, lut); // newest last
+  if (luts.size > CACHE_MAX) luts.delete(luts.keys().next().value!);
+}
 
-/** Bake (once, cached) the stock's chain into a size^3 LUT over the log shaper domain (red fastest). */
-export function bakeFilmLut(stock: FilmStockId, size = 33, opts?: FilmOptions): FilmLut {
-  const key = `${optsKey(stock, opts)}|${size}`;
-  const hit = luts.get(key);
-  if (hit) return hit;
+/** The stock's chain as a size^3 LUT over the log shaper domain (red fastest), not cached. */
+export function computeFilmLut(stock: FilmStockId, size = 33, opts?: FilmOptions): FilmLut {
   const chain = chainFor(stock, opts);
   const axis = Array.from({ length: size }, (_, i) => filmUnshaper(i / (size - 1)));
   const data = new Float32Array(size ** 3 * 3);
@@ -1090,14 +1098,27 @@ export function bakeFilmLut(stock: FilmStockId, size = 33, opts?: FilmOptions): 
     const v = chain.run([axis[r], axis[g], axis[b]]);
     data[i++] = v[0]; data[i++] = v[1]; data[i++] = v[2];
   }
-  const lut = { size, data };
-  luts.set(key, lut);
+  return { size, data };
+}
+
+/** Bake (once, cached) the stock's chain into a size^3 LUT over the log shaper domain (red fastest). */
+export function bakeFilmLut(stock: FilmStockId, size = 33, opts?: FilmOptions): FilmLut {
+  const key = lutKey(stock, size, opts);
+  const hit = luts.get(key);
+  if (hit) { keep(key, hit); return hit; }
+  const lut = computeFilmLut(stock, size, opts);
+  keep(key, lut);
   return lut;
+}
+
+/** Store a film LUT baked elsewhere (the colour worker) so later bakes here reuse it. */
+export function primeFilmLut(stock: FilmStockId, size: number, opts: FilmOptions | undefined, data: Float32Array) {
+  keep(lutKey(stock, size, opts), { size, data });
 }
 
 /** The stock's baked LUT if it's already cached (never bakes). */
 export function peekFilmLut(stock: FilmStockId, size = 33, opts?: FilmOptions): FilmLut | null {
-  return luts.get(`${optsKey(stock, opts)}|${size}`) ?? null;
+  return luts.get(lutKey(stock, size, opts)) ?? null;
 }
 
 /** Trilinear sample of a baked film LUT with scene-linear input. Returns display sRGB. */

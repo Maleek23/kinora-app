@@ -25,14 +25,17 @@ function Dial({ items, value, onChange, label, itemWidth, render, testId }: {
   // A detent: the haptic tick plus the index mark knocking, so it's felt on phones and seen everywhere
   const detent = () => { tick(); knock(mark.current); };
 
-  // Keep the selected item centred when the value changes from outside
+  // Keep the selected item centred when the value changes from outside. Keyed on the
+  // item ids (not the array, which is new on every camera render) and skipped while
+  // a swipe is settling, or it pulled the wheel back to the old look mid-swipe.
+  const ids = items.map(it => it.id).join("|");
   useEffect(() => {
-    const el = ref.current; if (!el) return;
+    const el = ref.current; if (!el || settling.current) return;
     const i = items.findIndex(it => it.id === value); if (i < 0) return;
     const target = i * itemWidth;
     if (Math.abs(el.scrollLeft - target) > 2) { programmatic.current = true; el.scrollTo({ left: target, behavior: "smooth" }); setTimeout(() => { programmatic.current = false; }, 350); }
     last.current = value;
-  }, [value, items, itemWidth]);
+  }, [value, ids, itemWidth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onScroll = () => {
     const el = ref.current; if (!el || programmatic.current) return;
@@ -40,7 +43,7 @@ function Dial({ items, value, onChange, label, itemWidth, render, testId }: {
     const id = items[i]?.id;
     if (id && id !== last.current) { last.current = id; detent(); }
     if (settling.current) clearTimeout(settling.current);
-    settling.current = window.setTimeout(() => { if (id && id !== value) onChange(id); }, 90);
+    settling.current = window.setTimeout(() => { settling.current = null; if (id && id !== value) onChange(id); }, 90);
   };
 
   const step = (d: number) => {

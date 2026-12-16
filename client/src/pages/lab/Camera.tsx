@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X, RefreshCw, Layers, Eye, EyeOff, ChevronLeft, ChevronRight, Film, Music, Shuffle, Volume2, VolumeX } from "lucide-react";
 import { cue } from "@/lib/sound";
 import { SoundButton } from "./SoundSettings";
-import { DEFAULT_PARAMS, LOOKS, bakeHeadLut, bakeLut, needsHeadLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
+import { DEFAULT_PARAMS, LOOKS, bakeHeadLut, bakeLut, identityLut, needsHeadLut, pickLook, type LabParams } from "@/lib/lab/pipeline";
+import { bakeLutAsync, ensureFilmTable } from "@/lib/lab/colorworker";
+import { FRAME_REJECT, addFrame, alignFrames, finishMerge, levelFactors, lumaPlane, startMerge, type Level } from "@/lib/lab/merge";
 import { SectionChips, surpriseStyle, type LookFilter } from "./SectionChips";
 import { textureState } from "@/lib/lab/texture";
 import { LabRenderer } from "@/lib/lab/renderer";
@@ -29,9 +31,9 @@ const sessionFrames = {
 
 /**
  * Lab camera. The viewfinder can show the chosen stock live, or stay clean so
- * you see the look after the shot, the way film works. Merge mode averages a
- * burst of frames into one still for cleaner shadows (the browser's version of
- * multi-exposure capture). Shots are saved as untouched originals with the look
+ * you see the look after the shot, the way film works. Merge (off by default)
+ * lines up a short burst on the first frame, leaves out what moved, and averages
+ * the rest into one still for cleaner shadows (see lib/lab/merge). Shots are saved as untouched originals with the look
  * attached, so they stay fully editable.
  */
 /** Extra details about a capture: stay in the camera (Roll), which roll it's on, a name. */
@@ -88,7 +90,8 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   // Hidden looks stay out of the viewfinder dial, favourites first; each shows a photo through the look
   const { strip, thumbFor } = useCameraLookStrip(section);
   const [liveLook, setLiveLook] = useState(true);
-  const [merge, setMerge] = useState(true);
+  // Off by default: a burst needs a still hand (or a surface) even lined up
+  const [merge, setMerge] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [mode, setMode] = useState<ShootMode>(() => (rolls.current() ? "roll" : "photo"));
   const [ev, setEv] = useState(0);
@@ -112,6 +115,12 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const [flash, setFlash] = useState(false);
   const shutterRef = useRef<HTMLSpanElement>(null);
   const [frameNo, setFrameNo] = useState(sessionFrames.get);
+
+  // Free the viewfinder's GPU context when the camera closes (a new one is made each time it opens)
+  useEffect(() => () => {
+    rendererRef.current?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    rendererRef.current = null;
+  }, []);
 
   // Start (or switch) the camera
   useEffect(() => {
@@ -146,11 +155,27 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   }, [facing]);
 
   // Live look (with exposure compensation) in the viewfinder, or neutral for "see it after"
+  // Baked LUTs are kept for the session, so turning the EV dial or going back to a look is instant
+  const lutCache = useRef(new Map<string, { lut: Float32Array; head: { data: Float32Array; size: number } | null }>());
   useEffect(() => {
-    const p = { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, showLook ? shotLook : "neutral"), exposure: ev };
+    const look = showLook ? shotLook : "neutral", wantHead = !!(showLook && tex && needsHeadLut(tex));
+    const key = `${look}|${ev}|${wantHead}`, cache = lutCache.current;
+    const hit = cache.get(key);
+    if (hit) { rendererRef.current?.setLut(hit.lut, 25, hit.head); return; }
+    // Nothing on screen yet: the plain picture until the look lands (an empty LUT draws black)
+    if (!cache.size) rendererRef.current?.setLut(identityLut(17), 17, null);
+    // Baked in the colour worker: swiping the look dial never stalls the viewfinder.
+    // The previous look stays up until the new one lands.
+    const p = { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, look), exposure: ev };
+    let alive = true;
     // a look with a strong leak needs the headroom LUT, or the leak clips to a hard shoulder
-    const head = showLook && tex && needsHeadLut(tex) ? { data: bakeHeadLut(p, null, 25), size: 25 } : null;
-    rendererRef.current?.setLut(bakeLut(p, null, 25), 25, head);
+    bakeLutAsync(p, null, 25, { head: wantHead, slot: "camera" }).then(res => {
+      const v = { lut: res.lut, head: res.head ? { data: res.head, size: 25 } : null };
+      cache.set(key, v);
+      if (cache.size > 24) cache.delete(cache.keys().next().value!);
+      if (alive) rendererRef.current?.setLut(v.lut, 25, v.head);
+    }, () => { /* a newer look replaced it */ });
+    return () => { alive = false; };
   }, [shotLook, showLook, ev, size.w]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Light meter: an averaging read of a small copy of the live frame, a few times a second
@@ -161,7 +186,9 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
       const v = videoRef.current; if (!v || v.readyState < 2) return;
       ctx.drawImage(v, 0, 0, 64, 36);
       const r = meterFrame(ctx.getImageData(0, 0, 64, 36).data, 64, 36, meterPoint.current);
-      setMeter({ ...r, stops: r.stops + ev });
+      const next = { ...r, stops: r.stops + ev };
+      // Re-render the camera only when the reading moves (a tenth of a stop)
+      setMeter(m => (m && Math.round(m.stops * 10) === Math.round(next.stops * 10) && Math.round(m.clipped * 100) === Math.round(next.clipped * 100) && m.zone === next.zone ? m : next));
     }, 300);
     return () => clearInterval(id);
   }, [ev]);
@@ -172,40 +199,54 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
     tick();
   };
 
-  const grabStill = async (): Promise<Blob> => {
+  /** Small luma copies of what's on `c` for lining burst frames up (see lib/lab/merge). */
+  const mergeLevels = (c: HTMLCanvasElement): Level[] => levelFactors(c.width).map(f => {
+    const s = document.createElement("canvas"); s.width = Math.max(1, Math.floor(c.width / f)); s.height = Math.max(1, Math.floor(c.height / f));
+    const x = s.getContext("2d", { willReadFrequently: true })!;
+    x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, s.width, s.height);
+    return { plane: lumaPlane(x.getImageData(0, 0, s.width, s.height).data, s.width, s.height), factor: f };
+  });
+
+  /** The frame, then (with Merge) the rest of a short burst lined up on it. `captured` runs once the camera can move. */
+  const grabStill = async (captured: () => void): Promise<Blob> => {
     const v = videoRef.current!;
     const w = v.videoWidth, h = v.videoHeight;
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(v, 0, 0, w, h);
     if (merge && mode === "photo") {
-      // Average a short burst: random sensor noise cancels out, detail stays
-      const frames = 6, sum = new Float32Array(w * h * 4);
-      setBusy("Merging…");
-      for (let k = 0; k < frames; k++) {
+      // Average a short burst, each frame lined up on the first and anything that
+      // moved left out, so noise cancels without smearing a handheld shot
+      setBusy("Hold still…");
+      const ref = ctx.getImageData(0, 0, w, h), refLv = mergeLevels(c), m = startMerge(ref.data, w, h);
+      for (let k = 1; k < 6; k++) {
         await new Promise(res => requestAnimationFrame(() => setTimeout(res, 34)));
         ctx.drawImage(v, 0, 0, w, h);
-        const d = ctx.getImageData(0, 0, w, h).data;
-        for (let i = 0; i < d.length; i++) sum[i] += d[i];
+        const cur = ctx.getImageData(0, 0, w, h).data;
+        const s = alignFrames(refLv, mergeLevels(c), ref.data, cur, w, h);
+        if (s.err <= FRAME_REJECT) addFrame(m, ref.data, cur, w, h, s.dx, s.dy);
       }
-      const out = ctx.createImageData(w, h);
-      for (let i = 0; i < sum.length; i++) out.data[i] = sum[i] / frames;
-      ctx.putImageData(out, 0, 0);
-    } else {
-      ctx.drawImage(v, 0, 0, w, h);
-    }
+      captured();
+      setBusy("Merging…");
+      await new Promise(res => setTimeout(res, 0)); // let the label paint
+      finishMerge(m, ref.data);
+      ctx.putImageData(ref, 0, 0);
+    } else captured();
     const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.95));
     if (!blob) throw new Error("The photo couldn't be saved.");
     return blob;
   };
 
+  const shooting = useRef(false);
   const shoot = async () => {
-    const v = videoRef.current; if (!v || busy) return;
-    cue("shutter");
-    // Blades close and open, then the flash; the transport advances once the frame is safe
-    shutter(shutterRef.current);
-    setFlash(true); setTimeout(() => setFlash(false), 120);
+    const v = videoRef.current; if (!v || busy || shooting.current) return;
+    // A second tap while this frame is saving would reuse the same roll count (two "· 05" frames)
+    shooting.current = true;
+    // Blades close and open, then the flash; the transport advances once the frame is safe.
+    // With Merge the shutter sounds when the burst is in, not at the tap, so nobody moves too soon.
+    const fire = () => { cue("shutter"); shutter(shutterRef.current); setFlash(true); setTimeout(() => setFlash(false), 120); };
     try {
-      const blob = await grabStill();
+      const blob = await grabStill(fire);
       if (mode === "roll" && roll) {
         const n = roll.count + 1;
         const next = { ...roll, count: n };
@@ -221,7 +262,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
         cue("advance");
       }
     } catch (e) { setError((e as Error).message); }
-    finally { setBusy(null); }
+    finally { setBusy(null); shooting.current = false; }
   };
 
   // ---------------------------------------------------------------- roll
@@ -359,6 +400,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
     if (!reel || busy) return;
     try {
       setBusy("Grading reel… 0%");
+      await ensureFilmTable(reel.params);
       const r = await makeReel({
         // straight from the clips, so the picture is encoded once and the text isn't tinted by the look
         ...reelOpts(),

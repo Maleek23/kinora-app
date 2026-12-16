@@ -8,7 +8,7 @@ import { siteOrigin } from "@/lib/native/platform";
 import { lookCode } from "./develop/film";
 import { LOOKS } from "@/lib/lab/pipeline";
 import type { GalleryItem } from "@/lib/lab/gallery";
-import { renderThumb, toPixels } from "@/lib/lab/looklib";
+import { renderThumbAsync, toPixels } from "@/lib/lab/looklib";
 import { isVideo } from "@/lib/lab/video";
 import { rollStage, rolls, type LabRoll } from "@/lib/lab/shoot";
 import { LabWaiting } from "./LabTime";
@@ -44,7 +44,7 @@ export function RollView({ rollId, items, onBack, onOpen, onLook, lab, now = Dat
         if (isVideo(f.blob)) continue;
         try {
           const px = await toPixels(f.blob, 360);
-          const url = renderThumb(px, f.params, f.custom ?? null);
+          const url = await renderThumbAsync(px, f.params, f.custom ?? null);
           if (alive) setThumbs(t => ({ ...t, [f.id]: url }));
         } catch { /* unreadable frame: leave its slot blank */ }
         await new Promise(r => setTimeout(r, 0)); // keep the page responsive

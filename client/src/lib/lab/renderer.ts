@@ -778,8 +778,10 @@ export class LabRenderer {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_3D, tex);
     // Half floats keep the LUT filterable on every WebGL2 device (float32 linear filtering is optional)
+    // Read the float bits straight from the LUT's buffer: no allocation per value
+    const bits = new Uint32Array(data.buffer, data.byteOffset, data.length);
     const half = new Uint16Array(data.length);
-    for (let i = 0; i < data.length; i++) half[i] = toHalf(data[i]);
+    for (let i = 0; i < data.length; i++) half[i] = halfBits(bits[i]);
     // Rows of an odd-sized RGB16F LUT (33 × 6 bytes) aren't 4-byte aligned; WebGL rejects the upload otherwise
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB16F, size, size, size, 0, gl.RGB, gl.HALF_FLOAT, half);
@@ -1429,8 +1431,8 @@ export function cropFor(ratio: number | null, w: number, h: number): [number, nu
   const ch = src / ratio; return [0, (1 - ch) / 2, 1, ch];
 }
 
-function toHalf(v: number): number {
-  const f = new Float32Array([v]), u = new Uint32Array(f.buffer)[0];
+/** float32 bits to float16 bits (truncating, as before; out-of-range values clamp to 0 or infinity). */
+function halfBits(u: number): number {
   const sign = (u >> 16) & 0x8000, exp = ((u >> 23) & 0xff) - 112, mant = u & 0x7fffff;
   if (exp <= 0) return sign;
   if (exp >= 31) return sign | 0x7c00;

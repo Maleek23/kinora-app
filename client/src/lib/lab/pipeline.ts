@@ -624,6 +624,18 @@ export function sampleCustom(lut: CustomLut, c: Vec3): Vec3 {
   return out;
 }
 
+/** A photo (RGBA) through a LUT, memoised per colour (small photos repeat colours a lot). */
+export function lutPixels(src: Uint8ClampedArray, lut: CustomLut): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(src.length), memo = new Map<number, Vec3>();
+  for (let i = 0; i < src.length; i += 4) {
+    const key = (src[i] << 16) | (src[i + 1] << 8) | src[i + 2];
+    let v = memo.get(key);
+    if (!v) { v = sampleCustom(lut, [src[i] / 255, src[i + 1] / 255, src[i + 2] / 255]); memo.set(key, v); }
+    out[i] = v[0] * 255 + 0.5; out[i + 1] = v[1] * 255 + 0.5; out[i + 2] = v[2] * 255 + 0.5; out[i + 3] = 255;
+  }
+  return out;
+}
+
 /** Push a stock further from (or back toward) the neutral base. */
 function scaleStock(s: Stock, k: number): Stock {
   if (k === 1 || s.id === NEUTRAL.id || s.sim) return s;
@@ -808,6 +820,21 @@ function prepareLook(p: LabParams) {
   if (s?.sim) bakeFilmLut(s.sim, 33, printLabFor(p, s).opts);
 }
 
+/**
+ * The film simulator table this edit needs, or null when it needs none. Building
+ * one is the slow part of a first bake (a quarter second on a laptop, more on a
+ * phone), so the colour worker builds it and hands it back with primeFilmLut.
+ */
+export function filmTableFor(p: LabParams): { stock: FilmStockId; opts?: FilmOptions } | null {
+  const s = LOOKS.find(x => x.id === p.look);
+  return s?.sim ? { stock: s.sim, opts: printLabFor(p, s).opts } : null;
+}
+/** Is this edit's film table already here (so a bake on this thread is quick)? */
+export function filmTableReady(p: LabParams): boolean {
+  const t = filmTableFor(p);
+  return !t || !!peekFilmLut(t.stock, 33, t.opts);
+}
+
 // ---------- the color transform ----------
 export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Scene stage (linear light): exposure and white balance
@@ -831,20 +858,33 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
 /** Linear Display P3 (D65) -> linear Rec.709. */
 const P3_TO_REC709 = [[1.2249401, -0.2249404, 0], [-0.0420569, 1.0420571, 0], [-0.0196376, -0.0786361, 1.0982735]];
 
+// A LUT bake runs transformScene for every node (35,937 at 33³) with the same look:
+// remember the last look found and the last scaled stock instead of redoing them each time
+let lastPick: { id: string; look: Stock } | null = null;
+const pickStock = (id: string): Stock => {
+  if (lastPick?.id !== id) lastPick = { id, look: LOOKS.find(x => x.id === id) ?? NEUTRAL };
+  return lastPick.look;
+};
+let lastScaled: { s: Stock; k: number; out: Stock } | null = null;
+const scaledStock = (s: Stock, k: number): Stock => {
+  if (lastScaled?.s !== s || lastScaled.k !== k) lastScaled = { s, k, out: scaleStock(s, k) };
+  return lastScaled.out;
+};
+
 export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Grade → Film → Texture: the colourist's pre-film grade comes first, in scene light.
   // An edit without a grade of its own uses its style's (previews and thumbnails).
-  const picked = LOOKS.find(x => x.id === p.look) ?? NEUTRAL;
+  const picked = pickStock(p.look);
   const grade = p.grade ?? picked.grade;
   lin = gradePre(lin, grade);
   // Film white balance: the stock sees the scene light, not the camera's correction of it
   if (p.filmBalance) {
-    const st = LOOKS.find(x => x.id === p.look);
+    const st = picked === NEUTRAL ? undefined : picked;
     const m = st?.sim ? filmBalanceMatrix(p.sceneKelvin ?? DEFAULT_SCENE_K, stockBalanceK(resolveChain(st.sim, printLabFor(p, st).opts).negative), p.filmBalance) : null;
     if (m) lin = applyMatrix(m, lin).map(v => Math.max(0, v)) as Vec3;
   }
   // Development: the stock forms the image (custom LUTs develop on the neutral base first)
-  const stock = scaleStock(picked, p.boldness ?? 1);
+  const stock = scaledStock(picked, p.boldness ?? 1);
   const base = NEUTRAL;
   const devBase = develop(lin, base, p.contrast);
   const encBase = printBlack(devBase.map(toSrgb) as Vec3, base);
