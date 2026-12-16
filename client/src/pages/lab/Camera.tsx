@@ -113,6 +113,12 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   const shutterRef = useRef<HTMLSpanElement>(null);
   const [frameNo, setFrameNo] = useState(sessionFrames.get);
 
+  // Free the viewfinder's GPU context when the camera closes (a new one is made each time it opens)
+  useEffect(() => () => {
+    rendererRef.current?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    rendererRef.current = null;
+  }, []);
+
   // Start (or switch) the camera
   useEffect(() => {
     let stream: MediaStream | null = null, stop = () => {}, alive = true;
@@ -146,11 +152,20 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
   }, [facing]);
 
   // Live look (with exposure compensation) in the viewfinder, or neutral for "see it after"
+  // Baked LUTs are kept for the session, so turning the EV dial or going back to a look is instant
+  const lutCache = useRef(new Map<string, { lut: Float32Array; head: { data: Float32Array; size: number } | null }>());
   useEffect(() => {
-    const p = { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, showLook ? shotLook : "neutral"), exposure: ev };
-    // a look with a strong leak needs the headroom LUT, or the leak clips to a hard shoulder
-    const head = showLook && tex && needsHeadLut(tex) ? { data: bakeHeadLut(p, null, 25), size: 25 } : null;
-    rendererRef.current?.setLut(bakeLut(p, null, 25), 25, head);
+    const look = showLook ? shotLook : "neutral", wantHead = !!(showLook && tex && needsHeadLut(tex));
+    const key = `${look}|${ev}|${wantHead}`, cache = lutCache.current;
+    let hit = cache.get(key);
+    if (!hit) {
+      const p = { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, look), exposure: ev };
+      // a look with a strong leak needs the headroom LUT, or the leak clips to a hard shoulder
+      hit = { lut: bakeLut(p, null, 25), head: wantHead ? { data: bakeHeadLut(p, null, 25), size: 25 } : null };
+      cache.set(key, hit);
+      if (cache.size > 24) cache.delete(cache.keys().next().value!);
+    }
+    rendererRef.current?.setLut(hit.lut, 25, hit.head);
   }, [shotLook, showLook, ev, size.w]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Light meter: an averaging read of a small copy of the live frame, a few times a second
@@ -161,7 +176,9 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
       const v = videoRef.current; if (!v || v.readyState < 2) return;
       ctx.drawImage(v, 0, 0, 64, 36);
       const r = meterFrame(ctx.getImageData(0, 0, 64, 36).data, 64, 36, meterPoint.current);
-      setMeter({ ...r, stops: r.stops + ev });
+      const next = { ...r, stops: r.stops + ev };
+      // Re-render the camera only when the reading moves (a tenth of a stop)
+      setMeter(m => (m && Math.round(m.stops * 10) === Math.round(next.stops * 10) && Math.round(m.clipped * 100) === Math.round(next.clipped * 100) && m.zone === next.zone ? m : next));
     }, 300);
     return () => clearInterval(id);
   }, [ev]);
@@ -179,7 +196,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
     const ctx = c.getContext("2d", { willReadFrequently: true })!;
     if (merge && mode === "photo") {
       // Average a short burst: random sensor noise cancels out, detail stays
-      const frames = 6, sum = new Float32Array(w * h * 4);
+      const frames = 6, sum = new Uint16Array(w * h * 4); // 6 × 255 fits in 16 bits
       setBusy("Merging…");
       for (let k = 0; k < frames; k++) {
         await new Promise(res => requestAnimationFrame(() => setTimeout(res, 34)));
@@ -198,8 +215,11 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
     return blob;
   };
 
+  const shooting = useRef(false);
   const shoot = async () => {
-    const v = videoRef.current; if (!v || busy) return;
+    const v = videoRef.current; if (!v || busy || shooting.current) return;
+    // A second tap while this frame is saving would reuse the same roll count (two "· 05" frames)
+    shooting.current = true;
     cue("shutter");
     // Blades close and open, then the flash; the transport advances once the frame is safe
     shutter(shutterRef.current);
@@ -221,7 +241,7 @@ function WebCameraView({ onCapture, onClose, onRollDone }: CameraProps) {
         cue("advance");
       }
     } catch (e) { setError((e as Error).message); }
-    finally { setBusy(null); }
+    finally { setBusy(null); shooting.current = false; }
   };
 
   // ---------------------------------------------------------------- roll
