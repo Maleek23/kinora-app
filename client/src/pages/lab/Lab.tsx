@@ -375,8 +375,20 @@ function Gallery({ inShell, items, allItems, lab, labNow, loaded, notice, onOpen
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const groups = useMemo(() => groupByDate(items), [items]);
-  const urls = useMemo(() => new Map(items.map(i => [i.id, URL.createObjectURL(i.blob)])), [items]);
-  useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls]);
+  // One object URL per photo, kept while the photo stays: making new URLs for every item
+  // on each change (a new shot, a rename) had every tile decode its full-size original again
+  const urlCache = useRef(new Map<string, { blob: Blob; url: string }>());
+  const urls = useMemo(() => {
+    const cache = urlCache.current, out = new Map<string, string>();
+    for (const i of items) {
+      let e = cache.get(i.id);
+      if (!e || e.blob !== i.blob) { if (e) URL.revokeObjectURL(e.url); e = { blob: i.blob, url: URL.createObjectURL(i.blob) }; cache.set(i.id, e); }
+      out.set(i.id, e.url);
+    }
+    for (const [id, e] of cache) if (!out.has(id)) { URL.revokeObjectURL(e.url); cache.delete(id); }
+    return out;
+  }, [items]);
+  useEffect(() => () => { urlCache.current.forEach(e => URL.revokeObjectURL(e.url)); urlCache.current.clear(); }, []);
 
   const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])].filter(f => f.type.startsWith("image/") || f.type.startsWith("video/") || isDng(f));
@@ -524,7 +536,8 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
   const lookPrefs = useLookPrefs();
   const looks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
-  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
+  // Thumbnails follow exposure in 1/3-stop steps, so a slider drag doesn't redo all 150 of them on every tick
+  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3 };
   const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
   const customKey = custom ? `custom:${custom.title}:${custom.size}:${custom.data.length}${bk}` : "";
   const jobs = useMemo<ThumbJob[]>(() => [
@@ -544,8 +557,10 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
     { id: "Seasonal" as LookFilter, label: "Seasonal", n: looksFor("Seasonal").length },
   ].filter(s => s.n > 0);
   const pick = (id: string) => { haptic(4); setParams(pickLook(params, id)); };
-  const Tile = ({ id, k, code, title, on, onClick }: { id: string; k: string; code: string; title: string; on: boolean; onClick: () => void }) => (
-    <button type="button" className="dk-th" role="radio" aria-checked={on} aria-label={`${code} ${title}`} onClick={onClick} data-testid={`look-${id}`}>
+  // A plain function, not a component: a component defined in here is a new type on every
+  // render, so React threw away and rebuilt all 150 tiles each time a thumbnail arrived
+  const tile = ({ id, k, code, title, on, onClick }: { id: string; k: string; code: string; title: string; on: boolean; onClick: () => void }) => (
+    <button key={id} type="button" className="dk-th" role="radio" aria-checked={on} aria-label={`${code} ${title}`} onClick={onClick} data-testid={`look-${id}`}>
       <span>{thumbs[k] ? <img src={thumbs[k]} alt="" draggable={false} /> : <span className="dk-sw">{(swatches[id] ?? ["#222", "#333", "#444"]).map((c, i) => <i key={i} style={{ background: c }} />)}</span>}</span>
       <b>{code}</b><small>{title}</small>
     </button>
@@ -560,11 +575,9 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
         ))}
       </div>
       <div ref={strip} className="dk-thumbs" role="radiogroup" aria-label="Look" data-testid="look-strip">
-        <Tile id="neutral" k={"neutral" + bk} code="RAW" title="Original" on={params.look === "neutral"} onClick={() => pick("neutral")} />
-        {custom && <Tile id="custom" k={customKey} code="YOURS" title={custom.title} on={params.look === "custom"} onClick={() => setParams({ look: "custom" })} />}
-        {looks.filter(l => l.id !== "neutral").map(l => (
-          <Tile key={l.id} id={l.id} k={l.id + bk} code={lookCode(l.name)} title={lookTitle(l.name)} on={params.look === l.id} onClick={() => pick(l.id)} />
-        ))}
+        {tile({ id: "neutral", k: "neutral" + bk, code: "RAW", title: "Original", on: params.look === "neutral", onClick: () => pick("neutral") })}
+        {custom && tile({ id: "custom", k: customKey, code: "YOURS", title: custom.title, on: params.look === "custom", onClick: () => setParams({ look: "custom" }) })}
+        {looks.filter(l => l.id !== "neutral").map(l => tile({ id: l.id, k: l.id + bk, code: lookCode(l.name), title: lookTitle(l.name), on: params.look === l.id, onClick: () => pick(l.id) }))}
       </div>
     </>
   );
@@ -805,6 +818,13 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   }, [params, custom]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onSave({ ...item, ...latest.current }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Free this editor's GPU context when it closes: each opened photo gets a new
+  // canvas, and browsers drop the oldest context (blanking a view) after about 16
+  useEffect(() => () => {
+    rendererRef.current?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    rendererRef.current = null;
+  }, []);
+
   // Load the photo (or the video's frames) into the GPU
   useEffect(() => {
     let alive = true;
@@ -895,10 +915,22 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     return headLutRef.current.data;
   };
   const headFor = () => { const h = headLut(); return h ? { data: h, size: 33 } : null; };
+  // A 33³ bake takes ~70 ms on a laptop and several times that on a phone. While a
+  // slider is moving, a 17³ draft (7× quicker) follows the finger; the full LUT is
+  // baked once the value has rested.
+  const fullLutTimer = useRef(0);
   useEffect(() => {
     const r = rendererRef.current; if (!r) return;
-    if (showOriginal) r.setLut(neutralLut, 17, null);
-    else r.setLut(lookLut(), 33, headFor());
+    if (showOriginal) { r.setLut(neutralLut, 17, null); return; }
+    const editing = Date.now() - lastEdit.current.at < 250;
+    if (!editing || lookLutRef.current?.key === colorKey) { r.setLut(lookLut(), 33, headFor()); return; }
+    r.setLut(bakeLut(eff, custom, 17), 17, wantHead ? { data: bakeHeadLut(eff, custom, 17), size: 17 } : null);
+    fullLutTimer.current = window.setTimeout(() => {
+      const r2 = rendererRef.current; if (!r2) return;
+      r2.setLut(lookLut(), 33, headFor());
+      drawRef.current();
+    }, 220);
+    return () => clearTimeout(fullLutTimer.current);
   }, [colorKey, showOriginal, custom, wantHead]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Measure where the skin lands after the look: one small copy of a photo, or a
@@ -1556,7 +1588,8 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
   const sectionLooks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
   const shownSaved = arrange(saved, l => lookKey.saved(l.id), lookPrefs);
   // Thumbnails show this photo through each look's colour only (no texture), on the photo's own base settings
-  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
+  // Thumbnails follow exposure in 1/3-stop steps, so a slider drag doesn't redo all 150 of them on every tick
+  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3 };
   const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
   const customKey = custom ? `custom:${custom.title}:${custom.size}:${custom.data.length}${bk}` : "";
   const thumbJobs = useMemo<ThumbJob[]>(() => [

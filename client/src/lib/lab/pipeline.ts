@@ -831,20 +831,33 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
 /** Linear Display P3 (D65) -> linear Rec.709. */
 const P3_TO_REC709 = [[1.2249401, -0.2249404, 0], [-0.0420569, 1.0420571, 0], [-0.0196376, -0.0786361, 1.0982735]];
 
+// A LUT bake runs transformScene for every node (35,937 at 33³) with the same look:
+// remember the last look found and the last scaled stock instead of redoing them each time
+let lastPick: { id: string; look: Stock } | null = null;
+const pickStock = (id: string): Stock => {
+  if (lastPick?.id !== id) lastPick = { id, look: LOOKS.find(x => x.id === id) ?? NEUTRAL };
+  return lastPick.look;
+};
+let lastScaled: { s: Stock; k: number; out: Stock } | null = null;
+const scaledStock = (s: Stock, k: number): Stock => {
+  if (lastScaled?.s !== s || lastScaled.k !== k) lastScaled = { s, k, out: scaleStock(s, k) };
+  return lastScaled.out;
+};
+
 export function transformScene(lin: Vec3, p: LabParams, custom: CustomLut | null): Vec3 {
   // Grade → Film → Texture: the colourist's pre-film grade comes first, in scene light.
   // An edit without a grade of its own uses its style's (previews and thumbnails).
-  const picked = LOOKS.find(x => x.id === p.look) ?? NEUTRAL;
+  const picked = pickStock(p.look);
   const grade = p.grade ?? picked.grade;
   lin = gradePre(lin, grade);
   // Film white balance: the stock sees the scene light, not the camera's correction of it
   if (p.filmBalance) {
-    const st = LOOKS.find(x => x.id === p.look);
+    const st = picked === NEUTRAL ? undefined : picked;
     const m = st?.sim ? filmBalanceMatrix(p.sceneKelvin ?? DEFAULT_SCENE_K, stockBalanceK(resolveChain(st.sim, printLabFor(p, st).opts).negative), p.filmBalance) : null;
     if (m) lin = applyMatrix(m, lin).map(v => Math.max(0, v)) as Vec3;
   }
   // Development: the stock forms the image (custom LUTs develop on the neutral base first)
-  const stock = scaleStock(picked, p.boldness ?? 1);
+  const stock = scaledStock(picked, p.boldness ?? 1);
   const base = NEUTRAL;
   const devBase = develop(lin, base, p.contrast);
   const encBase = printBlack(devBase.map(toSrgb) as Vec3, base);

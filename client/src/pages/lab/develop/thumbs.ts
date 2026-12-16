@@ -43,9 +43,19 @@ export function useLookThumbs(src: SourcePixels | null, jobs: ThumbJob[]): Recor
         ctx.putImageData(out, 0, 0);
         const url = canvas.toDataURL("image/jpeg", big ? 0.92 : 0.82);
         done.set(job.key, url);
-        setThumbs(t => ({ ...t, [job.key]: url }));
+        pending[job.key] = url;
       } catch { /* leave the swatch */ }
+      // Hand finished thumbnails to React in batches: one re-render of the editor per
+      // thumbnail (150+ looks) kept the main thread busy while the photo was opening
+      if (!queue.length || performance.now() - flushedAt > 200) flush();
       handle = later(step);
+    };
+    let pending: Record<string, string> = {}, flushedAt = performance.now();
+    const flush = () => {
+      flushedAt = performance.now();
+      if (!Object.keys(pending).length) return;
+      const add = pending; pending = {};
+      setThumbs(t => ({ ...t, ...add }));
     };
     handle = later(step);
     return () => { alive = false; (w.cancelIdleCallback ?? clearTimeout)(handle); };

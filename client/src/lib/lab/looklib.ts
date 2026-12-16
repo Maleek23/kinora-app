@@ -307,8 +307,18 @@ export function useLookImageThumbs(entries: ThumbEntry[], enabled = true, source
       type IdleWin = Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
       const w = window as IdleWin;
       const idle = () => new Promise<void>(res => (w.requestIdleCallback ? w.requestIdleCallback(() => res(), { timeout: 150 }) : setTimeout(res, 16)));
+      // Thumbnails reach React in batches, not one re-render per look (the camera
+      // and the looks page hold 150+ of them)
+      let pending: Record<string, string> = {}, flushedAt = performance.now();
+      const flush = () => {
+        flushedAt = performance.now();
+        if (!alive || !Object.keys(pending).length) return;
+        const add = pending; pending = {};
+        setThumbs(t => ({ ...t, ...add }));
+      };
       for (const e of entries) {
         if (!alive) return;
+        if (performance.now() - flushedAt > 200) flush();
         if (e.stored) continue;
         const cacheKey = `${e.key}|${src.key}`;
         let url = await thumbCache.get(cacheKey);
@@ -318,9 +328,9 @@ export function useLookImageThumbs(entries: ThumbEntry[], enabled = true, source
           try { url = renderThumb(src.pixels, { ...e.params, ...src.base }, e.custom ?? null); thumbCache.put(cacheKey, url); }
           catch { continue; }
         }
-        const u = url;
-        setThumbs(t => (t[e.key] === u ? t : { ...t, [e.key]: u }));
+        pending[e.key] = url;
       }
+      flush();
     })();
     return () => { alive = false; };
   }, [sig, enabled, sourceToken]); // eslint-disable-line react-hooks/exhaustive-deps
