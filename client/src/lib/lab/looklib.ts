@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import JSZip from "jszip";
 import { DEFAULT_PARAMS, LOOKS, bakeLut, haldClut, sampleCustom, writeCube, type CustomLut, type LabParams } from "./pipeline";
+import { lookPixelsAsync } from "./colorworker";
 import { gallery, library, DEFAULT_CATEGORIES, type SavedLook } from "./gallery";
 import { bakeLogLut, dwgCubeFileName, writeLogCube, shortName, type LogSpace, type ResolveProject } from "./logexport";
 import { track } from "@/lib/analytics";
@@ -148,6 +149,14 @@ export function renderThumb(src: Pixels, params: LabParams, custom: CustomLut | 
     out.data[i] = v[0] * 255 + 0.5; out.data[i + 1] = v[1] * 255 + 0.5; out.data[i + 2] = v[2] * 255 + 0.5; out.data[i + 3] = 255;
   }
   ctx.putImageData(out, 0, 0);
+  return c.toDataURL("image/jpeg", 0.82);
+}
+
+/** renderThumb, with the colour work done in the colour worker (for loops over many looks). */
+export async function renderThumbAsync(src: Pixels, params: LabParams, custom: CustomLut | null, signal?: AbortSignal): Promise<string> {
+  const px = await lookPixelsAsync(src, { ...params, grain: 0, halation: 0 }, custom, 17, signal);
+  const c = document.createElement("canvas"); c.width = src.width; c.height = src.height;
+  c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), src.width, src.height), 0, 0);
   return c.toDataURL("image/jpeg", 0.82);
 }
 
@@ -300,6 +309,7 @@ export function useLookImageThumbs(entries: ThumbEntry[], enabled = true, source
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
+    const ctl = new AbortController();
     const stored = Object.fromEntries(entries.filter(e => e.stored).map(e => [e.key, e.stored!]));
     setThumbs(t => ({ ...t, ...stored }));
     (async () => {
@@ -325,14 +335,14 @@ export function useLookImageThumbs(entries: ThumbEntry[], enabled = true, source
         if (!url) {
           await idle();
           if (!alive) return;
-          try { url = renderThumb(src.pixels, { ...e.params, ...src.base }, e.custom ?? null); thumbCache.put(cacheKey, url); }
-          catch { continue; }
+          try { url = await renderThumbAsync(src.pixels, { ...e.params, ...src.base }, e.custom ?? null, ctl.signal); thumbCache.put(cacheKey, url); }
+          catch { if (!alive) return; continue; }
         }
         pending[e.key] = url;
       }
       flush();
     })();
-    return () => { alive = false; };
+    return () => { alive = false; ctl.abort(); };
   }, [sig, enabled, sourceToken]); // eslint-disable-line react-hooks/exhaustive-deps
   return thumbs;
 }

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { bakeLut, sampleCustom, type CustomLut, type LabParams } from "@/lib/lab/pipeline";
+import type { CustomLut, LabParams } from "@/lib/lab/pipeline";
+import { lookPixelsAsync } from "@/lib/lab/colorworker";
 
 /** A small copy of a photo or video frame (RGBA, sRGB). */
 export type SourcePixels = { data: Uint8ClampedArray; width: number; height: number };
 
 /**
- * Thumbnails of this photo in each look, rendered off the main path one at a
+ * Thumbnails of this photo in each look, rendered in the colour worker one at a
  * time (a 17³ LUT per look over a ~112px copy) and cached for the session.
  * Until a thumbnail is ready the look shows its colour swatch.
  */
@@ -21,44 +22,38 @@ export function useLookThumbs(src: SourcePixels | null, jobs: ThumbJob[]): Recor
     const done = cache;
     setThumbs(Object.fromEntries(jobs.filter(j => done.has(j.key)).map(j => [j.key, done.get(j.key)!])));
     const queue = jobs.filter(j => !done.has(j.key));
-    let alive = true, handle = 0;
+    const ctl = new AbortController();
     const canvas = document.createElement("canvas"); canvas.width = src.width; canvas.height = src.height;
     const ctx = canvas.getContext("2d")!;
-    type IdleWin = Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (h: number) => void };
-    const w = window as IdleWin;
-    const later = (cb: () => void) => (w.requestIdleCallback ? w.requestIdleCallback(cb, { timeout: 120 }) : window.setTimeout(cb, 16));
-    const step = () => {
-      if (!alive) return;
-      const job = queue.shift(); if (!job) return;
-      try {
-        // Small thumbnails are fine with a 17³ grid; big previews (landing hero, contact sheet)
-        // get the 33³ grid and a higher JPEG quality so they stay sharp on 3x screens.
-        const big = src.width * src.height > 400_000, g = big ? 33 : 17;
-        const lut: CustomLut = { size: g, data: bakeLut(job.params, job.custom, g), title: job.key };
-        const out = ctx.createImageData(src.width, src.height), d = src.data;
-        for (let i = 0; i < d.length; i += 4) {
-          const v = sampleCustom(lut, [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255]);
-          out.data[i] = v[0] * 255 + 0.5; out.data[i + 1] = v[1] * 255 + 0.5; out.data[i + 2] = v[2] * 255 + 0.5; out.data[i + 3] = 255;
-        }
-        ctx.putImageData(out, 0, 0);
-        const url = canvas.toDataURL("image/jpeg", big ? 0.92 : 0.82);
-        done.set(job.key, url);
-        pending[job.key] = url;
-      } catch { /* leave the swatch */ }
-      // Hand finished thumbnails to React in batches: one re-render of the editor per
-      // thumbnail (150+ looks) kept the main thread busy while the photo was opening
-      if (!queue.length || performance.now() - flushedAt > 200) flush();
-      handle = later(step);
-    };
+    // Small thumbnails are fine with a 17³ grid; big previews (landing hero, contact sheet)
+    // get the 33³ grid and a higher JPEG quality so they stay sharp on 3x screens.
+    const big = src.width * src.height > 400_000, g = big ? 33 : 17;
     let pending: Record<string, string> = {}, flushedAt = performance.now();
+    // Hand finished thumbnails to React in batches: one re-render of the editor per
+    // thumbnail (150+ looks) kept the main thread busy while the photo was opening
     const flush = () => {
       flushedAt = performance.now();
-      if (!Object.keys(pending).length) return;
+      if (ctl.signal.aborted || !Object.keys(pending).length) return;
       const add = pending; pending = {};
       setThumbs(t => ({ ...t, ...add }));
     };
-    handle = later(step);
-    return () => { alive = false; (w.cancelIdleCallback ?? clearTimeout)(handle); };
+    (async () => {
+      // One at a time, rendered in the colour worker (the editor's own preview goes first)
+      for (const job of queue) {
+        if (ctl.signal.aborted) return;
+        try {
+          const px = await lookPixelsAsync(src, job.params, job.custom, g, ctl.signal);
+          if (ctl.signal.aborted) return;
+          ctx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), src.width, src.height), 0, 0);
+          const url = canvas.toDataURL("image/jpeg", big ? 0.92 : 0.82);
+          done.set(job.key, url);
+          pending[job.key] = url;
+        } catch { if (ctl.signal.aborted) return; /* leave the swatch */ }
+        if (performance.now() - flushedAt > 200) flush();
+      }
+      flush();
+    })();
+    return () => { ctl.abort(); };
   }, [src, sig]); // eslint-disable-line react-hooks/exhaustive-deps
   return thumbs;
 }

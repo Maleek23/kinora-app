@@ -29,9 +29,10 @@ import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, RESOLVE_PROJECTS, bakeLogLut, dwgCubeFileName, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, shortName, writeLogCube, type ResolveProject } from "@/lib/lab/logexport";
 import {
   ASPECTS, cropRect, orientFor, DEFAULT_PARAMS, DEVICES, EXPORT_TARGETS, LOOKS, LOOK_SECTIONS, PRINT_LAB_KEYS, printLabState, sectionOf, bakeLut, haldClut, imageStats, matchLut, parseCube, pickLook, identityLut, sampleCustom, lookOnly, bakeHeadLut, needsHeadLut,
-  transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
+  filmTableReady, transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer } from "@/lib/lab/renderer";
+import { bakeLutAsync, ensureFilmTable } from "@/lib/lab/colorworker";
 import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { RecipeSheet } from "@/pages/looks/RecipeSheet";
 import { RecipeCodeError, decodeRecipe, encodeRecipe, recipePatch } from "@/lib/lab/recipecode";
@@ -901,36 +902,46 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // Re-bake the LUT whenever color settings change
   const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.skinLine, params.skinRange, params.skinWarmth, params.grade, printDeb, eff.sceneKelvin, custom?.title]);
   const neutralLut = useMemo(() => identityLut(17), []); // the untouched source
+  // The full look LUT (and the leak's headroom LUT) for the current colour settings.
+  // They're baked in the colour worker, so a new look or a first film look never
+  // freezes the screen; until one lands the previous look (or a quick draft) shows.
   const lookLutRef = useRef<{ key: string; data: Float32Array } | null>(null);
-  const lookLut = () => {
-    if (lookLutRef.current?.key !== colorKey) lookLutRef.current = { key: colorKey, data: bakeLut(eff, custom, 33) };
-    return lookLutRef.current.data;
-  };
-  // Light leaks add exposure above source white: their headroom LUT, baked only while a leak is on
   const wantHead = needsHeadLut(eff);
   const headLutRef = useRef<{ key: string; data: Float32Array } | null>(null);
-  const headLut = () => {
-    if (!wantHead) return null;
-    if (headLutRef.current?.key !== colorKey) headLutRef.current = { key: colorKey, data: bakeHeadLut(eff, custom, 33) };
-    return headLutRef.current.data;
+  const lutReady = () => lookLutRef.current?.key === colorKey && (!wantHead || headLutRef.current?.key === colorKey);
+  const headFor = () => (wantHead && headLutRef.current?.key === colorKey ? { data: headLutRef.current.data, size: 33 } : null);
+  /** The current look LUT, waiting for the worker if it isn't baked yet. */
+  const lookLutAsync = async (): Promise<Float32Array> => {
+    if (lookLutRef.current?.key === colorKey) return lookLutRef.current.data;
+    const key = colorKey, { lut } = await bakeLutAsync(eff, custom, 33);
+    if (key === colorKeyRef.current) lookLutRef.current = { key, data: lut };
+    return lut;
   };
-  const headFor = () => { const h = headLut(); return h ? { data: h, size: 33 } : null; };
-  // A 33³ bake takes ~70 ms on a laptop and several times that on a phone. While a
-  // slider is moving, a 17³ draft (7× quicker) follows the finger; the full LUT is
-  // baked once the value has rested.
-  const fullLutTimer = useRef(0);
+  const colorKeyRef = useRef(colorKey); colorKeyRef.current = colorKey;
   useEffect(() => {
     const r = rendererRef.current; if (!r) return;
     if (showOriginal) { r.setLut(neutralLut, 17, null); return; }
+    if (lutReady()) { r.setLut(lookLutRef.current!.data, 33, headFor()); return; }
+    // While a slider moves, a 17³ draft (7× quicker) follows the finger, but only
+    // when the film table is already here: building one on this thread is what froze
     const editing = Date.now() - lastEdit.current.at < 250;
-    if (!editing || lookLutRef.current?.key === colorKey) { r.setLut(lookLut(), 33, headFor()); return; }
-    r.setLut(bakeLut(eff, custom, 17), 17, wantHead ? { data: bakeHeadLut(eff, custom, 17), size: 17 } : null);
-    fullLutTimer.current = window.setTimeout(() => {
-      const r2 = rendererRef.current; if (!r2) return;
-      r2.setLut(lookLut(), 33, headFor());
-      drawRef.current();
-    }, 220);
-    return () => clearTimeout(fullLutTimer.current);
+    if ((editing || !lookLutRef.current) && filmTableReady(eff)) {
+      r.setLut(bakeLut(eff, custom, 17), 17, wantHead ? { data: bakeHeadLut(eff, custom, 17), size: 17 } : null);
+    } else if (!lookLutRef.current) {
+      r.setLut(neutralLut, 17, null); // first open of a new film look: the photo as shot, then the look
+    }
+    const ctl = new AbortController(), key = colorKey, effNow = eff, head = wantHead;
+    const t = window.setTimeout(() => {
+      bakeLutAsync(effNow, custom, 33, { head, slot: "develop", signal: ctl.signal }).then(res => {
+        if (ctl.signal.aborted) return;
+        lookLutRef.current = { key, data: res.lut };
+        if (res.head) headLutRef.current = { key, data: res.head };
+        const r2 = rendererRef.current; if (!r2) return;
+        r2.setLut(res.lut, 33, res.head ? { data: res.head, size: 33 } : null);
+        drawRef.current();
+      }, () => { /* replaced by a newer setting */ });
+    }, editing ? 150 : 0);
+    return () => { clearTimeout(t); ctl.abort(); };
   }, [colorKey, showOriginal, custom, wantHead]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Measure where the skin lands after the look: one small copy of a photo, or a
@@ -948,7 +959,8 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
       }
       if (!alive) return;
       const meter = new SkinMeter(), ss = skinSettings(params);
-      const look = { data: lookLut(), size: 33 }, src = sourceLut(params);
+      const look = { data: await lookLutAsync(), size: 33 }, src = sourceLut(params);
+      if (!alive) return;
       for (const f of frames) meter.add(f.data, f.width, f.height, look, src, ss);
       setSkinMeasure(meter.result(ss));
     }, 250);
@@ -1031,6 +1043,8 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
 
   const exportFile = async (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts: ExportOpts = {}) => {
     const base = slug(name);
+    // The look's film table is built in the colour worker, not here (the bakes below reuse it)
+    await ensureFilmTable(eff); await ensureFilmTable(lookOnly(params));
     if (t.id === "video") {
       // Free: up to the plan's length; 4K comes with Plus (fit = export at 1080p instead)
       const srcLong = Math.max(srcSize.w, srcSize.h);
@@ -1205,6 +1219,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // Export screen: the look's name is the file name; every LUT is baked here from this look
   const exportName = () => `${(params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.name) ?? "Kinora"} look`;
   const exportLut = async (size: number, format: LutFormat) => {
+    await ensureFilmTable(lookOnly(params));
     // A Lightroom profile counts like a standard .cube (32 points sits inside the free 33 grid)
     lutCheck({ grid: format === "3dl" ? 17 : format === "xmp" ? 33 : size, format: format === "xmp" ? "cube" : format });
     if (freeLuts) countLut();
@@ -1531,6 +1546,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
         recipe={(() => { try { return LOOKS.some(l => l.id === params.look) ? encodeRecipe(params) : null; } catch { return null; } })()}
         render={async () => {
           // The edit as it exports (colour, crop, texture), at Instagram size; the server strips metadata
+          await ensureFilmTable(eff);
           const res = await exportPhoto({
             src: item.blob, p3: item.params.sourceGamut === "p3",
             lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null,

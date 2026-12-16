@@ -624,6 +624,18 @@ export function sampleCustom(lut: CustomLut, c: Vec3): Vec3 {
   return out;
 }
 
+/** A photo (RGBA) through a LUT, memoised per colour (small photos repeat colours a lot). */
+export function lutPixels(src: Uint8ClampedArray, lut: CustomLut): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(src.length), memo = new Map<number, Vec3>();
+  for (let i = 0; i < src.length; i += 4) {
+    const key = (src[i] << 16) | (src[i + 1] << 8) | src[i + 2];
+    let v = memo.get(key);
+    if (!v) { v = sampleCustom(lut, [src[i] / 255, src[i + 1] / 255, src[i + 2] / 255]); memo.set(key, v); }
+    out[i] = v[0] * 255 + 0.5; out[i + 1] = v[1] * 255 + 0.5; out[i + 2] = v[2] * 255 + 0.5; out[i + 3] = 255;
+  }
+  return out;
+}
+
 /** Push a stock further from (or back toward) the neutral base. */
 function scaleStock(s: Stock, k: number): Stock {
   if (k === 1 || s.id === NEUTRAL.id || s.sim) return s;
@@ -806,6 +818,21 @@ export function applyFinish(c: Vec3, f: Finish): Vec3 {
 function prepareLook(p: LabParams) {
   const s = LOOKS.find(x => x.id === p.look);
   if (s?.sim) bakeFilmLut(s.sim, 33, printLabFor(p, s).opts);
+}
+
+/**
+ * The film simulator table this edit needs, or null when it needs none. Building
+ * one is the slow part of a first bake (a quarter second on a laptop, more on a
+ * phone), so the colour worker builds it and hands it back with primeFilmLut.
+ */
+export function filmTableFor(p: LabParams): { stock: FilmStockId; opts?: FilmOptions } | null {
+  const s = LOOKS.find(x => x.id === p.look);
+  return s?.sim ? { stock: s.sim, opts: printLabFor(p, s).opts } : null;
+}
+/** Is this edit's film table already here (so a bake on this thread is quick)? */
+export function filmTableReady(p: LabParams): boolean {
+  const t = filmTableFor(p);
+  return !t || !!peekFilmLut(t.stock, 33, t.opts);
 }
 
 // ---------- the color transform ----------
