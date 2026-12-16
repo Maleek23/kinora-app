@@ -24,7 +24,7 @@ const ANG = (i: number) => -135 + i * 45;
 
 export function ExportScreen({
   lookName, code, strength, video, fullSize, params, custom, thumbSrc,
-  onLut, onLog, onFinished, onMore, onClose, onShareCard,
+  onLut, onLog, onFinished, onMore, onClose, onShareCard, onShareStill,
 }: {
   lookName: string;
   code: string;
@@ -41,6 +41,8 @@ export function ExportScreen({
   onClose: () => void;
   /** Open the look card (before/after with a link that opens this look) to share. */
   onShareCard?: () => void;
+  /** One-tap share still: a 9:16 before/after with the look name, credit and recipe. Photos only; absent for video. */
+  onShareStill?: (onProgress: (f: number) => void) => Promise<string | void> | void;
 }) {
   const { user } = useAuth();
   const tier = normalizeTier(user?.tier);
@@ -88,6 +90,19 @@ export function ExportScreen({
   const pickGrid = (n: number) => {
     if (n === 65 && !can65) { setShake(s => s + 1); haptic([10, 40, 10]); return; }
     setGrid(n);
+  };
+
+  const [shareBusy, setShareBusy] = useState(false);
+  const runShare = async () => {
+    if (!onShareStill) return;
+    setShareBusy(true); setStatus(null); setProgress(0);
+    try {
+      const note = await onShareStill(setProgress);
+      setStatus({ ok: true, text: note ? `Saved: ${note}` : "Share image saved to your device." });
+      haptic([8, 50, 14]);
+    } catch (e) {
+      setStatus({ ok: false, text: (e as Error).message || "Share image failed. Try again." });
+    } finally { setShareBusy(false); }
   };
 
   // free: export within the free tier (the pay-at-export sheet's second button)
@@ -211,6 +226,14 @@ export function ExportScreen({
           <button type="button" className="dk-btn-ghost dk-ex-share" onClick={() => pick(lutDefault)} data-testid="export-to-lut">
             Use this look in {TARGETS[lutDefault].app} (LUT)
           </button>
+        )}
+        {onShareStill && !busy && (
+          <>
+            <button type="button" className="dk-btn-ghost dk-ex-share" onClick={runShare} disabled={shareBusy} data-testid="export-share-still">
+              <Share2 aria-hidden /> {shareBusy ? "Making share image…" : "Share before/after"}
+            </button>
+            <p className="dk-fine" style={{ textAlign: "center" }}>A 9:16 before/after with the look name, a Made with Kinora credit and the recipe, ready to post.</p>
+          </>
         )}
         {status?.ok && !busy && onShareCard && (
           <button type="button" className="dk-btn-ghost dk-ex-share" onClick={onShareCard} data-testid="export-share-card">

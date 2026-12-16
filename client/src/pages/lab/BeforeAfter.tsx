@@ -7,6 +7,7 @@ import {
   BA_DEFAULTS, BA_FORMATS, BA_MODES, exportBeforeAfterPhoto, exportBeforeAfterStill, exportBeforeAfterVideo,
   type BAExportCommon, type BAOptions,
 } from "@/lib/lab/beforeafter";
+import { exportShareStill } from "@/lib/lab/shareexport";
 
 // ---------------------------------------------------------------- live split
 
@@ -101,6 +102,24 @@ export async function runBeforeAfter(o: {
   }
   await o.download(blob, name);
   return notice;
+}
+
+/** Runs the one-tap share export (a 9:16 before/after still with credit and recipe) and shares or downloads it. */
+export async function runShareStill(o: {
+  src: Blob; base: string; common: BAExportCommon; recipeCode?: string | null;
+  decode: (b: Blob) => Promise<ImageBitmap>;
+  download: (b: Blob, name: string) => unknown;
+}): Promise<string | void> {
+  const img = await o.decode(o.src);
+  try {
+    const r = await exportShareStill(img, o.common, o.recipeCode);
+    const name = `${o.base}_share.jpg`;
+    const file = new File([r.blob], name, { type: r.blob.type });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch { /* fall back to download */ }
+    }
+    await o.download(r.blob, name);
+  } finally { img.close(); }
 }
 
 function Pick<T extends string | number>({ value, options, onChange, testId }: {

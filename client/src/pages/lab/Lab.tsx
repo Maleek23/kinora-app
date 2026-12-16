@@ -50,8 +50,8 @@ import { DIARY_ID, developNow, labCountdown, rollHidden, rollStage, rolls as cur
 import { Chip, Group, More, Slider } from "./controls";
 import { GradePanel, PrintSection } from "./GradePanel";
 import type { Grade } from "@/lib/lab/grade";
-import { BeforeAfterExport, CompareBadge, SplitOverlay, runBeforeAfter, useCrossfade, type BAKind } from "./BeforeAfter";
-import type { BAOptions } from "@/lib/lab/beforeafter";
+import { BeforeAfterExport, CompareBadge, SplitOverlay, runBeforeAfter, runShareStill, useCrossfade, type BAKind } from "./BeforeAfter";
+import { BA_DEFAULTS, type BAOptions } from "@/lib/lab/beforeafter";
 import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
 import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildLook, combine, measure, type Analysis, type LookProfile, type LookStrengths } from "@/lib/lab/analyzer";
 import { dngToImage, isDng } from "@/lib/lab/dng";
@@ -1121,6 +1121,21 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     });
   };
 
+  // Share export (the Export screen's one-tap social still): the split before/after at 9:16
+  // with the look name, a Made with Kinora credit and this edit's recipe code + QR when it has one
+  const exportShare = (onProgress: (f: number) => void) => {
+    videoRef.current?.pause();
+    const lookName = LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "After";
+    let recipeCode: string | null = null;
+    try { recipeCode = LOOKS.some(l => l.id === params.look) ? encodeRecipe(params) : null; } catch { recipeCode = null; }
+    return runShareStill({
+      src: item.blob, base: slug(lookName), recipeCode,
+      common: { opts: { ...BA_DEFAULTS, lookName }, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null, state: { ...textureState(eff), seed, orient }, cropFor: (w, h) => cropRect(params, w, h), previewWidth: srcSize.w, onProgress },
+      decode: b => decode(b, Math.min(4096, rendererRef.current?.gl.getParameter(rendererRef.current.gl.MAX_TEXTURE_SIZE) as number || 4096), item.params.sourceGamut === "p3"),
+      download,
+    });
+  };
+
   // Crop tab: one finger moves the framing, two pinch-zoom, a mouse wheel zooms
   const cropHandlers = {
     onPointerDown: (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1484,6 +1499,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
           onLog={(spaceId, size, onProgress, project) => exportLogLut(spaceId, size, exportName(), onProgress, project)}
           onFinished={(onProgress, o) => exportFile(EXPORT_TARGETS.find(t => t.id === (video ? "video" : "photo"))!, exportName(), onProgress, { fit: o?.fit })}
           onMore={() => { setExportOpen(false); setSheet("export"); }}
+          onShareStill={video ? undefined : exportShare}
           onClose={() => setExportOpen(false)}
           onShareCard={() => { setExportOpen(false); setRecipeName(`${curName || "Kinora"} look`); }} />
       )}
