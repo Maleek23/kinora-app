@@ -410,7 +410,7 @@ function Gallery({ inShell, items, allItems, lab, labNow, loaded, notice, onOpen
             : <h1 className="truncate whitespace-nowrap text-xs font-medium text-[var(--lab-muted)]">Develop<span className="hidden sm:inline"> · Photos &amp; video</span></h1>}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <button type="button" onClick={onLibrary} className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]" data-testid="lab-library">
+          <button type="button" onClick={onLibrary} className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--lab-line)] px-4 text-sm transition-colors duration-150 hover:border-[var(--lab-muted)]" aria-label="My looks" data-testid="lab-library">
             <Library className="h-4 w-4" /><span className="hidden sm:inline">My looks</span>
           </button>
           {items.length > 0 && (
@@ -438,10 +438,9 @@ function Gallery({ inShell, items, allItems, lab, labNow, loaded, notice, onOpen
           <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
             <span className="k-empty-art" aria-hidden>{[0, 1, 2, 3, 4].map(k => <i key={k} />)}</span>
             <p className="studio-kicker">Develop · photos &amp; video</p>
-            <h2 className="text-[26px] font-normal leading-tight tracking-[-0.03em] sm:text-4xl sm:leading-none sm:tracking-[-0.04em]">Make a look once.<br />Use it everywhere.</h2>
+            <h2 className="text-[26px] font-normal leading-tight tracking-[-0.03em] sm:text-4xl sm:leading-none sm:tracking-[-0.04em]">Pick a photo to develop.</h2>
             <p className="text-sm text-[var(--lab-muted)]">
-              Import a photo or video, develop it through a film look, shape its tone, colour and texture, then check how it reads on phones, laptops, TVs and print.
-              Export the look as a LUT for Resolve, Premiere, Final Cut, CapCut, Photoshop and more.
+              Tap Import, pick a film look, then save it. You can also take the look into CapCut, Resolve and other editors.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               <PillButton onClick={onSample}>Try the sample photo</PillButton>

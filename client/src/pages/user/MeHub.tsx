@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import {
-  BookOpen, Clapperboard, Crown, Download, FileText, FlaskConical, HelpCircle, Info, LogIn, LogOut,
+  BookOpen, Camera, Clapperboard, Crown, Download, FileText, FlaskConical, HelpCircle, Info, LogIn, LogOut,
   Lightbulb, RotateCcw, Settings, Shield, Sparkles, Users, PencilLine, UserRound,
 } from "lucide-react";
 import { community } from "@/lib/community";
@@ -160,6 +160,7 @@ export default function MeHub() {
         ...(sells ? [{ href: "/upgrade?from=me", icon: Crown, title: "Plan", sub: `${plan.displayName} · ${tier === "free" ? "see Plus and Pro" : "compare plans"}` }] : []),
         ...(user ? [{ href: "/settings", icon: Settings, title: "Settings", sub: "Account, profile, privacy and delete account" }] : []),
         { href: "/downloads", icon: Download, title: "Purchases & downloads", sub: "Packs you own" },
+        { href: "/start?s=personal&from=me", icon: Camera, title: "Camera and editor", sub: "What you shoot with and edit in, so LUTs export for it" },
       ]} />
 
       <Group id="me-help" title="Help & guides" fold="Editor guides, installing LUTs, how Kinora works" rows={[
