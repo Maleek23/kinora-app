@@ -126,26 +126,52 @@ export function exportLookName(params: Pick<LabParams, "look">, custom: CustomLu
 /** A batch output's file name: the photo's own name, then the look it was graded with, so a pile of exports stays tellable apart. */
 export function batchPhotoFileName(originalName: string, lookName: string, suffix: string, ext: string): string {
   const base = (originalName.replace(/\.[^.]+$/, "") || "kinora").replace(/[^\w-]+/g, "_").slice(0, 60);
-  return `${base}_${slug(lookName)}_kinora${suffix}.${ext}`;
+  return `${base}_${slug(lookName).slice(0, 40)}_kinora${suffix}.${ext}`;
+}
+
+/** Reserve a name within one batch: repeats (the same photo and look twice, or colliding originals) get _2, _3, … */
+export function uniqueBatchFileName(name: string, used: Set<string>): string {
+  if (!used.has(name)) { used.add(name); return name; }
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  let n = 2, candidate = `${stem}_${n}${ext}`;
+  while (used.has(candidate)) { n++; candidate = `${stem}_${n}${ext}`; }
+  used.add(candidate);
+  return candidate;
 }
 
 export interface BatchManifestEntry { file: string; original: string; look: string; recipe: string | null }
 
-/** The manifest that travels with a multi-photo batch: one line per file, naming the look (and recipe code, when the edit has one) behind it. */
+export interface BatchExportResult { files: File[]; skipped: string[]; manifest: File | null }
+
+/** The manifest text for a multi-photo batch: one line per file, naming the look (and recipe code, when the edit has one) behind it. */
 export function batchManifest(entries: BatchManifestEntry[], date: Date): string {
   const lines = entries.map(e => `${e.file} — from ${e.original} — look: ${e.look}${e.recipe ? ` — recipe: ${e.recipe}` : ""}`);
   return [`Kinora batch export — ${date.toISOString().slice(0, 10)}`, `${entries.length} photo${entries.length === 1 ? "" : "s"}`, "", ...lines, ""].join("\n");
 }
 
+/** The manifest as its own file, kept apart from the photos: a text file inside an iOS photo share can cost the batch its "Save N Images" action. */
+export function batchManifestFile(entries: BatchManifestEntry[], date: Date): File | null {
+  return entries.length > 1 ? new File([batchManifest(entries, date)], "kinora_batch_manifest.txt", { type: "text/plain" }) : null;
+}
+
+/** Assemble an export result: photos in `files`, the manifest (multi-photo batches only) on its own field, never among them. */
+export function batchExportResult(files: File[], skipped: string[], entries: BatchManifestEntry[], date: Date): BatchExportResult {
+  return { files, skipped, manifest: batchManifestFile(entries, date) };
+}
+
 /**
  * Render each photo full size with its own edit, crop and texture (the same
  * engine and tiles as a single export), in the saved size and format.
- * Videos are skipped. Returns the files; the caller shares or downloads them.
+ * Videos are skipped. Returns the photos in `files` and the batch manifest
+ * separately in `manifest`; callers share/download only the photos and
+ * deliver the manifest on its own (download path or a "Save list" action).
  */
-export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExportProgress) => void, choice: PhotoChoice = loadPhotoChoice(), signal?: AbortSignal): Promise<{ files: File[]; skipped: string[] }> {
+export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExportProgress) => void, choice: PhotoChoice = loadPhotoChoice(), signal?: AbortSignal): Promise<BatchExportResult> {
   const photos = items.filter(i => i.blob.type.startsWith("image/"));
   const files: File[] = [], skipped: string[] = items.filter(i => !i.blob.type.startsWith("image/")).map(i => i.name);
   const manifest: BatchManifestEntry[] = [];
+  const usedNames = new Set<string>();
   const info = FORMAT_INFO[choice.format];
   for (let i = 0; i < photos.length; i++) {
     if (signal?.aborted) break;
@@ -163,7 +189,7 @@ export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExpo
         onProgress: f => onProgress({ index: i, total: photos.length, name: it.name, fraction: f }),
       }, choice);
       const lookName = exportLookName(eff, custom);
-      const fileName = batchPhotoFileName(it.name, lookName, fileSuffix(choice), res.ext);
+      const fileName = uniqueBatchFileName(batchPhotoFileName(it.name, lookName, fileSuffix(choice), res.ext), usedNames);
       files.push(new File([res.blob], fileName, { type: info.mime }));
       let recipe: string | null = null;
       try { recipe = LOOKS.some(l => l.id === eff.look) ? encodeRecipe(eff) : null; } catch { recipe = null; }
@@ -172,8 +198,7 @@ export async function exportMany(items: GalleryItem[], onProgress: (p: BatchExpo
       skipped.push(it.name);
     }
   }
-  if (manifest.length > 1) files.push(new File([batchManifest(manifest, new Date())], "kinora_batch_manifest.txt", { type: "text/plain" }));
-  return { files, skipped };
+  return batchExportResult(files, skipped, manifest, new Date());
 }
 
 /**
@@ -189,17 +214,29 @@ export function choiceForTier(c: PhotoChoice, tier: string | null | undefined): 
   return out;
 }
 
-/** Share the files (iOS share sheet saves them to Photos), or download them one by one. */
-export async function deliverFiles(files: File[], title: string): Promise<"shared" | "downloaded" | "none"> {
-  if (!files.length) return "none";
-  if (navigator.canShare?.({ files })) {
-    try { await navigator.share({ files, title }); return "shared"; } catch { /* cancelled or blocked: download instead */ }
-  }
+/** True when a share rejection means the person closed the share sheet (not a failure worth falling back from). */
+export const isShareAbort = (e: unknown): boolean => (e as { name?: unknown } | null)?.name === "AbortError";
+
+/** Download files one by one (the browser path, and the manifest's own "Save list" path). */
+export async function downloadFiles(files: File[]): Promise<void> {
   for (const f of files) {
     const url = URL.createObjectURL(f), a = document.createElement("a");
     a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     await new Promise(r => setTimeout(r, 350)); // browsers drop rapid back-to-back downloads
   }
+}
+
+/**
+ * Share the files (iOS share sheet saves them to Photos), or download them one by one.
+ * Closing the share sheet is its own outcome — "cancelled" — and downloads nothing.
+ */
+export async function deliverFiles(files: File[], title: string): Promise<"shared" | "downloaded" | "cancelled" | "none"> {
+  if (!files.length) return "none";
+  if (navigator.canShare?.({ files })) {
+    try { await navigator.share({ files, title }); return "shared"; }
+    catch (e) { if (isShareAbort(e)) return "cancelled"; /* blocked: download instead */ }
+  }
+  await downloadFiles(files);
   return "downloaded";
 }

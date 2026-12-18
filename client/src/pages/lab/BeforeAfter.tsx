@@ -7,7 +7,7 @@ import {
   BA_DEFAULTS, BA_FORMATS, BA_MODES, exportBeforeAfterPhoto, exportBeforeAfterStill, exportBeforeAfterVideo,
   type BAExportCommon, type BAOptions,
 } from "@/lib/lab/beforeafter";
-import { exportShareStill } from "@/lib/lab/shareexport";
+import { canShareFile, exportShareStill, shareFile } from "@/lib/lab/shareexport";
 
 // ---------------------------------------------------------------- live split
 
@@ -72,6 +72,9 @@ export function CompareBadge({ before }: { before: boolean }) {
 
 export type BAKind = "video" | "still-split" | "still-side";
 
+/** runBeforeAfter resolves this when the person closes the share sheet: nothing was shared or downloaded, and no status should be shown. */
+export const EXPORT_CANCELLED = "cancelled" as const;
+
 /** Runs a before/after export and hands the file to the share sheet or a download. */
 export async function runBeforeAfter(o: {
   kind: BAKind; src: Blob; video: boolean; base: string; common: BAExportCommon;
@@ -98,27 +101,51 @@ export async function runBeforeAfter(o: {
   }
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return notice; } catch { /* fall back to download */ }
+    try {
+      const outcome = await shareFile(file);
+      if (outcome === "cancelled") return EXPORT_CANCELLED;
+      return notice;
+    } catch { /* share failed: fall back to download */ }
   }
   await o.download(blob, name);
   return notice;
 }
 
-/** Runs the one-tap share export (a 9:16 before/after still with credit and recipe) and shares or downloads it. */
-export async function runShareStill(o: {
+export type ShareStillDelivery = "shared" | "downloaded" | "cancelled";
+
+/**
+ * A rendered share still, ready to hand over. Sharing is deliberately a
+ * separate step from preparing: iOS Safari only honours navigator.share
+ * inside the tap that calls it, and rendering (decode, GPU, JPEG encode)
+ * can take longer than the tap stays "recent" — so the file is made first,
+ * then `share()` is called straight from the follow-up tap's handler.
+ */
+export interface PreparedShareStill {
+  file: File;
+  /** Whether the share sheet can take this file; when false, the follow-up action is `download()`. */
+  canShare: boolean;
+  /** Call synchronously from a tap handler — no awaits before it. Resolves "cancelled" when the sheet is closed. */
+  share: () => Promise<ShareStillDelivery>;
+  download: () => Promise<ShareStillDelivery>;
+}
+
+/** Renders the share export (a 9:16 before/after still with credit and recipe) into a ready file; shares/downloads nothing yet. */
+export async function prepareShareStill(o: {
   src: Blob; base: string; common: BAExportCommon; recipeCode?: string | null;
   decode: (b: Blob) => Promise<ImageBitmap>;
   download: (b: Blob, name: string) => unknown;
-}): Promise<string | void> {
+}): Promise<PreparedShareStill> {
   const img = await o.decode(o.src);
   try {
     const r = await exportShareStill(img, o.common, o.recipeCode);
     const name = `${o.base}_share.jpg`;
     const file = new File([r.blob], name, { type: r.blob.type });
-    if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return; } catch { /* fall back to download */ }
-    }
-    await o.download(r.blob, name);
+    return {
+      file,
+      canShare: canShareFile(file),
+      share: () => shareFile(file),
+      download: async () => { await o.download(r.blob, name); return "downloaded" as const; },
+    };
   } finally { img.close(); }
 }
 
@@ -161,7 +188,7 @@ export function BeforeAfterExport({ video, lookName, duration, busy, run }: {
   const [status, setStatus] = useState<string | null>(null);
   const go = async (kind: BAKind) => {
     setWorking(kind); setStatus(null); setProgress(0);
-    try { const note = await run(o, kind, setProgress); setStatus(note ? `Before/after ready. ${note}` : "Before/after ready."); }
+    try { const note = await run(o, kind, setProgress); if (note === EXPORT_CANCELLED) setStatus(null); else setStatus(note ? `Before/after ready. ${note}` : "Before/after ready."); }
     catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
     finally { setWorking(null); }
   };

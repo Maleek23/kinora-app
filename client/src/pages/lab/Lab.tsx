@@ -50,7 +50,7 @@ import { DIARY_ID, developNow, labCountdown, rollHidden, rollStage, rolls as cur
 import { Chip, Group, More, Slider } from "./controls";
 import { GradePanel, PrintSection } from "./GradePanel";
 import type { Grade } from "@/lib/lab/grade";
-import { BeforeAfterExport, CompareBadge, SplitOverlay, runBeforeAfter, runShareStill, useCrossfade, type BAKind } from "./BeforeAfter";
+import { BeforeAfterExport, CompareBadge, SplitOverlay, prepareShareStill, runBeforeAfter, useCrossfade, type BAKind } from "./BeforeAfter";
 import { BA_DEFAULTS, type BAOptions } from "@/lib/lab/beforeafter";
 import { alignPair, decodeTo, fitPairsRobust, type PairFit } from "@/lib/lab/pairs";
 import { ANALYSIS_EDGE, DEFAULT_STRENGTHS, TYPICAL_SOURCE, blendProfiles, buildLook, combine, measure, type Analysis, type LookProfile, type LookStrengths } from "@/lib/lab/analyzer";
@@ -1111,8 +1111,11 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   };
 
   // Before/after export (the "Before / After" section of the export sheet)
-  const exportBA = (o: BAOptions, kind: BAKind, onProgress: (f: number) => void) => {
+  const exportBA = async (o: BAOptions, kind: BAKind, onProgress: (f: number) => void) => {
     videoRef.current?.pause();
+    // Build the look's film table in the colour worker first, as the other exports do,
+    // so bakeLut below reuses it instead of freezing the main thread building it inline
+    await ensureFilmTable(eff);
     return runBeforeAfter({
       kind, src: item.blob, video, base: slug(o.lookName || "kinora"),
       common: { opts: o, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null, state: { ...textureState(eff, { video }), seed, orient }, cropFor: (w, h) => cropRect(params, w, h), previewWidth: srcSize.w, onProgress },
@@ -1121,14 +1124,17 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     });
   };
 
-  // Share export (the Export screen's one-tap social still): the split before/after at 9:16
-  // with the look name, a Made with Kinora credit and this edit's recipe code + QR when it has one
-  const exportShare = (onProgress: (f: number) => void) => {
+  // Share export (the Export screen's social still): the split before/after at 9:16
+  // with the look name, a Made with Kinora credit and this edit's recipe code + QR when it has one.
+  // This only prepares the file; the Export screen's follow-up tap shares it (iOS
+  // Safari drops a share that isn't called from inside the tap itself).
+  const exportShare = async (onProgress: (f: number) => void) => {
     videoRef.current?.pause();
     const lookName = LOOKS.find(l => l.id === params.look)?.name ?? custom?.title ?? "After";
     let recipeCode: string | null = null;
     try { recipeCode = LOOKS.some(l => l.id === params.look) ? encodeRecipe(params) : null; } catch { recipeCode = null; }
-    return runShareStill({
+    await ensureFilmTable(eff);
+    return prepareShareStill({
       src: item.blob, base: slug(lookName), recipeCode,
       common: { opts: { ...BA_DEFAULTS, lookName }, lut: bakeLut(eff, custom, 33), lutSize: 33, headLut: wantHead ? bakeHeadLut(eff, custom, 33) : null, state: { ...textureState(eff), seed, orient }, cropFor: (w, h) => cropRect(params, w, h), previewWidth: srcSize.w, onProgress },
       decode: b => decode(b, Math.min(4096, rendererRef.current?.gl.getParameter(rendererRef.current.gl.MAX_TEXTURE_SIZE) as number || 4096), item.params.sourceGamut === "p3"),

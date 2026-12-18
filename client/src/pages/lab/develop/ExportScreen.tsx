@@ -12,6 +12,7 @@ import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexpo
 import { type SourcePixels } from "./thumbs";
 import { TARGETS, jobFor, lutBytes, type LutFormat, type Target } from "./exportTargets";
 import { defaultExportTarget } from "@/lib/firstrun";
+import type { PreparedShareStill } from "../BeforeAfter";
 import { haptic } from "@/lib/motion";
 export { TARGETS, jobFor, lutBytes };
 
@@ -41,8 +42,8 @@ export function ExportScreen({
   onClose: () => void;
   /** Open the look card (before/after with a link that opens this look) to share. */
   onShareCard?: () => void;
-  /** One-tap share still: a 9:16 before/after with the look name, credit and recipe. Photos only; absent for video. */
-  onShareStill?: (onProgress: (f: number) => void) => Promise<string | void> | void;
+  /** Prepares the share still (a 9:16 before/after with the look name, credit and recipe) as a ready file; the screen then offers the share/download tap for it. Photos only; absent for video. */
+  onShareStill?: (onProgress: (f: number) => void) => Promise<PreparedShareStill>;
 }) {
   const { user } = useAuth();
   const tier = normalizeTier(user?.tier);
@@ -93,16 +94,37 @@ export function ExportScreen({
   };
 
   const [shareBusy, setShareBusy] = useState(false);
-  const runShare = async () => {
+  // Two steps, because iOS Safari drops navigator.share when it isn't called
+  // inside the tap itself: the first tap renders the file, the second tap
+  // ("Share now") hands that ready file to the share sheet with no work —
+  // and no awaits — before the call.
+  const [shareReady, setShareReady] = useState<PreparedShareStill | null>(null);
+  const runShare = () => {
     if (!onShareStill) return;
-    setShareBusy(true); setStatus(null); setProgress(0);
-    try {
-      const note = await onShareStill(setProgress);
-      setStatus({ ok: true, text: note ? `Saved: ${note}` : "Share image saved to your device." });
-      haptic([8, 50, 14]);
-    } catch (e) {
-      setStatus({ ok: false, text: (e as Error).message || "Share image failed. Try again." });
-    } finally { setShareBusy(false); }
+    if (shareReady) {
+      const prepared = shareReady;
+      const outcomePromise = prepared.canShare ? prepared.share() : prepared.download();
+      setShareBusy(true); setStatus(null);
+      void outcomePromise.then(outcome => {
+        if (outcome === "cancelled") { setStatus(null); return; } // sheet closed: no message, the file stays ready
+        setStatus({ ok: true, text: outcome === "shared" ? "Share image shared." : "Share image saved to your device." });
+        setShareReady(null);
+        haptic([8, 50, 14]);
+      }).catch((e: unknown) => {
+        setStatus({ ok: false, text: (e as Error).message || "Share image failed. Try again." });
+      }).finally(() => setShareBusy(false));
+      return;
+    }
+    void (async () => {
+      setShareBusy(true); setStatus(null); setProgress(0);
+      try {
+        const prepared = await onShareStill(setProgress);
+        setShareReady(prepared);
+        setStatus({ ok: true, text: "Share image ready." });
+      } catch (e) {
+        setStatus({ ok: false, text: (e as Error).message || "Share image failed. Try again." });
+      } finally { setShareBusy(false); }
+    })();
   };
 
   // free: export within the free tier (the pay-at-export sheet's second button)
@@ -230,9 +252,9 @@ export function ExportScreen({
         {onShareStill && !busy && (
           <>
             <button type="button" className="dk-btn-ghost dk-ex-share" onClick={runShare} disabled={shareBusy} data-testid="export-share-still">
-              <Share2 aria-hidden /> {shareBusy ? "Making share image…" : "Share before/after"}
+              <Share2 aria-hidden /> {shareBusy ? (shareReady ? "Sharing…" : "Making share image…") : shareReady ? (shareReady.canShare ? "Share now" : "Download share image") : "Share before/after"}
             </button>
-            <p className="dk-fine" style={{ textAlign: "center" }}>A 9:16 before/after with the look name, a Made with Kinora credit and the recipe, ready to post.</p>
+            <p className="dk-fine" style={{ textAlign: "center" }}>{shareReady ? "Your share image is made. One more tap to send it." : "A 9:16 before/after with the look name, a Made with Kinora credit and the recipe, ready to post."}</p>
           </>
         )}
         {status?.ok && !busy && onShareCard && (

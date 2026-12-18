@@ -20,6 +20,45 @@ export function shareCanvasLayout(width = 1080) {
   return { w, h, pictureH: h - footerH, footerH, qrSide: Math.round(footerH * 0.75) };
 }
 
+/** Where the composed picture sits: scaled to fit whole inside the region above the footer, centred horizontally. Pure, so it can be tested. */
+export function sharePictureRect(canvasW: number, pictureH: number, compW: number, compH: number) {
+  const s = Math.min(canvasW / compW, pictureH / compH);
+  const w = Math.round(compW * s), h = Math.round(compH * s);
+  return { x: Math.round((canvasW - w) / 2), y: Math.round((pictureH - h) / 2), w, h };
+}
+
+export type FileShareOutcome = "shared" | "cancelled";
+
+/** The slice of Navigator the share path needs (injectable, so the outcome logic can be tested). */
+export interface FileShareNavigator {
+  canShare?: (data: { files: File[] }) => boolean;
+  share: (data: { files: File[] }) => Promise<void>;
+}
+
+/** True when a share rejection means the person closed the share sheet. */
+export const isShareAbort = (e: unknown): boolean => (e as { name?: unknown } | null)?.name === "AbortError";
+
+/** Whether this browser can hand the file to the share sheet at all. */
+export function canShareFile(file: File, nav: FileShareNavigator = navigator): boolean {
+  return !!nav.canShare?.({ files: [file] });
+}
+
+/**
+ * Hand a ready file to the share sheet. The navigator call happens synchronously
+ * inside this call — no awaits before it — so it keeps the tap's user activation
+ * on iOS Safari. Resolves "cancelled" when the person closes the sheet; any
+ * other failure rejects, so the caller decides what happens next.
+ */
+export function shareFile(file: File, nav: FileShareNavigator = navigator): Promise<FileShareOutcome> {
+  let p: Promise<void>;
+  try { p = nav.share({ files: [file] }); }
+  catch (e) { return isShareAbort(e) ? Promise.resolve("cancelled") : Promise.reject(e); }
+  return Promise.resolve(p).then(
+    () => "shared" as const,
+    (e: unknown) => { if (isShareAbort(e)) return "cancelled" as const; throw e; },
+  );
+}
+
 export interface ShareStillResult { blob: Blob; w: number; h: number }
 
 const INK = "#0b0b0c";
@@ -45,7 +84,7 @@ function pill(ctx: CanvasRenderingContext2D, text: string, x: number, yBottom: n
 export async function exportShareStill(img: ImageBitmap, x: BAExportCommon, recipeCode?: string | null): Promise<ShareStillResult> {
   const { w, h, pictureH, footerH, qrSide } = shareCanvasLayout();
   const comp = new BAComposer(
-    { ...x.opts, mode: "split", format: "9x16", fit: "crop", labels: "none", angle: 0, handle: true },
+    { ...x.opts, size: 1080, mode: "split", format: "9x16", fit: "crop", labels: "none", angle: 0, handle: true },
     img.width, img.height, x.cropFor(img.width, img.height),
   );
   try {
@@ -56,13 +95,18 @@ export async function exportShareStill(img: ImageBitmap, x: BAExportCommon, reci
     const out = document.createElement("canvas");
     out.width = w; out.height = h;
     const ctx = out.getContext("2d")!;
-    // The picture fills the top; the composer's own bottom strip is left off so the footer stays clean.
-    ctx.drawImage(comp.out, 0, 0, w, pictureH, 0, 0, w, pictureH);
+    // The whole composed picture is scaled to fit inside the region above the
+    // footer (sharePictureRect) and drawn there; the footer band below it is
+    // solid credit space, so nothing of the photo sits under the footer.
+    ctx.fillStyle = INK;
+    ctx.fillRect(0, 0, w, h);
+    const pic = sharePictureRect(w, pictureH, comp.out.width, comp.out.height);
+    ctx.drawImage(comp.out, pic.x, pic.y, pic.w, pic.h);
 
     const pad = 44;
-    const picBottom = pictureH - 28;
-    pill(ctx, "BEFORE", pad, picBottom, "left");
-    pill(ctx, (x.opts.lookName || "After").toUpperCase(), w - pad, picBottom, "right");
+    const picBottom = pic.y + pic.h - 28;
+    pill(ctx, "BEFORE", pic.x + pad, picBottom, "left");
+    pill(ctx, (x.opts.lookName || "After").toUpperCase(), pic.x + pic.w - pad, picBottom, "right");
 
     // Footer: the credit, the recipe (text + QR) when there is one.
     ctx.fillStyle = INK;

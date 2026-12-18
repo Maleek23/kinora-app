@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Film, Image as ImageIcon, Clapperboard, Images } from "lucide-react";
 import { canvasPng, drawContactSheet, renderRoll, revealVideo, type RevealFrame, type RevealMeta, type SheetSize } from "@/lib/lab/rollreveal";
-import { choiceForTier, deliverFiles, exportMany } from "@/lib/lab/batch";
+import { choiceForTier, deliverFiles, downloadFiles, exportMany } from "@/lib/lab/batch";
 import { loadPhotoChoice } from "@/lib/lab/photoexport";
 import { useAuth } from "@/hooks/use-auth";
 import { siteOrigin } from "@/lib/native/platform";
@@ -119,6 +119,8 @@ export function RollShare({ frames, meta, resolve }: {
   const [busy, setBusy] = useState<null | string>(null);
   const [pct, setPct] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
+  // A shared batch's manifest waits here behind its own "Save list" action (never inside the photo share).
+  const [listFile, setListFile] = useState<File | null>(null);
   const cache = useMemo(() => ({ key: "", frames: null as RevealFrame[] | null }), []);
   const key = frames.map(f => `${f.id}:${f.params.look}`).join("|");
   const rendered = async () => {
@@ -134,20 +136,30 @@ export function RollShare({ frames, meta, resolve }: {
       const r = await rendered();
       const png = await canvasPng(drawContactSheet(r, meta, size));
       const how = await deliverFiles([new File([png], `${slug}_contact_sheet_${size}.png`, { type: "image/png" })], meta.rollName);
-      setMsg(how === "shared" ? "Shared." : "Saved.");
+      setMsg(how === "shared" ? "Shared." : how === "downloaded" ? "Saved." : null);
     } catch (e) { setMsg((e as Error).message || "Couldn't make the contact sheet."); }
     finally { setBusy(null); }
   };
   /** Every frame as its own full-quality file (each with its own edit, crop, grain and halation). */
   const photos = async () => {
-    setBusy("photos"); setMsg(null); setPct(0);
+    setBusy("photos"); setMsg(null); setPct(0); setListFile(null);
     try {
-      const { files, skipped } = await exportMany(resolve ? await resolve() : frames, p => setPct(Math.round(((p.index + p.fraction) / Math.max(1, p.total)) * 100)), choiceForTier(loadPhotoChoice(), user?.tier));
+      const { files, skipped, manifest } = await exportMany(resolve ? await resolve() : frames, p => setPct(Math.round(((p.index + p.fraction) / Math.max(1, p.total)) * 100)), choiceForTier(loadPhotoChoice(), user?.tier));
       if (!files.length) { setMsg("No photos on this roll to save."); return; }
+      // Only the photos are shared/downloaded here — never the manifest (see exportMany).
       const how = await deliverFiles(files, meta.rollName);
+      if (how === "cancelled") { setMsg(null); return; } // share sheet closed: nothing delivered, no message
+      if (how === "downloaded" && manifest) await downloadFiles([manifest]); // the download path takes the list with it
+      if (how === "shared") setListFile(manifest);
       setMsg(`${files.length} photo${files.length === 1 ? "" : "s"} ${how === "shared" ? "shared" : "saved"}${skipped.length ? `; ${skipped.length} skipped (videos export from Develop)` : ""}.`);
     } catch (e) { setMsg((e as Error).message || "Couldn't save the photos."); }
     finally { setBusy(null); }
+  };
+  const saveList = async () => {
+    if (!listFile) return;
+    await downloadFiles([listFile]);
+    setListFile(null);
+    setMsg("List saved.");
   };
   const video = async () => {
     setBusy("video"); setMsg(null); setPct(0);
@@ -155,7 +167,7 @@ export function RollShare({ frames, meta, resolve }: {
       const r = await rendered();
       const { blob, ext } = await revealVideo(r, meta, f => setPct(40 + Math.round(f * 60)));
       const how = await deliverFiles([new File([blob], `${slug}_reveal.${ext}`, { type: blob.type })], meta.rollName);
-      setMsg(how === "shared" ? "Shared." : "Saved.");
+      setMsg(how === "shared" ? "Shared." : how === "downloaded" ? "Saved." : null);
     } catch (e) { setMsg((e as Error).message || "Couldn't make the reveal video."); }
     finally { setBusy(null); }
   };
@@ -179,6 +191,11 @@ export function RollShare({ frames, meta, resolve }: {
       </div>
       {busy && <p role="status" className="mt-2 font-mono text-xs text-amber-300/90">{busy === "video" ? "Developing the reveal" : busy === "photos" ? "Exporting the photos" : "Laying out the sheet"} · {pct}%</p>}
       {msg && !busy && <p role="status" className="mt-2 text-xs text-white/70">{msg}</p>}
+      {listFile && !busy && (
+        <button type="button" onClick={saveList} className="mt-2 flex w-full items-center justify-center gap-2 rounded-[10px] bg-white/[0.06] px-3 py-2.5 text-xs" data-testid="roll-save-list">
+          Save list (which look each photo got)
+        </button>
+      )}
     </section>
   );
 }

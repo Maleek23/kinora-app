@@ -6,7 +6,7 @@ import { gallery, library, useLibraryRevision, type GalleryItem, type SavedLook 
 import { DEFAULT_PARAMS, LOOKS, LOOK_SECTIONS, sectionOf, type LabParams } from "@/lib/lab/pipeline";
 import { lookKey, useLookPrefs } from "@/lib/lab/looklib";
 import {
-  choiceForTier, deliverFiles, exportMany, lookChoiceName, pastePatch, readCopiedEdit, saveMany, withLook,
+  choiceForTier, deliverFiles, downloadFiles, exportMany, lookChoiceName, pastePatch, readCopiedEdit, saveMany, withLook,
   type BatchExportProgress, type LookChoice,
 } from "@/lib/lab/batch";
 import { loadPhotoChoice, savePhotoChoice, type PhotoChoice, type SizeId } from "@/lib/lab/photoexport";
@@ -160,20 +160,34 @@ function ExportSheet({ open, onClose, items, onDone }: { open: boolean; onClose:
   const [prog, setProg] = useState<BatchExportProgress | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ctl, setCtl] = useState<AbortController | null>(null);
+  // After a shared batch, the manifest waits here behind its own "Save list" action
+  // (it is never part of the photo share itself); pendingNote is the result held with it.
+  const [pendingManifest, setPendingManifest] = useState<File | null>(null);
+  const [pendingNote, setPendingNote] = useState<string | null>(null);
   const set = (p: Partial<PhotoChoice>) => setChoice(c => { const n = { ...c, ...p }; savePhotoChoice(n); return n; });
   const photos = items.filter(i => i.blob.type.startsWith("image/"));
   const run = async () => {
-    const c = new AbortController(); setCtl(c); setErr(null);
+    const c = new AbortController(); setCtl(c); setErr(null); setPendingManifest(null); setPendingNote(null);
     try {
-      const { files, skipped } = await exportMany(photos, setProg, choiceForTier(choice, user?.tier), c.signal);
+      const { files, skipped, manifest } = await exportMany(photos, setProg, choiceForTier(choice, user?.tier), c.signal);
       setProg(null); setCtl(null);
       if (c.signal.aborted) { onDone(`Stopped. ${files.length} exported.`); return; }
+      // Only the photos are shared/downloaded here — never the manifest (see exportMany).
       const how = await deliverFiles(files, "Kinora photos");
+      if (how === "cancelled") return; // share sheet closed: nothing delivered, no message, sheet stays open
+      const note = `${files.length} photo${files.length === 1 ? "" : "s"} ${how === "shared" ? "shared" : "saved"}${skipped.length ? `; ${skipped.length} skipped` : ""}.`;
+      if (how === "downloaded" && manifest) await downloadFiles([manifest]); // the download path takes the list with it
       haptic("success");
-      onDone(`${files.length} photo${files.length === 1 ? "" : "s"} ${how === "shared" ? "shared" : "saved"}${skipped.length ? `; ${skipped.length} skipped` : ""}.`);
+      if (how === "shared" && manifest) { setPendingManifest(manifest); setPendingNote(note); return; }
+      onDone(note);
     } catch (e) {
       setProg(null); setCtl(null); setErr((e as Error).message || "The export stopped.");
     }
+  };
+  const saveList = async () => {
+    if (!pendingManifest || !pendingNote) return;
+    await downloadFiles([pendingManifest]);
+    onDone(`${pendingNote} List saved.`);
   };
   const pct = prog ? Math.round(((prog.index + prog.fraction) / Math.max(1, prog.total)) * 100) : 0;
   return (
@@ -196,6 +210,12 @@ function ExportSheet({ open, onClose, items, onDone }: { open: boolean; onClose:
           <div className="lib-exbar"><i style={{ width: `${pct}%` }} /></div>
           <p className="dk-fine">Rendering {prog.index + 1} of {prog.total} · {pct}%</p>
           <button type="button" className="dk-btn-ghost" onClick={() => ctl?.abort()}>Stop after this one</button>
+        </div>
+      ) : pendingManifest ? (
+        <div className="lib-exprog" role="status">
+          <p className="dk-fine">{pendingNote} The file list (which look each photo got) is separate, so it can't get in the way of saving the photos.</p>
+          <button type="button" className="dk-btn-amber lib-exgo" onClick={saveList} data-testid="batch-export-save-list">Save list</button>
+          <button type="button" className="dk-btn-ghost" onClick={() => onDone(pendingNote!)}>Done without the list</button>
         </div>
       ) : (
         <button type="button" className="dk-btn-amber lib-exgo" onClick={run} disabled={!photos.length} data-testid="batch-export-go">Export {photos.length} photo{photos.length === 1 ? "" : "s"}</button>

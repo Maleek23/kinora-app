@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_PARAMS, LOOKS, type LabParams } from "./pipeline";
-import { batchManifest, batchPhotoFileName, editOnly, exportLookName, pastePatch, withLook, type CopiedEdit } from "./batch";
+import { batchExportResult, batchManifest, batchPhotoFileName, editOnly, exportLookName, pastePatch, uniqueBatchFileName, withLook, type CopiedEdit } from "./batch";
 import type { SavedLook } from "./gallery";
 
 const photo = (p: Partial<LabParams>) => ({ ...DEFAULT_PARAMS, ...p }) as LabParams;
@@ -49,6 +49,38 @@ test("the export look name follows Develop: built-in name, else the custom LUT's
   assert.equal(exportLookName(photo({ look: "film-p400" }), null), "P-400 Portrait");
   assert.equal(exportLookName(photo({ look: "custom" }), { size: 2, data: new Float32Array(24), title: "My Imported LUT" }), "My Imported LUT");
   assert.equal(exportLookName(photo({ look: "custom" }), null), "Custom");
+});
+
+test("a long look name is capped in the file name", () => {
+  assert.equal(batchPhotoFileName("IMG_1.jpg", "x".repeat(80), "", "jpg"), `IMG_1_${"x".repeat(40)}_kinora.jpg`);
+});
+
+test("repeated names in one batch are deduped with _2, _3, …", () => {
+  const used = new Set<string>();
+  assert.equal(uniqueBatchFileName("IMG_1_K-1_kinora.jpg", used), "IMG_1_K-1_kinora.jpg");
+  assert.equal(uniqueBatchFileName("IMG_1_K-1_kinora.jpg", used), "IMG_1_K-1_kinora_2.jpg");
+  assert.equal(uniqueBatchFileName("IMG_1_K-1_kinora.jpg", used), "IMG_1_K-1_kinora_3.jpg");
+  // a name that already ends in _2 gets its own suffix rather than colliding
+  assert.equal(uniqueBatchFileName("IMG_1_K-1_kinora_2.jpg", used), "IMG_1_K-1_kinora_2_2.jpg");
+});
+
+test("the manifest is returned separately from the photos, and only for multi-photo batches", async () => {
+  const photos = [new File(["a"], "IMG_1_K-1_kinora.jpg"), new File(["b"], "IMG_1_K-1_kinora_2.jpg")];
+  const entries = [
+    { file: "IMG_1_K-1_kinora.jpg", original: "IMG_1.jpg", look: "K-1", recipe: null },
+    { file: "IMG_1_K-1_kinora_2.jpg", original: "IMG_1.jpg", look: "K-1", recipe: null },
+  ];
+  const r = batchExportResult(photos, [], entries, new Date("2026-12-16T12:00:00Z"));
+  assert.equal(r.files.length, 2); // the manifest is not counted among the photos
+  assert.ok(r.files.every(f => f.type !== "text/plain"));
+  assert.equal(r.manifest?.name, "kinora_batch_manifest.txt");
+  const text = await r.manifest!.text();
+  assert.match(text, /IMG_1_K-1_kinora\.jpg — from IMG_1\.jpg — look: K-1/);
+  assert.match(text, /IMG_1_K-1_kinora_2\.jpg — from IMG_1\.jpg — look: K-1/); // manifest lines use the deduped names
+
+  const single = batchExportResult([photos[0]], [], [entries[0]], new Date("2026-12-16T12:00:00Z"));
+  assert.equal(single.manifest, null);
+  assert.equal(single.files.length, 1);
 });
 
 test("the batch manifest names each file's look and recipe, and omits a recipe it doesn't have", () => {

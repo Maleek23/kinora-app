@@ -223,6 +223,7 @@ function ShareTrip({ trip, items }: { trip: Trip; items: Map<string, import("@/l
       const f = await frames(35);
       const { blob, ext } = await tripFilm(trip, f, (x) => setPct(35 + Math.round(x * 65)));
       const how = await deliverFiles([new File([blob], `${slug}_trip_film.${ext}`, { type: blob.type })], trip.title);
+      if (how === "cancelled") { setMsg(null); return; } // share sheet closed: nothing delivered, no message
       setMsg(how === "shared" ? "Shared." : "Saved to your downloads."); haptic("success");
     } catch (e) { setMsg((e as Error).message || "Couldn't make the trip film."); }
     finally { setBusy(null); }
@@ -233,6 +234,7 @@ function ShareTrip({ trip, items }: { trip: Trip; items: Map<string, import("@/l
       const f = await frames(90);
       const png = await canvasPng(drawTripCard(trip, f));
       const how = await deliverFiles([new File([png], `${slug}_route.png`, { type: "image/png" })], trip.title);
+      if (how === "cancelled") { setMsg(null); return; } // share sheet closed: nothing delivered, no message
       setMsg(how === "shared" ? "Shared." : "Saved to your downloads."); haptic("success");
     } catch (e) { setMsg((e as Error).message || "Couldn't make the route card."); }
     finally { setBusy(null); }
