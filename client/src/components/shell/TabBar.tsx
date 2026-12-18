@@ -9,6 +9,7 @@ import { IconCreate, IconHome, IconLibrary, IconLooks, IconMe } from "./icons";
 import { TABS, tabFor, type TabKey } from "./tabs";
 import { haptic } from "@/lib/motion";
 import { useFlag } from "@/lib/flags";
+import { useAuth } from "@/hooks/use-auth";
 
 const ICONS: Record<TabKey, () => JSX.Element> = {
   home: IconHome,
@@ -118,35 +119,37 @@ interface Tile {
 export function CreateSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [, navigate] = useLocation();
   const [cont, setCont] = useState<{ href: string; sub: string } | null>(null);
+  const [located, setLocated] = useState(false);
+  const { user } = useAuth();
 
-  // "Continue editing" offers the last photo opened in Develop, if it is still on this device.
+  // "Continue editing" offers the last photo opened in Develop, if it is still on this device;
+  // trips show once a photo on this device has a location.
   useEffect(() => {
     if (!open) return;
     const last = lastEdit.get();
-    if (!last) { setCont(null); return; }
     let alive = true;
     gallery.list()
       .then((list) => {
         if (!alive) return;
-        const hit = list.find((p) => p.id === last.id);
-        setCont(hit ? { href: `/lab?photo=${encodeURIComponent(hit.id)}`, sub: `${last.look || hit.name} · ${ago(last.at)}` } : null);
+        setLocated(list.some((p) => p.info?.lat != null && p.info?.lng != null));
+        const hit = last ? list.find((p) => p.id === last.id) : undefined;
+        setCont(hit && last ? { href: `/lab?photo=${encodeURIComponent(hit.id)}`, sub: `${last.look || hit.name} · ${ago(last.at)}` } : null);
       })
       .catch(() => alive && setCont(null));
     return () => { alive = false; };
   }, [open]);
 
   const trips = useFlag("trips");
+  // Only what someone can do right now: no empty "Continue editing", a note where an account is needed,
+  // and trips once there is a photo with a place
+  const needsAccount = user ? "" : " · free account";
   const tiles: Tile[] = [
     { key: "edit", icon: SlidersHorizontal, title: "Edit a photo", sub: "From your Library or files", href: "/lab" },
     { key: "shoot", icon: Camera, title: "Shoot", sub: "Camera with a look live", href: "/lab?camera=1" },
-    cont
-      ? { key: "continue", icon: History, title: "Continue editing", sub: cont.sub, href: cont.href }
-      : { key: "continue", icon: History, title: "Continue editing", sub: "Nothing yet: start an edit", href: "/lab" },
-    { key: "look", icon: Wand2, title: "Make a look", sub: "Look Lab, from a reference", href: "/studio" },
-    { key: "roll", icon: Users, title: "Shared roll", sub: "Shoot together, develop overnight", href: "/rolls" },
-    trips
-      ? { key: "trip", icon: Map, title: "Your trips", sub: "Days and places from your photos", href: "/library?s=trips" }
-      : { key: "trip", icon: Map, title: "Make a trip", sub: "Days and places from your photos", soon: true },
+    ...(cont ? [{ key: "continue", icon: History, title: "Continue editing", sub: cont.sub, href: cont.href }] : []),
+    { key: "look", icon: Wand2, title: "Make a look", sub: `Look Lab, from a reference${needsAccount}`, href: "/studio" },
+    { key: "roll", icon: Users, title: "Shared roll", sub: `Shoot together, develop overnight${needsAccount}`, href: "/rolls" },
+    ...(trips && located ? [{ key: "trip", icon: Map, title: "Your trips", sub: "Days and places from your photos", href: "/library?s=trips" }] : []),
   ];
 
   return (

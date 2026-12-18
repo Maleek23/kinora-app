@@ -303,7 +303,7 @@ function HomeRoute() {
   const done = useOnboarded();
   if (isLoading) return null;
   if (user || done) return <AppShell title="Home" description="Your photos, looks and LUTs"><DarkroomHome /></AppShell>;
-  return <DarkroomLanding onStart={() => navigate("/start?s=splash")} onOpenApp={() => writeFirstRun({ done: true })} />;
+  return <DarkroomLanding onStart={() => navigate("/start?s=stepper&step=1")} onOpenApp={() => writeFirstRun({ done: true })} />;
 }
 
 function LabRoute() {

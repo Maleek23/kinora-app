@@ -198,7 +198,7 @@ function FirstRoll({ photos, vibe, lookCount, tryOn }: { photos: GalleryItem[]; 
     ["Try a look on a photo", lookedBefore(), "/lab"],
     ["Shoot 3 frames on a roll", rollFrames >= 3, "/lab?camera=1"],
     ["Save a look of your own", lookCount > 0, "/lab"],
-    ["Export a LUT", exportedBefore(), "/lab"],
+    ["Save your first photo", exportedBefore(), "/lab"],
   ];
   const n = items.filter((x) => x[1]).length;
   const pins = (vibe.length ? vibe : lookPrefs.get().favs.filter((k) => k.startsWith("k:")).map((k) => k.slice(2))).filter((id) => LOOKS.some((l) => l.id === id)).slice(0, 3);
