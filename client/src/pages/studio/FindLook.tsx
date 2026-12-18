@@ -155,6 +155,17 @@ export function FindLook({ onStep, onCustom }: { onStep: (step: number) => void;
         </div>
         <p className="ll-hint">Left: your after. Right: {chosen.name} on your before.</p>
 
+        <div className="ll-buy">
+          <button type="button" className="ll-ghost" onClick={reset}>Start over</button>
+          <button type="button" className="ll-amber" onClick={() => navigate(`/look/${encodeURIComponent(lookKey.builtin(chosen.id))}`)} data-testid="findlook-open">
+            Open the look
+          </button>
+        </div>
+        {verdict === "nearest" && (
+          <button type="button" className="ll-ghost" onClick={() => onCustom(files as Frames)} data-testid="findlook-custom">
+            Build a custom look from these two
+          </button>
+        )}
         {others.length > 0 && (
           <>
             <p className="ll-flabel">Also close</p>
@@ -168,17 +179,6 @@ export function FindLook({ onStep, onCustom }: { onStep: (step: number) => void;
           </>
         )}
 
-        <div className="ll-buy">
-          <button type="button" className="ll-ghost" onClick={reset}>Start over</button>
-          <button type="button" className="ll-amber" onClick={() => navigate(`/look/${encodeURIComponent(lookKey.builtin(chosen.id))}`)} data-testid="findlook-open">
-            Open the look
-          </button>
-        </div>
-        {verdict === "nearest" && (
-          <button type="button" className="ll-ghost" onClick={() => onCustom(files as Frames)} data-testid="findlook-custom">
-            Build a custom look from these two
-          </button>
-        )}
         <p className="ll-fine">Matched on this device. Your pictures weren't uploaded.</p>
       </section>
     );
@@ -192,7 +192,7 @@ export function FindLook({ onStep, onCustom }: { onStep: (step: number) => void;
           <label key={k} className="ll-pairbox">
             <input type="file" accept="image/*" className="sr-only" data-testid={`findlook-${k}`} onChange={e => { const f = e.target.files?.[0]; if (f) setFile(k, f); e.target.value = ""; }} />
             {urls[k] ? <img src={urls[k]} alt="" /> : <ImagePlus aria-hidden />}
-            <span className="dk-code">{k === "before" ? "Before · untouched" : "After · with the look"}</span>
+            <span className="dk-code">{k === "before" ? "Before · untouched" : "After · graded"}</span>
           </label>
         ))}
       </div>

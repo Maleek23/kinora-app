@@ -260,3 +260,16 @@ button.lib-tile { padding: 0; border: 0; cursor: pointer; text-align: left; }
 .fl-bar span { display: block; height: 100%; background: var(--dk-amber); transition: width .2s var(--dk-ease); }
 .fl-chip { padding: 0 12px; }
 .fl-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--dk-amber); }
+
+/* Fit to the screen: the before/after slider is sized by the screen's height as well as its
+   width, so the verdict, the slider and the buttons fit together on short phones, tablets and
+   desktops instead of the slider filling the window. */
+.ll-ba { width: clamp(220px, calc((100vh - 360px) * .8), 100%); width: clamp(220px, calc((100dvh - 360px) * .8), 100%); align-self: center; }
+.fl-chip span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 700px) { .ll-pairbox, .fl-frames img { aspect-ratio: 1; } }
+@media (max-width: 359px) {
+  .ll-seg--3 { gap: 6px; }
+  .ll-seg--3 button { padding: 9px 8px; }
+  .ll-seg--3 button b { font-size: 12px; }
+  .ll-seg--3 button span { display: none; }
+}
