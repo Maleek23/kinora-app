@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeftRight, Check, Download, Film, ImagePlus, Images, Loader2, Plus, SplitSquareHorizontal, Upload, Wand2, X } from "lucide-react";
+import { ArrowLeftRight, Check, Download, Film, ImagePlus, Images, Loader2, Plus, ScanSearch, SplitSquareHorizontal, Upload, Wand2, X } from "lucide-react";
+import { FindLook } from "@/pages/studio/FindLook";
 import { lookKey } from "@/lib/lab/looklib";
 import { lookCode } from "@/pages/lab/develop/film";
 import { useAuth } from "@/hooks/use-auth";
@@ -20,9 +21,11 @@ import { useDarkStatusBar } from "@/lib/native/statusbar";
  *  2. Build: honest progress (upload, then reading references)
  *  3. Try it: before/after on any photo you add, strength
  *  4. Export as LUT (.cube 33/65), or open the look in Develop
+ * Find the look (on this device): a before/after of the same shot, and Kinora
+ * names which of its own looks made the after.
  */
 
-type Mode = "refs" | "pair";
+type Mode = "refs" | "pair" | "find";
 type Phase = "setup" | "building" | "result";
 interface RefFile { id: string; file: File; url: string; kind: "image" | "video" }
 interface TestPhoto { id: string; name: string; src: Blob | string; before?: string; after?: string; img?: ImageData }
@@ -96,6 +99,7 @@ export default function LookLab() {
   const [split, setSplit] = useState(0.5);
   const [saved, setSaved] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [findStep, setFindStep] = useState(1);
 
   useEffect(() => () => refs.forEach(r => URL.revokeObjectURL(r.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (phase !== "building") return; const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, [phase]);
@@ -208,7 +212,7 @@ export default function LookLab() {
     return () => { delete document.body.dataset.focusTool; };
   }, []);
 
-  const step = phase === "setup" ? 1 : phase === "building" ? 2 : 3;
+  const step = mode === "find" && phase === "setup" ? findStep : phase === "setup" ? 1 : phase === "building" ? 2 : 3;
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => { rootRef.current?.scrollTo({ top: 0 }); }, [step]);
   const cancel = () => (history.length > 1 ? history.back() : navigate("/library?s=looks"));
@@ -231,21 +235,31 @@ export default function LookLab() {
 
         {phase === "setup" && (
           <section className="ll-body" aria-labelledby="ll-h">
+            {!(mode === "find" && findStep > 1) && <>
             <div>
               <p className="ll-eb">Look Lab</p>
-              <h1 id="ll-h" className="dk-serif ll-h1">Match a <em>look</em></h1>
-              <p className="ll-lede">Give Kinora references you love: stills, film frames or a video. It learns how they're rendered (tone, colour, film texture) and builds a look you can try on your own photos and export to any editor.</p>
+              <h1 id="ll-h" className="dk-serif ll-h1">{mode === "find" ? <>Find the <em>look</em></> : <>Match a <em>look</em></>}</h1>
+              <p className="ll-lede">{mode === "find"
+                ? "Have the same shot before and after? Kinora tries every one of its looks on the before and names the one that made the after."
+                : "Give Kinora references you love: stills, film frames or a video. It learns how they're rendered (tone, colour, film texture) and builds a look you can try on your own photos and export to any editor."}</p>
             </div>
 
-            <div className="ll-seg" role="tablist" aria-label="What to learn from">
+            <div className="ll-seg ll-seg--3" role="tablist" aria-label="What to learn from">
               <button role="tab" type="button" aria-selected={mode === "refs"} onClick={() => setMode("refs")} data-testid="looklab-source-refs">
                 <Images aria-hidden /><b>References</b><span>Stills, frames or videos</span>
               </button>
               <button role="tab" type="button" aria-selected={mode === "pair"} onClick={() => setMode("pair")} data-testid="looklab-source-pair">
-                <SplitSquareHorizontal aria-hidden /><b>Before / after</b><span>Same shot, most exact</span>
+                <SplitSquareHorizontal aria-hidden /><b>Before / after</b><span>Build a custom look</span>
+              </button>
+              <button role="tab" type="button" aria-selected={mode === "find"} onClick={() => setMode("find")} data-testid="looklab-source-find">
+                <ScanSearch aria-hidden /><b>Find the look</b><span>Which Kinora look?</span>
               </button>
             </div>
+            </>}
 
+            {mode === "find" ? (
+              <FindLook onStep={setFindStep} onCustom={f => { setPair({ before: f.before as File, after: f.after as File }); setMode("pair"); setFindStep(1); }} />
+            ) : <>
             <p className="ll-flabel">1 · {mode === "refs" ? "Add references" : "Add the two frames"}</p>
             {mode === "refs" ? (
               <>
@@ -288,6 +302,7 @@ export default function LookLab() {
               <Wand2 aria-hidden /> {mode === "refs" ? "Analyze references" : "Match the frames"}
             </button>
             <p className="ll-fine">Look Lab is the one place Kinora uploads: the references you choose go to Kinora's server to build the look. They're read in memory and aren't saved to your account. Everything else stays on this device.</p>
+            </>}
           </section>
         )}
 
