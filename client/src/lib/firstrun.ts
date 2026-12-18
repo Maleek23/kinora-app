@@ -6,6 +6,7 @@
  */
 import { prefs as lookPrefs, lookKey } from "@/lib/lab/looklib";
 import { DEFAULT_PARAMS, LOOKS, type LabParams } from "@/lib/lab/pipeline";
+import { HERO_LOOKS } from "@/lib/lab/kits";
 
 export type Shoot = "iPhone" | "Android" | "DJI" | "Camera";
 export type Editor = "CapCut" | "Resolve" | "Premiere" | "Final Cut" | "LumaFusion";
@@ -53,8 +54,8 @@ export function startLook(fr: Pick<FirstRun, "vibe"> = readFirstRun()): string {
 /** Starting settings for a newly opened photo (the house defaults in the person's first look). */
 export const startParams = (): LabParams => ({ ...DEFAULT_PARAMS, look: startLook() });
 
-/** The starter looks in the look strip's "For you" set, after the person's own favourites. */
-export const STARTER_LOOKS = ["kinora-k1", "film-160s", "film-g200", "film-500t", "film-e100", "film-m250"];
+/** The starter looks in the look strip's "For you" set, after the person's own favourites: the hero shelf. */
+export const STARTER_LOOKS = HERO_LOOKS;
 
 /** Export's starting LUT target from what the person edits and shoots with (index into the knob). */
 export function defaultExportTarget(fr: Pick<FirstRun, "editors" | "shoot"> = readFirstRun()): number {

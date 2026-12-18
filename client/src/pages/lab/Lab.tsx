@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { goBack } from "@/lib/nav-history";
-import { FILM_SECTIONS, SectionChips, looksFor, startSection, surpriseStyle, type LookFilter } from "./SectionChips";
+import { FILM_SECTIONS, KIT_FILTERS, SectionChips, looksFor, startSection, surpriseStyle, type LookFilter } from "./SectionChips";
+import { searchLooks } from "@/lib/lab/kits";
 import { startParams } from "@/lib/firstrun";
 import { TickWheel, signed, type WheelSpec } from "./develop/TickWheel";
 import { FilmShelf } from "./develop/FilmShelf";
@@ -38,7 +39,7 @@ import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { RecipeSheet } from "@/pages/looks/RecipeSheet";
 import { RecipeCodeError, decodeRecipe, encodeRecipe, recipePatch } from "@/lib/lab/recipecode";
 import { PostComposer } from "@/components/community/PostComposer";
-import { Users } from "lucide-react";
+import { Search, Users } from "lucide-react";
 import { Bi, STRINGS } from "@/lib/i18n/features";
 import { SkinMeter, skinSettings, sourceLut, grabVideoFrames, type SkinMeasure } from "@/lib/lab/skin";
 import { writeKinora } from "@/lib/lab/lookfile";
@@ -535,8 +536,11 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
 }) {
   const currentLook = LOOKS.find(l => l.id === params.look);
   const [section, setSection] = useState<LookFilter>(() => startSection(currentLook));
+  // Search across the whole library in plain words ("night", "flash", "soft skin"); null when closed
+  const [query, setQuery] = useState<string | null>(null);
+  const q = query?.trim() ?? "";
   const lookPrefs = useLookPrefs();
-  const looks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
+  const looks = q ? searchLooks(q) : arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
   // Thumbnails follow exposure in 1/3-stop steps, so a slider drag doesn't redo all 150 of them on every tick
   const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3 };
@@ -546,7 +550,7 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
     { key: "neutral" + bk, params: { ...DEFAULT_PARAMS, ...base, look: "neutral" }, custom: null },
     ...(custom ? [{ key: customKey, params: { ...DEFAULT_PARAMS, ...base, look: "custom" }, custom }] : []),
     ...looks.map(l => ({ key: l.id + bk, params: { ...DEFAULT_PARAMS, ...base, look: l.id }, custom: null })),
-  ], [section, bk, customKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  ], [section, q, bk, customKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const thumbs = useLookThumbs(thumbSrc, jobs);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -554,6 +558,7 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
   }, [section]);
   const sections: { id: LookFilter; label: string; n: number }[] = [
     { id: "For you" as LookFilter, label: "For you", n: looksFor("For you").length },
+    ...KIT_FILTERS,
     { id: "All" as LookFilter, label: "All", n: LOOKS.length },
     { id: "Film" as LookFilter, label: "Film", n: looksFor("Film").length },
     ...LOOK_SECTIONS.filter(s => !FILM_SECTIONS.includes(s)).map(s => ({ id: s as LookFilter, label: s, n: looksFor(s).length })),
@@ -570,17 +575,30 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
   );
   return (
     <>
-      <div className="dk-chips" role="radiogroup" aria-label="Look sections">
-        {sections.map(s => (
-          <button key={s.id} type="button" role="radio" className="dk-chip" aria-checked={section === s.id} onClick={() => setSection(s.id)}>
-            {s.label} <small>{s.n}</small>
+      {query === null ? (
+        <div className="dk-chips" role="radiogroup" aria-label="Look sections">
+          <button type="button" className="dk-chip dk-chip-ic" aria-label="Search looks" onClick={() => setQuery("")} data-testid="look-search-open">
+            <Search aria-hidden />
           </button>
-        ))}
-      </div>
+          {sections.map(s => (
+            <button key={s.id} type="button" role="radio" className="dk-chip" aria-checked={section === s.id} onClick={() => setSection(s.id)} data-testid={`look-chip-${String(s.id).toLowerCase().replace(/[^a-z]+/g, "-")}`}>
+              {s.label} <small>{s.n}</small>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="dk-lsearch">
+          <Search aria-hidden />
+          <input type="search" value={query} onChange={e => setQuery(e.target.value)} autoFocus enterKeyHint="search"
+            placeholder="Night, flash, soft skin, wedding…" aria-label="Search looks" data-testid="look-search" />
+          <button type="button" className="dk-lsearch-x" onClick={() => setQuery(null)} data-testid="look-search-close">Done</button>
+        </div>
+      )}
       <div ref={strip} className="dk-thumbs" role="radiogroup" aria-label="Look" data-testid="look-strip">
-        {tile({ id: "neutral", k: "neutral" + bk, code: "RAW", title: "Original", on: params.look === "neutral", onClick: () => pick("neutral") })}
-        {custom && tile({ id: "custom", k: customKey, code: "YOURS", title: custom.title, on: params.look === "custom", onClick: () => setParams({ look: "custom" }) })}
+        {!q && tile({ id: "neutral", k: "neutral" + bk, code: "RAW", title: "Original", on: params.look === "neutral", onClick: () => pick("neutral") })}
+        {!q && custom && tile({ id: "custom", k: customKey, code: "YOURS", title: custom.title, on: params.look === "custom", onClick: () => setParams({ look: "custom" }) })}
         {looks.filter(l => l.id !== "neutral").map(l => tile({ id: l.id, k: l.id + bk, code: lookCode(l.name), title: lookTitle(l.name), on: params.look === l.id, onClick: () => pick(l.id) }))}
+        {q && !looks.length && <p className="dk-lsearch-none" data-testid="look-search-none">No looks for “{q}”. Try night, flash, skin or black and white.</p>}
       </div>
     </>
   );
