@@ -247,3 +247,29 @@ button.lib-tile { padding: 0; border: 0; cursor: pointer; text-align: left; }
 .lib-exprog { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .lib-exbar { height: 6px; border-radius: 3px; background: var(--dk-field); overflow: hidden; }
 .lib-exbar i { display: block; height: 100%; background: var(--dk-amber); box-shadow: 0 0 10px var(--dk-amber); transition: width .2s linear; }
+
+/* Look Lab: three sources (references, before/after, find the look) stack their labels */
+.ll-seg--3 { grid-template-columns: repeat(3, 1fr); }
+.ll-seg--3 button { grid-template-columns: 1fr; row-gap: 4px; align-items: start; padding: 10px; }
+.ll-seg--3 button svg { grid-row: auto; margin-bottom: 2px; }
+.ll-seg--3 button span { font-size: 11px; line-height: 1.3; }
+/* Find the look */
+.fl-frames { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fl-frames img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 14px; opacity: .85; }
+.fl-bar { height: 6px; margin: 10px 0 8px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.fl-bar span { display: block; height: 100%; background: var(--dk-amber); transition: width .2s var(--dk-ease); }
+.fl-chip { padding: 0 12px; }
+.fl-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--dk-amber); }
+
+/* Fit to the screen: the before/after slider is sized by the screen's height as well as its
+   width, so the verdict, the slider and the buttons fit together on short phones, tablets and
+   desktops instead of the slider filling the window. */
+.ll-ba { width: clamp(220px, calc((100vh - 360px) * .8), 100%); width: clamp(220px, calc((100dvh - 360px) * .8), 100%); align-self: center; }
+.fl-chip span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 700px) { .ll-pairbox, .fl-frames img { aspect-ratio: 1; } }
+@media (max-width: 359px) {
+  .ll-seg--3 { gap: 6px; }
+  .ll-seg--3 button { padding: 9px 8px; }
+  .ll-seg--3 button b { font-size: 12px; }
+  .ll-seg--3 button span { display: none; }
+}
