@@ -103,6 +103,8 @@ try {
     await page.getByTestId("lab-export").waitFor({ timeout: 60000 });
     await page.waitForTimeout(1000);
     await page.getByTestId("lab-export").click();
+    // Export opens on Save photo; switch the dial to the LUT target first.
+    await page.getByTestId("export-to-lut").click();
     const [dl] = await Promise.all([
       page.waitForEvent("download", { timeout: 90000 }),
       page.getByTestId("export-go").click(),
