@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeftRight, ImagePlus, Loader2 } from "lucide-react";
+import { ArrowLeftRight, ImagePlus, Loader2, ScanSearch } from "lucide-react";
 import { FIND_EDGE, FIND_SIZE, aspectGap, findLook, lookParams, sameColour, verdictOf, type FindPixels, type LookMatch } from "@/lib/lab/findlook";
 import { lookPixelsAsync } from "@/lib/lab/colorworker";
 import { lookKey } from "@/lib/lab/looklib";
@@ -41,7 +41,14 @@ async function decodePair(f: Frames, edge: number): Promise<{ before: FindPixels
 const tagOf = (name: string) => (/\d/.test(lookCode(name)) ? lookCode(name) : lookTitle(name));
 const toUrl = (p: FindPixels) => toDataUrl(new ImageData(new Uint8ClampedArray(p.data), p.width, p.height));
 
-export function FindLook({ onStep, onCustom }: { onStep: (step: number) => void; onCustom: (f: Frames) => void }) {
+export function FindLook({ onStep, onCustom, onBackdrop, customNeedsPlan }: {
+  onStep: (step: number) => void;
+  onCustom: (f: Frames) => void;
+  /** The after picture, for Look Lab's blurred backdrop, as the other two tabs have */
+  onBackdrop: (url: string | null) => void;
+  /** Building a custom look from two frames is a Plus and Pro feature */
+  customNeedsPlan: boolean;
+}) {
   const [, navigate] = useLocation();
   const [files, setFiles] = useState<Partial<Frames>>({});
   const [urls, setUrls] = useState<{ before?: string; after?: string }>({});
@@ -61,6 +68,8 @@ export function FindLook({ onStep, onCustom }: { onStep: (step: number) => void;
   // Picture links: a replaced one is released straight away, the rest when the screen closes
   const urlsRef = useRef(urls); urlsRef.current = urls;
   useEffect(() => () => Object.values(urlsRef.current).forEach(u => u && URL.revokeObjectURL(u)), []);
+  useEffect(() => { onBackdrop(urls.after ?? urls.before ?? null); }, [urls, onBackdrop]);
+  useEffect(() => () => onBackdrop(null), [onBackdrop]);
 
   const setFile = (k: keyof Frames, f: File) => {
     setFiles(x => ({ ...x, [k]: f }));
@@ -138,7 +147,7 @@ export function FindLook({ onStep, onCustom }: { onStep: (step: number) => void;
             {verdict === "close" && "The colour matches this look. A screenshot, a re-save or a small tweak explains the rest."}
             {verdict === "nearest" && "None of Kinora's looks made this grade. This is the nearest one. For a closer match, build a custom look from these two frames."}
           </p>
-          {twins.length > 0 && <p className="ll-hint">Same colour: {twins.map(t => t.name).join(", ")}.</p>}
+          {twins.length > 0 && <p className="ll-hint">Same colour as {twins.map(t => tagOf(t.name)).join(" and ")}, so either gives this result.</p>}
           {gap > 0.05 && <p className="ll-hint">The two pictures are framed differently, so Kinora lined up their centres. If the match looks off, crop them to the same framing.</p>}
         </div>
 
@@ -163,7 +172,7 @@ export function FindLook({ onStep, onCustom }: { onStep: (step: number) => void;
         </div>
         {verdict === "nearest" && (
           <button type="button" className="ll-ghost" onClick={() => onCustom(files as Frames)} data-testid="findlook-custom">
-            Build a custom look from these two
+            Build a custom look from these two{customNeedsPlan && <span className="ll-pro">Plus</span>}
           </button>
         )}
         {others.length > 0 && (
@@ -199,6 +208,7 @@ export function FindLook({ onStep, onCustom }: { onStep: (step: number) => void;
       <p className="ll-hint">The after can be a screenshot. Kinora tries every one of its looks on your before and tells you which one made the after.</p>
       {error && <p className="ll-error" role="alert">{error}</p>}
       <button type="button" className="ll-amber" disabled={!files.before || !files.after} onClick={run} data-testid="findlook-run">
+        <ScanSearch aria-hidden />
         Find the look
       </button>
       <p className="ll-fine">Runs on this device. Nothing is uploaded.</p>

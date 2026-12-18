@@ -100,6 +100,7 @@ export default function LookLab() {
   const [saved, setSaved] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [findStep, setFindStep] = useState(1);
+  const [findBackdrop, setFindBackdrop] = useState<string | null>(null);
 
   useEffect(() => () => refs.forEach(r => URL.revokeObjectURL(r.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (phase !== "building") return; const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, [phase]);
@@ -224,7 +225,7 @@ export default function LookLab() {
 
   return (
     <div className="ll" ref={rootRef} data-testid="looklab">
-      <div className="ll-bd" aria-hidden="true">{(current?.after || firstRef) && <img src={current?.after ?? firstRef} alt="" />}</div>
+      <div className="ll-bd" aria-hidden="true">{(() => { const bd = mode === "find" ? findBackdrop : (current?.after ?? firstRef); return bd ? <img src={bd} alt="" /> : null; })()}</div>
       <div className="ll-sc">
         <header className="ll-head">
           <button type="button" className="ll-text" onClick={cancel} data-testid="looklab-cancel">{phase === "result" ? "Close" : "Cancel"}</button>
@@ -258,7 +259,7 @@ export default function LookLab() {
             </>}
 
             {mode === "find" ? (
-              <FindLook onStep={setFindStep} onCustom={f => { setPair({ before: f.before as File, after: f.after as File }); setMode("pair"); setFindStep(1); }} />
+              <FindLook onStep={setFindStep} onBackdrop={setFindBackdrop} customNeedsPlan={tier === "free"} onCustom={f => { setPair({ before: f.before as File, after: f.after as File }); setMode("pair"); setFindStep(1); }} />
             ) : <>
             <p className="ll-flabel">1 · {mode === "refs" ? "Add references" : "Add the two frames"}</p>
             {mode === "refs" ? (
