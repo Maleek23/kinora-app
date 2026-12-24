@@ -2325,3 +2325,12 @@ a.home-continue:hover { border-color: hsl(var(--foreground) / .35); transform: t
 .looks-mood-card:focus-visible .looks-mood-img{box-shadow:0 0 0 2px hsl(var(--primary))}
 .looks-mood-img img{width:100%;height:100%;object-fit:cover;display:block}
 .looks-mood-card b{font-size:13px;font-weight:500;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Looks header: search, Make a look and one "…" menu */
+.looks-sync{margin-top:2px}
+.looks-toolbar{flex-wrap:nowrap;align-items:center;margin-top:10px}
+.looks-toolbar .looks-search{flex:1 1 auto;min-width:0}
+.looks-more{width:44px;padding:0;flex-shrink:0}
+.looks-toolbar .looks-btn.primary{flex-shrink:0}
+.looks-menu [role=menuitem]{gap:10px;min-height:44px;font-size:14px}
+@media (max-width:380px){.looks-toolbar .looks-btn.primary{padding:0 12px}}

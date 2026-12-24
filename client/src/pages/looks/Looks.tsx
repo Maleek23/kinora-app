@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
   Aperture, BarChart3, Check, Columns2, Copy, Download, FileImage, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Shuffle, Star, Trash2, Upload, Wand2, X, Zap,
@@ -15,6 +15,7 @@ import { syncLooks, useLookSyncStatus } from "@/lib/lab/sync";
 import { previewPhotoFor, type ComparePhoto } from "@/lib/lab/compare";
 import { PackCards } from "@/components/shop/PackCards";
 import { RecipeSheet } from "./RecipeSheet";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MoodShelves } from "./MoodShelves";
 import { MOODS, moodById } from "@/lib/lab/moods";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
@@ -86,6 +87,7 @@ export default function Looks() {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState<Entry[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
   const [recipe, setRecipe] = useState<{ entry: Entry; photo: ComparePhoto } | null>(null);
 
   const rev = useLibraryRevision();
@@ -220,17 +222,7 @@ export default function Looks() {
 
   return (
     <div className="looks-page" data-testid="looks-page">
-      <header className="looks-head">
-        <div className="min-w-0">
-          <h2 className="looks-title">Looks</h2>
-          <p className="looks-sub">Kinora's looks by mood, and the ones you've made. Tap one to try it on your photos or get it as a LUT.</p>
-          {user && <SyncLine userId={user.id} />}
-        </div>
-        <div className="looks-head-actions">
-          <Link href="/looks/compare" className="looks-btn" data-testid="looks-compare"><Columns2 className="h-4 w-4" aria-hidden /> Compare</Link>
-          <Link href="/studio" className="looks-btn primary" data-testid="looks-new"><Wand2 className="h-4 w-4" aria-hidden /> Make a look</Link>
-        </div>
-      </header>
+      {user && <div className="looks-sync"><SyncLine userId={user.id} /></div>}
 
       <div className="looks-toolbar">
         <label className="looks-search">
@@ -238,15 +230,23 @@ export default function Looks() {
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search looks" aria-label="Search looks" data-testid="looks-search" autoFocus={new URLSearchParams(search).has("find")} />
           {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </label>
-        <button type="button" className={`looks-btn ${selecting ? "on" : ""}`} onClick={() => (selecting ? endSelect() : setSelecting(true))} data-testid="looks-select">
-          {selecting ? <><X className="h-4 w-4" aria-hidden /> Done</> : <><Check className="h-4 w-4" aria-hidden /> Select</>}
-        </button>
-        <button type="button" className="looks-btn" onClick={() => setCategoriesOpen(true)} data-testid="looks-categories">
-          <FolderInput className="h-4 w-4" aria-hidden /> Categories
-        </button>
-        <label className="looks-btn" data-testid="looks-import" title="Open a .kinora look file">
-          <Upload className="h-4 w-4" aria-hidden /> Import
-          <input type="file" accept=".kinora,application/json" multiple className="sr-only" data-testid="looks-import-input" onChange={async e => {
+        {selecting ? (
+          <button type="button" className="looks-btn on" onClick={endSelect} data-testid="looks-select"><X className="h-4 w-4" aria-hidden /> Done</button>
+        ) : (
+          <Link href="/studio" className="looks-btn primary" data-testid="looks-new"><Wand2 className="h-4 w-4" aria-hidden /> Make a look</Link>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="looks-btn looks-more" aria-label="More: compare, select, categories, import" data-testid="looks-more"><MoreHorizontal className="h-5 w-5" aria-hidden /></button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="looks-menu">
+            <DropdownMenuItem onSelect={() => navigate("/looks/compare")} data-testid="looks-compare"><Columns2 className="h-4 w-4" aria-hidden /> Compare looks</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { if (filter === "moods") setFilter("all"); setSelecting(true); }} data-testid="looks-select-start"><Check className="h-4 w-4" aria-hidden /> Select looks</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setCategoriesOpen(true)} data-testid="looks-categories"><FolderInput className="h-4 w-4" aria-hidden /> Categories</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => importRef.current?.click()} data-testid="looks-import" title="Open a .kinora look file"><Upload className="h-4 w-4" aria-hidden /> Import a look file</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <input ref={importRef} type="file" accept=".kinora,application/json" multiple className="sr-only" data-testid="looks-import-input" onChange={async e => {
             const files = Array.from(e.target.files ?? []); e.target.value = "";
             const notes: string[] = []; let added = 0;
             for (const f of files) {
@@ -267,7 +267,6 @@ export default function Looks() {
             }
             setStatus(`${added ? `Imported ${added} look${added === 1 ? "" : "s"}.` : "Nothing imported."}${notes.length ? " " + notes.join(" ") : ""}`);
           }} />
-        </label>
       </div>
 
       {!showMoods && <div className="looks-shownon" role="radiogroup" aria-label="Show Kinora looks on">
