@@ -469,3 +469,14 @@ body[data-focus-tool] .dk-tabbar { display: none; }
 .tpl-ghost { color: var(--dk-ink); background: var(--dk-glass); box-shadow: inset 0 0 0 1px var(--dk-glass-line); }
 .tpl-fine { font-size: 12px; line-height: 1.45; color: var(--dk-ink-3); }
 .tpl-error { padding: 10px 14px; border-radius: 14px; font-size: 12.5px; background: rgba(200, 50, 30, .18); color: #FFD0C4; }
+
+/* Home: looks by mood and community posts, as sideways rows */
+.dh-moods, .dh-posts { display: grid; grid-auto-flow: column; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px 4px; scrollbar-width: none; }
+.dh-moods { grid-auto-columns: 112px; }
+.dh-posts { grid-auto-columns: 104px; }
+.dh-moods::-webkit-scrollbar, .dh-posts::-webkit-scrollbar { display: none; }
+.dh-moods .lib-mood, .dh-post { scroll-snap-align: start; }
+.dh-post { position: relative; display: block; aspect-ratio: 4 / 5; border-radius: 14px; overflow: hidden; background: #141312; }
+.dh-post img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dh-post .dk-code { position: absolute; left: 6px; bottom: 6px; }
+@media (min-width: 900px) { .dh-moods, .dh-posts { margin: 0; padding: 0 0 4px; } }

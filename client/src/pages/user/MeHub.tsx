@@ -136,25 +136,9 @@ export default function MeHub() {
         </div>
       )}
 
-      {mine && mine.recent.length > 0 && (
-        <section aria-labelledby="me-frames">
-          <div className="dk-section-h"><h2 id="me-frames" className="dk-eyebrow-c">Latest frames</h2><Link href="/library" className="me-link">All photos</Link></div>
-          <div className="me-grid">
-            {mine.recent.map((r) => (
-              <Link key={r.id} href={`/lab?photo=${encodeURIComponent(r.id)}`} aria-label={`Open in Develop${r.code ? `, ${r.code}` : ""}`}>
-                <img src={r.url} alt="" loading="lazy" />
-                {r.code && <span className="dk-code">{r.code}</span>}
-              </Link>
-            ))}
-          </div>
-          <p className="dk-fine me-c">Photos stay on this device.</p>
-        </section>
-      )}
-
-      <Group id="me-community" title="Community" rows={[
-        { href: "/community", icon: Users, title: "Community", sub: "Edits people shared, with their looks" },
-        ...(prof?.handle ? [{ href: `/u/${prof.handle}`, icon: UserRound, title: "Your posts", sub: `@${prof.handle}` }] : []),
-      ]} />
+      {prof?.handle && <Group id="me-community" title="Community" rows={[
+        { href: `/u/${prof.handle}`, icon: UserRound, title: "Your posts", sub: `@${prof.handle}` },
+      ]} />}
 
       <Group id="me-account" title="Account" rows={[
         ...(sells ? [{ href: "/upgrade?from=me", icon: Crown, title: "Plan", sub: `${plan.displayName} · ${tier === "free" ? "see Plus and Pro" : "compare plans"}` }] : []),
@@ -173,7 +157,7 @@ export default function MeHub() {
         { href: "/start", icon: RotateCcw, title: "Restart onboarding", sub: "See the welcome flow and pick your vibe again" },
       ]} />
 
-      <SettingsGroup id="me-labs" title="Labs" hint="Features still in the darkroom, on this device">
+      <SettingsGroup id="me-labs" title="Try new features" hint="Early features, on this device only">
         <div className="dk-list sg-list me-labs">
           {FLAGS.map((f) => <LabRow key={f.id} id={f.id} name={f.name} note={f.note} />)}
         </div>

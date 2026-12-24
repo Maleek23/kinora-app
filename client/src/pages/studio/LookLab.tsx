@@ -211,7 +211,7 @@ export default function LookLab() {
   const step = phase === "setup" ? 1 : phase === "building" ? 2 : 3;
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => { rootRef.current?.scrollTo({ top: 0 }); }, [step]);
-  const cancel = () => (history.length > 1 ? history.back() : navigate("/library?s=looks"));
+  const cancel = () => (history.length > 1 ? history.back() : navigate("/looks"));
   const firstRef = mode === "refs" ? refs.find(r => r.kind === "image")?.url : pair.after ? pairUrls.after : undefined;
   const reading = useRefReading(firstRef ?? null);
   const elapsed = Math.max(0, (now - progress.started) / 1000);

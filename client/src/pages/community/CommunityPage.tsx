@@ -11,7 +11,7 @@ type Tab = FeedTab | "looks" | "play";
 
 /**
  * The Darkroom (/community): For you (the month's most-liked post as a cover,
- * then everything new), Following (people you follow), Looks (the looks people
+ * then everything new), Following (people you follow), Popular (the looks people
  * are posting with) and Play. Posting starts in Develop (… → Post to community).
  */
 export default function CommunityPage() {
@@ -19,7 +19,7 @@ export default function CommunityPage() {
   const [, navigate] = useLocation();
   const search = useSearch();
   const tabs = useMemo(() => {
-    const t: [Tab, string][] = [["foryou", "For you"], ["following", "Following"], ["looks", "Looks"]];
+    const t: [Tab, string][] = [["foryou", "For you"], ["following", "Following"], ["looks", "Popular"]];
     if (flagOn("guess")) t.push(["play", "Play"]);
     return t;
   }, []);

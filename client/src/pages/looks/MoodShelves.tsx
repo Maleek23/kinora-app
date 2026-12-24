@@ -79,17 +79,27 @@ function MoodTile({ mood, near }: { mood: Mood; near: boolean }) {
 }
 
 /** A few moods to start from, for when nothing is saved yet. */
-export function MoodTiles({ count = 6 }: { count?: number }) {
+export function MoodTiles({ count = 6, title = "Start with a mood" }: { count?: number; title?: string }) {
   const [ref, near] = useNear<HTMLElement>("200px");
   return (
     <section ref={ref} className="lib-moods" aria-labelledby="lib-moods-h" data-testid="library-moods">
       <div className="lib-moods-head">
-        <h3 id="lib-moods-h">Start with a mood</h3>
+        <h3 id="lib-moods-h">{title}</h3>
         <Link href="/looks" className="lib-all">All moods <ChevronRight aria-hidden /></Link>
       </div>
       <div className="lib-moods-grid">
         {MOODS.slice(0, count).map(m => <MoodTile key={m.id} mood={m} near={near} />)}
       </div>
     </section>
+  );
+}
+
+/** Every mood as a sideways row of tiles (Home). */
+export function MoodRow() {
+  const [ref, near] = useNear<HTMLDivElement>("200px");
+  return (
+    <div ref={ref} className="dh-moods" data-testid="mood-row">
+      {MOODS.map(m => <MoodTile key={m.id} mood={m} near={near} />)}
+    </div>
   );
 }

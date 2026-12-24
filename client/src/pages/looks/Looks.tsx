@@ -78,7 +78,7 @@ export default function Looks() {
 
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [filter, setFilter] = useState<Filter>(newId ? "mine" : "moods");
+  const [filter, setFilter] = useState<Filter>(newId || new URLSearchParams(search).get("f") === "mine" ? "mine" : "moods");
   const [query, setQuery] = useState("");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -217,23 +217,18 @@ export default function Looks() {
     ...(counts.hidden ? [{ f: "hidden" as Filter, label: "Hidden", n: counts.hidden }] : []),
   ];
 
-  const tools = [
-    { entry: NAV.convert, icon: RefreshCw, locked: false, testid: "looks-tool-convert" },
-    { entry: NAV.check, icon: BarChart3, locked: !canUseAnalyzer(tier), testid: "looks-tool-check" },
-    { entry: NAV.repair, icon: Zap, locked: !canUseOptimizer(tier), testid: "looks-tool-repair" },
-  ];
 
   return (
     <div className="looks-page" data-testid="looks-page">
       <header className="looks-head">
         <div className="min-w-0">
           <h2 className="looks-title">Looks</h2>
-          <p className="looks-sub">Every look you've made and Kinora's film looks, shown on a real photo. Favourite, sort and hide them, or export to any editor.</p>
+          <p className="looks-sub">Kinora's looks by mood, and the ones you've made. Tap one to try it on your photos or get it as a LUT.</p>
           {user && <SyncLine userId={user.id} />}
         </div>
         <div className="looks-head-actions">
           <Link href="/looks/compare" className="looks-btn" data-testid="looks-compare"><Columns2 className="h-4 w-4" aria-hidden /> Compare</Link>
-          <Link href="/studio" className="looks-btn primary" data-testid="looks-new"><Wand2 className="h-4 w-4" aria-hidden /> Match a new look</Link>
+          <Link href="/studio" className="looks-btn primary" data-testid="looks-new"><Wand2 className="h-4 w-4" aria-hidden /> Make a look</Link>
         </div>
       </header>
 
@@ -363,22 +358,6 @@ export default function Looks() {
           );
         })}
       </div>
-
-      <section className="looks-tools" aria-labelledby="looks-tools-h">
-        <h3 id="looks-tools-h">LUT tools</h3>
-        <p>For LUT files from anywhere: change the format, check for banding and clipping, or repair bad points.</p>
-        <div className="looks-tools-grid">
-          {tools.map(t => {
-            const Icon = t.icon;
-            return (
-              <Link key={t.entry.key} href={t.locked ? "/upgrade" : t.entry.href} className="looks-tool" data-testid={t.testid}>
-                <Icon className="h-5 w-5" aria-hidden />
-                <span><b>{t.entry.label}{t.locked && <Lock className="ml-1 inline h-3 w-3" aria-label="Pro plan" />}</b><span>{t.entry.hint}</span></span>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
 
       {selecting && (
         <div className="looks-bulk" role="toolbar" aria-label="Selected looks" data-testid="looks-bulk">
