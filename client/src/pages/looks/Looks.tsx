@@ -15,6 +15,8 @@ import { syncLooks, useLookSyncStatus } from "@/lib/lab/sync";
 import { previewPhotoFor, type ComparePhoto } from "@/lib/lab/compare";
 import { PackCards } from "@/components/shop/PackCards";
 import { RecipeSheet } from "./RecipeSheet";
+import { MoodShelves } from "./MoodShelves";
+import { MOODS, moodById } from "@/lib/lab/moods";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { LOG_SPACES, RESOLVE_PROJECTS, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, type ResolveProject } from "@/lib/lab/logexport";
 import { track } from "@/lib/analytics";
@@ -43,7 +45,7 @@ interface Entry {
   custom?: CustomLut | null;
 }
 
-type Filter = "all" | "favs" | "mine" | "hidden" | "seasonal" | `cat:${string}` | `sec:${string}` | `fam:${string}`;
+type Filter = "moods" | "all" | "favs" | "mine" | "hidden" | "seasonal" | `cat:${string}` | `sec:${string}` | `fam:${string}`;
 
 /** One quiet line: account sync is working, waiting or offline. Tap to retry. */
 function SyncLine({ userId }: { userId: number }) {
@@ -71,11 +73,12 @@ export default function Looks() {
   const [, navigate] = useLocation();
   const search = useSearch();
   const newId = new URLSearchParams(search).get("new");
+  const moodId = moodById(new URLSearchParams(search).get("mood"))?.id ?? null;
   const lp = useLookPrefs();
 
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [filter, setFilter] = useState<Filter>(newId ? "mine" : "all");
+  const [filter, setFilter] = useState<Filter>(newId ? "mine" : "moods");
   const [query, setQuery] = useState("");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -121,6 +124,7 @@ export default function Looks() {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (filter === "moods" && !q) return [];
     let list = entries.filter(e => (filter === "hidden" ? hidden.has(e.key) : !hidden.has(e.key)));
     if (filter === "favs") list = list.filter(e => favs.has(e.key));
     else if (filter === "mine") list = list.filter(e => e.kind === "saved");
@@ -139,6 +143,15 @@ export default function Looks() {
     loaded,
     shownOn,
   );
+
+  const showMoods = filter === "moods" && !query.trim();
+  // /looks?mood=… opens on that mood
+  useEffect(() => {
+    if (!moodId) return;
+    setFilter("moods");
+    const t = setTimeout(() => document.getElementById(`mood-${moodId}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
+    return () => clearTimeout(t);
+  }, [moodId]);
 
   useEffect(() => {
     if (!newId || !loaded) return;
@@ -190,6 +203,7 @@ export default function Looks() {
     hidden: entries.filter(e => hidden.has(e.key)).length,
   };
   const chips: { f: Filter; label: string; n?: number }[] = [
+    { f: "moods", label: "By mood", n: MOODS.length },
     { f: "all", label: "All", n: counts.all },
     ...(counts.favs ? [{ f: "favs" as Filter, label: "Favourites", n: counts.favs }] : []),
     { f: "mine", label: "My looks", n: counts.mine },
@@ -261,7 +275,7 @@ export default function Looks() {
         </label>
       </div>
 
-      <div className="looks-shownon" role="radiogroup" aria-label="Show Kinora looks on">
+      {!showMoods && <div className="looks-shownon" role="radiogroup" aria-label="Show Kinora looks on">
         <span>Shown on</span>
         {photos.map(ph => (
           <button key={ph.id} type="button" role="radio" aria-checked={shownOn === ph.id} className={shownOn === ph.id ? "on" : ""} onClick={() => choosePreview(ph.id)} aria-label={`Show looks on ${ph.name}`}>
@@ -270,7 +284,7 @@ export default function Looks() {
         ))}
         <button type="button" role="radio" aria-checked={shownOn === "sample"} className={`sample ${shownOn === "sample" ? "on" : ""}`} onClick={() => choosePreview("sample")} data-testid="looks-preview-sample">Sample</button>
         {photos.length === 0 && <Link href="/lab" className="looks-muted underline">Import a photo to see looks on your own shots</Link>}
-      </div>
+      </div>}
 
       <div className="looks-chips" role="tablist" aria-label="Filter looks">
         {chips.map(c => (
@@ -302,7 +316,9 @@ export default function Looks() {
 
       {status && <p className="looks-status" role="status">{status}</p>}
 
-      {loaded && visible.length === 0 && (
+      {showMoods && <MoodShelves hidden={hidden} />}
+
+      {loaded && !showMoods && visible.length === 0 && (
         <div className="looks-empty">
           {filter === "mine" || filter.startsWith("cat:")
             ? <>No saved looks here yet. Match one in <Link href="/studio" className="underline">Look Lab</Link>, or open a photo in <Link href="/lab" className="underline">Develop</Link> and tap <b>Save this look</b>.</>
