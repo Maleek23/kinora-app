@@ -44,6 +44,7 @@ import LibraryHub from "@/pages/user/LibraryHub";
 import MeHub from "@/pages/user/MeHub";
 import CommunityPage from "@/pages/community/CommunityPage";
 import { RollsHome, RollJoin, RollScreen } from "@/pages/rolls/SharedRolls";
+import { TemplatesList, TemplateUse } from "@/pages/templates/Templates";
 import ProfilePage from "@/pages/community/ProfilePage";
 import PostPage from "@/pages/community/PostPage";
 import EditProfile from "@/pages/community/EditProfile";
@@ -232,6 +233,10 @@ function Router() {
           {(params: { key: string }) => <LookPage lookKey={decodeURIComponent(params.key)} />}
         </Route>
         <Route path="/looks" component={LooksRoute} />
+        <Route path="/templates" component={TemplatesRoute} />
+        <Route path="/templates/:id">
+          {(params: { id: string }) => <AppShell title="Templates" description="Finished posts with your photos"><TemplateUse id={decodeURIComponent(params.id)} /></AppShell>}
+        </Route>
         <Route path="/looks/compare" component={CompareRoute} />
         {/* Legacy routes -> Studio (client-side, so auth state is preserved) */}
         <Route path="/generate">
@@ -318,6 +323,14 @@ function LabRoute() {
 }
 
 /** Looks (/looks): saved looks live on this device, so the page works signed in or out. */
+function TemplatesRoute() {
+  return (
+    <AppShell title="Templates" description="Finished posts with your photos">
+      <TemplatesList />
+    </AppShell>
+  );
+}
+
 function LooksRoute() {
   return (
     <AppShell title={NAV.looks.label} description={NAV.looks.hint}>

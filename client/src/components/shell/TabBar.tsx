@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { Camera, History, Map, SlidersHorizontal, Users, Wand2 } from "lucide-react";
+import { Camera, History, LayoutTemplate, Map, SlidersHorizontal, Users, Wand2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { gallery } from "@/lib/lab/gallery";
 import { lastEdit, ago } from "@/lib/lab/recent";
@@ -139,6 +139,7 @@ export function CreateSheet({ open, onOpenChange }: { open: boolean; onOpenChang
   const tiles: Tile[] = [
     { key: "edit", icon: SlidersHorizontal, title: "Edit a photo", sub: "From your Library or files", href: "/lab" },
     { key: "shoot", icon: Camera, title: "Shoot", sub: "Camera with a look live", href: "/lab?camera=1" },
+    { key: "template", icon: LayoutTemplate, title: "Use a template", sub: "A finished post with your photos", href: "/templates" },
     cont
       ? { key: "continue", icon: History, title: "Continue editing", sub: cont.sub, href: cont.href }
       : { key: "continue", icon: History, title: "Continue editing", sub: "Nothing yet: start an edit", href: "/lab" },

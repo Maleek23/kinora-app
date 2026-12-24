@@ -22,6 +22,7 @@ export const ROUTE_TABS: [string, TabKey][] = [
   ["/u", "darkroom"],
   ["/p", "darkroom"],
   ["/looks", "darkroom"],
+  ["/templates", "darkroom"],
   ["/look", "darkroom"],
   ["/play", "darkroom"],
   // Library: your photos (Develop's gallery), your looks, Look Lab, exports and LUT tools

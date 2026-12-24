@@ -19,6 +19,8 @@ import { TIER_CONFIG, normalizeTier } from "@shared/tiers";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { useLookThumbs, type SourcePixels } from "@/pages/lab/develop/thumbs";
 import { SAMPLES, useRender, useSample, type SampleKey } from "@/pages/onboarding/samples";
+import { TEMPLATES } from "@/lib/lab/templates";
+import { TemplateCard } from "@/pages/templates/Templates";
 
 interface SavedLut { id: number; name: string; format: string; folder?: string | null; createdAt: string }
 
@@ -68,6 +70,14 @@ export default function DarkroomHome() {
         {cont && last ? <ContinueCard item={cont} last={last} /> : <StartCard loading={photos === null} hasPhotos={!!photos?.length} />}
         <FirstRoll photos={photos ?? []} vibe={fr.vibe} lookCount={lookCount} tryOn={target?.id ?? null} />
       </div>
+
+      <section className="dh-sec" aria-labelledby="dh-templates" data-testid="home-templates">
+        <div className="dh-sec-h">
+          <h2 id="dh-templates" className="dk-eyebrow-c">Templates</h2>
+          <Link href="/templates" className="dh-more">All templates</Link>
+        </div>
+        <div className="dh-tpl">{TEMPLATES.map(t => <TemplateCard key={t.id} t={t} compact />)}</div>
+      </section>
 
       <nav className="dh-actions" aria-label="Quick actions">
         <Action href="/lab" icon={SlidersHorizontal} title="Edit a photo" sub="From your Library or files" testId="home-open-lab" />
