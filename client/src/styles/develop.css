@@ -417,3 +417,6 @@
 .dk-dtab { min-width: 0; }
 .dk-ex-share { width: 100%; gap: 8px; }
 .dk-ex-share svg { width: 17px; height: 17px; }
+
+/* Light: what auto balance did on this photo */
+.dk-autobal { margin: -4px 0 6px; font-size: 11.5px; line-height: 1.45; color: var(--dk-ink-3); }

@@ -6,6 +6,7 @@
  */
 import { DEFAULT_PARAMS, LOOKS, bakeLut, bakeHeadLut, cropRect, needsHeadLut, orientFor, pickLook, type CustomLut, type LabParams } from "./pipeline";
 import { PHOTO_KEYS, recipePatch } from "./recipecode";
+import { autoGain, linearFromRgba, measureAutoBalance } from "./autobalance";
 import { gallery, type GalleryItem, type SavedLook } from "./gallery";
 import { estimateSceneKelvin } from "./filmbalance";
 import { SkinMeter, skinSettings, sourceLut } from "./skin";
@@ -99,14 +100,15 @@ async function smallPixels(blob: Blob, edge: number) {
 export async function effectiveParams(it: GalleryItem): Promise<LabParams> {
   const p = { ...DEFAULT_PARAMS, ...it.params } as LabParams;
   let sceneKelvin = p.sceneKelvin;
-  const needK = !sceneKelvin, needSkin = (p.skinAuto ?? 0) > 0;
-  const px = needK || needSkin ? await smallPixels(it.blob, 160).catch(() => null) : null;
+  const needK = !sceneKelvin, needSkin = (p.skinAuto ?? 0) > 0, needAuto = (p.autoBalance ?? 0) > 0;
+  const px = needK || needSkin || needAuto ? await smallPixels(it.blob, 160).catch(() => null) : null;
   if (px && needK) {
     const lin = new Float32Array((px.data.length / 4) * 3);
     for (let i = 0, j = 0; i < px.data.length; i += 4, j += 3) for (let k = 0; k < 3; k++) { const c = px.data[i + k] / 255; lin[j + k] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
     sceneKelvin = estimateSceneKelvin(lin);
   }
   const eff: LabParams = { ...p, sceneKelvin, skinAutoHue: 0, leakSeed: (p.leakSeed ?? 0) + frameSeed(it.id) };
+  if (px && needAuto) eff.autoGain = autoGain(measureAutoBalance(linearFromRgba(px.data)), p.autoBalance ?? 0);
   if (px && needSkin) {
     const meter = new SkinMeter(), ss = skinSettings(p);
     meter.add(px.data, px.width, px.height, { data: bakeLut(eff, it.custom ?? null, 33), size: 33 }, sourceLut(p), ss);

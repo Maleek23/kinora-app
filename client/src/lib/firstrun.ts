@@ -51,7 +51,8 @@ export function startLook(fr: Pick<FirstRun, "vibe"> = readFirstRun()): string {
   return fr.vibe.find(id => LOOKS.some(l => l.id === id)) ?? DEFAULT_PARAMS.look;
 }
 /** Starting settings for a newly opened photo (the house defaults in the person's first look). */
-export const startParams = (): LabParams => ({ ...DEFAULT_PARAMS, look: startLook() });
+/** A newly imported photo: the first look, with auto balance on (the photo's own cast and exposure eased first). */
+export const startParams = (): LabParams => ({ ...DEFAULT_PARAMS, look: startLook(), autoBalance: 1 });
 
 /** The starter looks in the look strip's "For you" set, after the person's own favourites. */
 export const STARTER_LOOKS = ["kinora-k1", "film-160s", "film-g200", "film-500t", "film-e100", "film-m250"];

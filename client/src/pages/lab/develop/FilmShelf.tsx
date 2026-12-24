@@ -142,7 +142,7 @@ function Strip({ can, winding, sources, base, onLoad }: {
 }
 
 function Frame({ src, lookId, base, n, name }: { src: SourcePixels | null; lookId: string; base: Partial<LabParams>; n: number; name: string }) {
-  const bk = `|${base.unbake ?? 0}|${base.sourceGain ?? 1}|${base.exposure ?? 0}`;
+  const bk = `|${base.unbake ?? 0}|${base.sourceGain ?? 1}|${base.exposure ?? 0}${base.autoGain ? `|${base.autoGain.map(v => v.toFixed(3)).join(",")}` : ""}`;
   const jobs = useMemo(() => [{ key: lookId + bk, params: { ...DEFAULT_PARAMS, ...base, look: lookId }, custom: null }], [lookId, bk]); // eslint-disable-line react-hooks/exhaustive-deps
   const thumbs = useLookThumbs(src, jobs);
   const url = thumbs[lookId + bk];
