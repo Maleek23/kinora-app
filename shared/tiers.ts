@@ -120,7 +120,6 @@ export const TIER_CONFIG: Record<TierType, TierLimits> = {
       "3 Rec.709 LUTs a month (33³ .cube)",
       "Save 3 LUTs",
       "Shared rolls: join any, host one at a time",
-      "Shared rolls: join any, host one at a time",
     ],
     customBranding: false,
     teamSharing: false,

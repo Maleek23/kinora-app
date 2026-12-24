@@ -3,6 +3,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { goBack } from "@/lib/nav-history";
 import { FILM_SECTIONS, KIT_FILTERS, SectionChips, looksFor, startSection, surpriseStyle, type LookFilter } from "./SectionChips";
 import { searchLooks } from "@/lib/lab/kits";
+import { activeDrop } from "@/lib/lab/drops";
 import { startParams } from "@/lib/firstrun";
 import { TickWheel, signed, type WheelSpec } from "./develop/TickWheel";
 import { FilmShelf } from "./develop/FilmShelf";
@@ -558,6 +559,7 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
   }, [section]);
   const sections: { id: LookFilter; label: string; n: number }[] = [
     { id: "For you" as LookFilter, label: "For you", n: looksFor("For you").length },
+    { id: "Drop" as LookFilter, label: activeDrop().name, n: looksFor("Drop").length },
     ...KIT_FILTERS,
     { id: "All" as LookFilter, label: "All", n: LOOKS.length },
     { id: "Film" as LookFilter, label: "Film", n: looksFor("Film").length },

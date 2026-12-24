@@ -12,6 +12,7 @@ import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexpo
 import { type SourcePixels } from "./thumbs";
 import { TARGETS, jobFor, lutBytes, type LutFormat, type Target } from "./exportTargets";
 import { defaultExportTarget } from "@/lib/firstrun";
+import { FREE_PROMISE } from "@/lib/freePromise";
 import { haptic } from "@/lib/motion";
 export { TARGETS, jobFor, lutBytes };
 
@@ -221,6 +222,12 @@ export function ExportScreen({
           preview={{ src: thumbSrc, params, custom }} />
 
         <Guide target={target} />
+
+        {tier === "free" && (
+          <div className="dk-ex-free" data-testid="export-free-promise">
+            <b>{FREE_PROMISE.title}.</b> {FREE_PROMISE.body} {FREE_PROMISE.paid}
+          </div>
+        )}
 
         <button type="button" className="dk-ex-more" onClick={onMore} data-testid="export-more">
           More export options: file name, photo format and size, video quality, .3dl and HALD, .kinora file, before/after, recipe card

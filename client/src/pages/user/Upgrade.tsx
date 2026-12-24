@@ -24,6 +24,7 @@ import {
 } from "@shared/tiers";
 import { haptic } from "@/lib/motion";
 import { useDarkStatusBar } from "@/lib/native/statusbar";
+import { FREE_PROMISE, PLANS_LEDE } from "@/lib/freePromise";
 
 /**
  * Plans (/upgrade), an L4 full-screen page (docs/design/prototype: Paywall).
@@ -214,6 +215,12 @@ export default function Upgrade() {
     </section>
   );
 
+  const promise = (
+    <p className="pw-note dk-glass pw-free" data-testid="plans-free-promise">
+      <b>{FREE_PROMISE.title}.</b> {FREE_PROMISE.body} {FREE_PROMISE.paid}
+    </p>
+  );
+
   if (native) {
     return (
       <div className="pw dark" data-testid="plans-page">
@@ -223,9 +230,10 @@ export default function Upgrade() {
           <div className="pw-head">
             <h1 className="dk-serif pw-h1">Your plan: <em>{TIER_CONFIG[currentTier ?? "free"].displayName}</em></h1>
             {isAppStore()
-              ? <p className="pw-lede">{WHY[from] ?? "Edit with every look and tool for free. Pay when you export."}</p>
+              ? <p className="pw-lede">{WHY[from] ?? PLANS_LEDE}</p>
               : <p className="pw-lede" data-testid="not-in-app">Plans aren't for sale in this version of the app. Anything already on your Kinora account is here when you sign in.</p>}
           </div>
+          {promise}
           {note && <p role="status" className="pw-note dk-glass">{note}</p>}
           {isAppStore() && <AppStorePlans signedIn={!!user} currentTier={currentTier}
             initial={{ tier: (params.get("plan") === "pro" ? "pro" : params.get("plan") === "plus" ? "plus" : undefined), interval: params.get("billing") === "month" ? "month" : params.get("billing") === "year" ? "year" : undefined }} />}
@@ -244,8 +252,10 @@ export default function Upgrade() {
 
         <div className="pw-head">
           <h1 className="dk-serif pw-h1">Kinora <em>Plus</em> &amp; <em>Pro</em></h1>
-          <p className="pw-lede">{WHY[from] ?? "Edit with every look and tool for free. Pay when you export."} Exports are yours to use commercially on every plan.</p>
+          <p className="pw-lede">{WHY[from] ?? PLANS_LEDE} Exports are yours to use commercially on every plan.</p>
         </div>
+
+        {promise}
 
         {(error || canceled) && (
           <p role="alert" className="pw-note dk-glass is-warn" data-testid="checkout-error">{error || "Checkout was cancelled. You haven't been charged."}</p>

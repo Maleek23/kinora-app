@@ -156,3 +156,4 @@
 .pw-iap-card li svg { flex-shrink: 0; width: 15px; height: 15px; margin-top: 1px; color: var(--dk-amber); }
 .pw-iap-go { width: 100%; }
 .pw-iap-legal { line-height: 1.5; }
+.pw-free b { color: var(--dk-amber); font-weight: 600; }
