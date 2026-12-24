@@ -4,6 +4,7 @@ import { prefs as lookPrefs } from "@/lib/lab/looklib";
 import { STARTER_LOOKS } from "@/lib/firstrun";
 import { inSeason, type StyleFamily } from "@/lib/lab/styles";
 import { KITS, kitLooks } from "@/lib/lab/kits";
+import { activeDrop, dropLooks } from "@/lib/lab/drops";
 
 /** The real film stocks, grouped under one "Film" chip with these as sub-chips. */
 export const FILM_SECTIONS: LookSection[] = ["Cinema", "Photo", "Slide & Instant", "Black & White"];
@@ -11,11 +12,11 @@ const FILM_LOOKS = LOOKS_BY_SECTION.filter(g => FILM_SECTIONS.includes(g.section
 const isFilm = (f: string) => f === "Film" || (FILM_SECTIONS as string[]).includes(f);
 
 /** A section of the look strip, a kit, one family of the style library, all film stocks, the seasonal looks, or every look at once. */
-export type LookFilter = LookSection | "For you" | "All" | "Film" | "Seasonal" | `fam:${StyleFamily}` | `kit:${string}`;
+export type LookFilter = LookSection | "For you" | "Drop" | "All" | "Film" | "Seasonal" | `fam:${StyleFamily}` | `kit:${string}`;
 /** The kits as filters, for the chip rows: "kit:night" and so on. */
 export const KIT_FILTERS = KITS.map(k => ({ id: `kit:${k.id}` as LookFilter, label: k.name, n: k.looks.length }));
 /** A filter's label on its chip. */
-export const filterLabel = (f: LookFilter) => f.startsWith("kit:") ? KITS.find(k => `kit:${k.id}` === f)?.name ?? f : f.startsWith("fam:") ? f.slice(4) : f;
+export const filterLabel = (f: LookFilter) => f === "Drop" ? activeDrop().name : f.startsWith("kit:") ? KITS.find(k => `kit:${k.id}` === f)?.name ?? f : f.startsWith("fam:") ? f.slice(4) : f;
 /** "For you": the person's favourite looks (onboarding pins its picks), then a few starters. A short list to begin with; All is one tap away. */
 export const forYouLooks = () => {
   const favs = lookPrefs.get().favs.filter(k => k.startsWith("k:")).map(k => k.slice(2));
@@ -37,6 +38,7 @@ export const looksFor = (f: LookFilter) => {
   if (f === "All") return LOOKS;
   if (f === "For you") return forYouLooks();
   if (f === "Seasonal") return seasonalLooks();
+  if (f === "Drop") return dropLooks(activeDrop());
   if (f === "Film") return FILM_LOOKS.flatMap(g => g.looks);
   if (f.startsWith("kit:")) return kitLooks(f.slice(4));
   if (f.startsWith("fam:")) return STYLES_BY_FAMILY.find(g => g.family === f.slice(4))?.looks ?? LOOKS;
@@ -58,8 +60,9 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
   const live = seasonal.filter(l => inSeason(l.season)).length;
   const seasonChip = seasonal.length ? [{ section: "Seasonal" as LookFilter, count: seasonal.length }] : [];
   const mine = { section: "For you" as LookFilter, count: forYouLooks().length };
-  // For you, then the kits, then the whole library
-  const kits = KIT_FILTERS.map(k => ({ section: k.id, count: k.n }));
+  // For you, the featured drop, then the kits, then the whole library
+  const drop = { section: "Drop" as LookFilter, count: activeDrop().looks.length };
+  const kits = [drop, ...KIT_FILTERS.map(k => ({ section: k.id, count: k.n }))];
   const all: { section: LookFilter; count: number }[] = live
     ? [mine, ...kits, { section: "All", count: LOOKS.length }, ...seasonChip, ...rest.slice(0, 1), film, ...rest.slice(1)]
     : [mine, ...kits, { section: "All", count: LOOKS.length }, ...rest.slice(0, 1), film, ...rest.slice(1), ...seasonChip];
