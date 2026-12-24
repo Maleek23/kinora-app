@@ -13,6 +13,7 @@ import { applyLut, bakeStrength, cubeToLut, decodeImage, toDataUrl, writeCube, t
 import { track } from "@/lib/analytics";
 import { betaStep } from "@/lib/beta";
 import { useDarkStatusBar } from "@/lib/native/statusbar";
+import { REGIONS, DEFAULT_REGION_OPTIONS, combineRegions, measureRegions, regionMatch, type Region, type RegionProfile, type RegionSetting } from "@/lib/lab/regions";
 
 /**
  * Look Lab (/studio): "make my footage look like these references".
@@ -20,7 +21,22 @@ import { useDarkStatusBar } from "@/lib/native/statusbar";
  *  2. Build: honest progress (upload, then reading references)
  *  3. Try it: before/after on any photo you add, strength
  *  4. Export as LUT (.cube 33/65), or open the look in Develop
+ *
+ * From references, the try-it photos are also matched part by part (skin, hair,
+ * sky, greenery, the rest; lib/lab/regions.ts). Quick shows one Amount; Control
+ * shows each part. That step happens on the photo, so it's app-only: LUT files
+ * and saved looks carry the overall colour.
  */
+
+const REGION_LABEL: Record<Region, string> = { skin: "Skin", hair: "Hair", sky: "Sky", green: "Greenery", other: "Everything else" };
+type RegionSettings = Record<Region, RegionSetting>;
+
+/** The try-it render: the look, then (from references) each part matched, blended by Amount. */
+function gradePhoto(img: ImageData, lut: CustomLut, amount: number, ref: RegionProfile | null, regions: RegionSettings): ImageData {
+  if (!ref) return applyLut(img, lut, amount);
+  const base = applyLut(img, lut, 1);
+  return new ImageData(regionMatch(img, base, ref, { amount, regions }), img.width, img.height);
+}
 
 type Mode = "refs" | "pair";
 type Phase = "setup" | "building" | "result";
@@ -93,6 +109,10 @@ export default function LookLab() {
   const [tests, setTests] = useState<TestPhoto[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [strength, setStrength] = useState(1);
+  // Part-by-part matching (from references only): the references' parts, which panel shows, each part's setting
+  const [regionRef, setRegionRef] = useState<RegionProfile | null>(null);
+  const [view, setView] = useState<"quick" | "control">("quick");
+  const [regions, setRegions] = useState<RegionSettings>(DEFAULT_REGION_OPTIONS.regions);
   const [split, setSplit] = useState(0.5);
   const [saved, setSaved] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -130,6 +150,17 @@ export default function LookLab() {
       }
       const lut = cubeToLut(data.lutData, lutTitle);
       const samples: string[] = data.samples ?? (data.previewData ? [data.previewData] : []);
+      // From references: measure their parts on this device (nothing more is uploaded)
+      let parts: RegionProfile | null = null;
+      if (mode === "refs") {
+        try {
+          const imgs = await Promise.all(refs.filter(r => r.kind === "image").slice(0, 8).map(r => decodeImage(r.file, 640)));
+          const p = imgs.length ? combineRegions(imgs.map(measureRegions)) : null;
+          parts = p && Object.keys(p).length ? p : null;
+        } catch { parts = null; }
+      }
+      setRegionRef(parts); setRegions(DEFAULT_REGION_OPTIONS.regions); setView("quick");
+      setStrength(parts ? DEFAULT_REGION_OPTIONS.amount : 1);
       setResult({ lut, title: lutTitle, traits: data.traits ?? [], samples, report: data.report, texture: data.texture, fidelity: data.fidelity?.meanDeltaE ?? data.fidelity?.mean });
       // Test photos: the pair's own "before" first, then built-in samples
       const initial: TestPhoto[] = [];
@@ -143,25 +174,27 @@ export default function LookLab() {
     }
   };
 
-  // Decode and grade test photos whenever the look or strength changes
+  // Decode and grade test photos whenever the look, Amount or a part's setting changes
   useEffect(() => {
     if (!result) return;
     let cancelled = false;
-    (async () => {
+    const run = async () => {
       for (const t of tests) {
         if (cancelled) return;
         try {
           const img = t.img ?? await decodeImage(t.src);
-          const after = toDataUrl(applyLut(img, result.lut, strength));
+          const after = toDataUrl(gradePhoto(img, result.lut, strength, regionRef, regions));
           const before = t.before ?? toDataUrl(img);
           if (cancelled) return;
           setTests(ts => ts.map(x => (x.id === t.id ? { ...x, img, before, after } : x)));
         } catch { /* unreadable image: leave it out */ }
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    // Part-by-part matching takes a moment per photo: wait for the slider to settle
+    const timer = setTimeout(run, regionRef ? 140 : 0);
+    return () => { cancelled = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result, strength, tests.length]);
+  }, [result, strength, tests.length, regionRef, regions]);
 
   useEffect(() => { if (!active && tests.length) setActive(tests[0].id); }, [tests, active]);
 
@@ -172,6 +205,24 @@ export default function LookLab() {
   };
 
   const current = tests.find(t => t.id === active) ?? tests[0];
+  // How much of the photo on screen each part covers (for Control)
+  const shares = useMemo(() => (current?.img && regionRef ? measureRegions(current.img) : null), [current?.img, regionRef]);
+  const setRegion = (r: Region, v: Partial<RegionSetting>) => setRegions(s => ({ ...s, [r]: { ...s[r], ...v } }));
+
+  // The photo on screen, matched at full size, as a JPEG
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const savePhoto = async () => {
+    if (!result || !current) return;
+    setSavingPhoto(true);
+    try {
+      const img = await decodeImage(current.src, 4096);
+      const url = toDataUrl(gradePhoto(img, result.lut, strength, regionRef, regions), 0.92);
+      const a = document.createElement("a");
+      a.href = url; a.download = `${current.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_")}_${(result.title || "kinora").replace(/[^\w-]+/g, "_")}.jpg`;
+      document.body.appendChild(a); a.click(); a.remove();
+      track("first_export", { once: true });
+    } finally { setSavingPhoto(false); }
+  };
 
   const exportCube = (size: number) => {
     if (!result) return;
@@ -200,7 +251,7 @@ export default function LookLab() {
     setTimeout(() => navigate(`/look/${encodeURIComponent(lookKey.saved(id))}`), 450);
   };
 
-  const reset = () => { setPhase("setup"); setResult(null); setError(null); setSaved(false); };
+  const reset = () => { setPhase("setup"); setResult(null); setError(null); setSaved(false); setRegionRef(null); };
 
   // L4: a focused task, full screen with no tab bar
   useEffect(() => {
@@ -354,10 +405,40 @@ export default function LookLab() {
               <span className="ll-flabel">Look name</span>
               <input className="ll-in ll-ser" value={result.title} maxLength={60} onChange={e => setResult(r => (r ? { ...r, title: e.target.value } : r))} data-testid="looklab-name" />
             </label>
+            {regionRef && (
+              <div className="ll-mode" role="tablist" aria-label="How much to show">
+                <button type="button" role="tab" aria-selected={view === "quick"} onClick={() => setView("quick")} data-testid="looklab-quick">Quick</button>
+                <button type="button" role="tab" aria-selected={view === "control"} onClick={() => setView("control")} data-testid="looklab-control">Control</button>
+              </div>
+            )}
             <label className="ll-field">
-              <span className="ll-flabel ll-flex">Strength <b>{Math.round(strength * 100)}%</b></span>
+              <span className="ll-flabel ll-flex">{regionRef ? "Amount" : "Strength"} <b>{Math.round(strength * 100)}%</b></span>
               <input type="range" className="ll-range" min={0} max={1} step={0.01} value={strength} onChange={e => setStrength(+e.target.value)} data-testid="looklab-strength" />
             </label>
+            {regionRef && view === "quick" && (
+              <p className="ll-hint">Skin, hair, sky and greenery are matched separately, so the look comes close without copying the references' skin tone or hair colour. It's an approximate match.</p>
+            )}
+            {regionRef && view === "control" && (
+              <div className="ll-regions" data-testid="looklab-regions">
+                {REGIONS.map(r => {
+                  const inRef = !!regionRef[r], share = shares?.[r]?.share ?? 0, here = share > 0;
+                  const usable = inRef && here, s = regions[r];
+                  return (
+                    <div key={r} className={`ll-region ${usable ? "" : "is-off"}`} data-testid={`looklab-region-${r}`}>
+                      <div className="ll-region-top">
+                        <span className="ll-region-name">{REGION_LABEL[r]}</span>
+                        <span className="ll-region-share">{!inRef ? "Not in the references" : !here ? "Not in this photo" : `${Math.round(share * 100)}% of this photo`}</span>
+                        {usable && <button type="button" className="ll-toggle" aria-pressed={s.on} onClick={() => setRegion(r, { on: !s.on })} aria-label={`Match ${REGION_LABEL[r].toLowerCase()}`}>{s.on ? "On" : "Off"}</button>}
+                      </div>
+                      {usable && s.on && (
+                        <input type="range" className="ll-range" min={0} max={1} step={0.05} value={s.strength} onChange={e => setRegion(r, { strength: +e.target.value })} aria-label={`${REGION_LABEL[r]} strength`} />
+                      )}
+                    </div>
+                  );
+                })}
+                <p className="ll-hint">Off keeps that part as it was in your photo.</p>
+              </div>
+            )}
             {result.traits.length > 0 && (
               <div className="ll-lcdp">
                 <div className="ll-lr"><span>WHAT KINORA LEARNED</span></div>
@@ -371,6 +452,11 @@ export default function LookLab() {
               </details>
             )}
 
+            {current?.after && (
+              <button type="button" className="ll-ghost ll-savephoto" onClick={savePhoto} disabled={savingPhoto} data-testid="looklab-save-photo">
+                {savingPhoto ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />} Save this photo
+              </button>
+            )}
             <div className="ll-buy">
               <button type="button" className="ll-ghost" onClick={reset}>Start over</button>
               <button type="button" className={`ll-amber ${saved ? "is-done" : ""}`} onClick={openInDevelop} disabled={!result.title.trim()} data-testid="looklab-open-develop">
@@ -383,6 +469,7 @@ export default function LookLab() {
                 <button type="button" onClick={() => exportCube(33)} data-testid="button-download"><Download aria-hidden /> 33-point</button>
                 <button type="button" onClick={() => exportCube(65)} disabled={!isGridSizeAllowed(tier, 65)} title={isGridSizeAllowed(tier, 65) ? "Mastering size for Resolve and Premiere" : "65-point needs the Pro plan"}><Download aria-hidden /> 65-point{!isGridSizeAllowed(tier, 65) && <span className="ll-pro">Pro</span>}</button>
               </div>
+              {regionRef && <p className="ll-time" data-testid="looklab-app-only">LUT files and saved looks carry the overall colour only. Matching skin, hair and sky separately happens on photos in Kinora.</p>}
               <p className="ll-time">For camera log footage (Apple Log, D-Log M, S-Log3), save the look and use Get the LUT on its page.</p>
             </div>
           </section>
