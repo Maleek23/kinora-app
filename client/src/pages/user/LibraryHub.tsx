@@ -14,6 +14,7 @@ import { useLookThumbs } from "@/pages/lab/develop/thumbs";
 import { SAMPLES, useSample } from "@/pages/onboarding/samples";
 import { SafeThumb } from "@/components/lab/SafeThumb";
 import { BatchBar } from "./LibraryBatch";
+import { MoodTiles } from "@/pages/looks/MoodShelves";
 
 /**
  * Library (tab, L1): what's yours, in four sections (docs/design/prototype: Library).
@@ -256,6 +257,7 @@ function MyLooks() {
             : <Link href="/studio" className="dk-btn-amber"><Wand2 className="h-4 w-4" aria-hidden /> Make a look</Link>}
         </div>
       )}
+      {chip === "saved" && !rows.length && saved !== null && <MoodTiles />}
       <div className="dk-list dk-glass">
         <Row href="/looks/compare" icon={Columns2} title="Compare looks" sub="Up to six looks side by side on your photos" />
       </div>
