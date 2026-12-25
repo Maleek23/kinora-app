@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { isPublicAppRoute } from "../app-routes";
 import { TEMPLATES, gridCells, stampText, templateProblems, type Template } from "./templates";
 
 test("every template is valid: known looks, sensible photo counts, enough samples", () => {
@@ -37,4 +38,8 @@ test("no lonely last photo in a grid", () => {
 
 test("digicam date stamp format", () => {
   assert.equal(stampText(new Date(2026, 11, 24)), "12 24 '26");
+});
+
+test("Templates is an app page: bottom bar, no website header", () => {
+  assert.ok(isPublicAppRoute("/templates") && isPublicAppRoute("/templates/photo-dump"));
 });

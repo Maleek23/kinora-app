@@ -9,7 +9,7 @@
  */
 import { LOOKS } from "./pipeline";
 
-export type TemplateLayout = "beforeAfter" | "dump" | "strip" | "instant" | "recipe";
+export type TemplateLayout = "beforeAfter" | "dump" | "strip" | "instant" | "recipe" | "quad" | "fromTo" | "flashCuts" | "lowLight";
 
 export interface Template {
   id: string;
@@ -22,18 +22,46 @@ export interface Template {
   /** The look it's made in; the person can switch to one of `alsoLooks`. */
   look: string;
   alsoLooks: string[];
-  /** How many photos it takes. */
+  /** How many photos (or clips) it takes. */
   photos: [min: number, max: number];
+  /** Makes a video rather than a picture. */
+  video?: boolean;
+  /** Takes the person's video clips instead of photos. */
+  clips?: boolean;
   size: { w: number; h: number };
   /** Sample photos for the card preview (under /media). */
   samples: string[];
-  /** A caption the person can edit (instant print). */
-  caption?: boolean;
+  /** A line of text the person can write; the hint says what happens when it's empty. */
+  caption?: { hint: string; max: number; fallback?: string };
 }
 
 const C = "/media/compare/", L = "/media/landing/";
 
 export const TEMPLATES: Template[] = [
+  {
+    id: "from-this-to-this", name: "From this, to this", blurb: "Your raw shots, a camera flash, then the same shots in the look.",
+    format: "Video 9:16", layout: "fromTo", video: true, look: "body-pocket-ccd", alsoLooks: ["style-y2k-flash", "body-c35-flash", "body-disposable", "film-p400", "film-500t"],
+    photos: [2, 4], size: { w: 1080, h: 1920 },
+    samples: [L + "src-trio-1280.webp", L + "src-closeup-1280.webp", L + "tokyo-tower-a-1280.webp", C + "portrait-deep-woman-kuria-daylight-1280.jpg"],
+  },
+  {
+    id: "low-light-clips", name: "Low-light clips", blurb: "Your clips like an old pocket camera in a dim room: dark, noisy, the colour drifting blue to purple.",
+    format: "Video 9:16", layout: "lowLight", video: true, clips: true, look: "body-pocket-ccd", alsoLooks: ["dig-early", "style-dv", "film-500t", "film-m400"],
+    photos: [1, 6], size: { w: 720, h: 1280 },
+    samples: [L + "src-trio-1280.webp", L + "tokyo-tower-b-1280.webp", C + "portrait-deep-man-studio-red-1280.jpg"],
+  },
+  {
+    id: "flash-cuts", name: "Flash cuts", blurb: "Your night in fast cuts, a flash on every one, ending on all of them together.",
+    format: "Video 9:16", layout: "flashCuts", video: true, look: "style-y2k-flash", alsoLooks: ["body-pocket-ccd", "body-c35-flash", "body-disposable", "film-500t", "film-m400"],
+    photos: [3, 9], size: { w: 1080, h: 1920 }, caption: { hint: "Optional line for the last frame", max: 22 },
+    samples: [L + "src-trio-1280.webp", L + "tokyo-tower-a-1280.webp", L + "src-closeup-1280.webp", C + "night-hongkong-neon-street-1280.jpg"],
+  },
+  {
+    id: "four-up", name: "Four up", blurb: "Four shots edge to edge with one typed line across the middle.",
+    format: "Story 9:16", layout: "quad", look: "body-pocket-ccd", alsoLooks: ["style-y2k-flash", "body-c35-flash", "film-g200", "film-p400", "film-m400"],
+    photos: [2, 4], size: { w: 1080, h: 1920 }, caption: { hint: "ONE NIGHT", max: 22, fallback: "ONE NIGHT" },
+    samples: [L + "src-closeup-1280.webp", L + "tokyo-street-b-1280.webp", C + "portrait-deep-woman-kuria-daylight-1280.jpg", L + "tokyo-tower-a-1280.webp"],
+  },
   {
     id: "before-after", name: "Before / after story", blurb: "Your shot as it came out, then with the look. The post people stop on.",
     format: "Story 9:16", layout: "beforeAfter", look: "film-p400", alsoLooks: ["kinora-k1", "film-g200", "film-500t", "style-y2k-flash"],
@@ -60,7 +88,7 @@ export const TEMPLATES: Template[] = [
   {
     id: "instant-print", name: "Instant print", blurb: "One photo on an instant print, with a line written under it.",
     format: "Post 4:5", layout: "instant", look: "film-inst", alsoLooks: ["film-p400", "film-g200", "kinora-k1"],
-    photos: [1, 1], size: { w: 1080, h: 1350 }, samples: [C + "portrait-veryfair-redhead-daylight-1280.jpg"], caption: true,
+    photos: [1, 1], size: { w: 1080, h: 1350 }, samples: [C + "portrait-veryfair-redhead-daylight-1280.jpg"], caption: { hint: "Today's date if left empty", max: 34 },
   },
   {
     id: "recipe-card", name: "Recipe card", blurb: "Before, after and the exact settings, with a code anyone can scan to get the look.",
@@ -80,6 +108,9 @@ export function templateProblems(list: Template[], known: Set<string> = new Set(
     if (min < 1 || max < min) out.push(`${t.id}: photos ${min}-${max}`);
     if (t.samples.length < min) out.push(`${t.id}: needs ${min} sample photos`);
     if (t.layout === "strip" && max > 4) out.push(`${t.id}: a strip holds 4 frames`);
+    if ((t.layout === "quad" || t.layout === "fromTo") && max > 4) out.push(`${t.id}: this layout holds 4 photos`);
+    if (!!t.video !== ["fromTo", "flashCuts", "lowLight"].includes(t.layout)) out.push(`${t.id}: video flag doesn't match its layout`);
+    if (t.clips && t.layout !== "lowLight") out.push(`${t.id}: only Low-light clips takes clips`);
     if ((t.layout === "beforeAfter" || t.layout === "instant" || t.layout === "recipe") && max !== 1) out.push(`${t.id}: one photo only`);
   }
   return out;
@@ -111,6 +142,12 @@ export function gridCells(n: number, w: number, h: number, gap: number): Cell[] 
   return rowsOf(counts);
 }
 
+/** Two to four photos on a tall frame: two stack, three are one over two, four make a square of four. */
+export function quadCells(n: number, w: number, h: number, gap: number): Cell[] {
+  if (n === 2) return [0, 1].map(i => ({ x: 0, y: i * (h + gap) / 2, w, h: (h - gap) / 2 }));
+  return gridCells(Math.min(4, n), w, h, gap);
+}
+
 /** The digicam date, as the LED stamp prints it: 12 24 '26. */
 export function stampText(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -119,16 +156,28 @@ export function stampText(d: Date): string {
 
 // ---------------------------------------------------------------- drawing
 
-type Img = CanvasImageSource & { width: number; height: number };
+export type Img = CanvasImageSource & { width: number; height: number };
 
 const SERIF = '"Instrument Serif", "Iowan Old Style", Georgia, serif';
 const COND = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const AMBER = "#FF9A3C", INK = "#13100E", PAPER = "#EAE3DC";
 
-function cover(ctx: CanvasRenderingContext2D, img: Img, x: number, y: number, w: number, h: number) {
+export function cover(ctx: CanvasRenderingContext2D, img: Img, x: number, y: number, w: number, h: number) {
   const s = Math.max(w / img.width, h / img.height), sw = w / s, sh = h / s;
   const ay = img.height > img.width ? 0.35 : 0.5; // upright photos keep their upper part
   ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) * ay, sw, sh, x, y, w, h);
+}
+/** One typed line across the middle, white with a hard shadow so it reads over anything. */
+export function typeLine(ctx: CanvasRenderingContext2D, text: string, W: number, H: number) {
+  ctx.save();
+  const font = (s: number) => `700 ${s}px "American Typewriter", "Courier New", monospace`;
+  let s = W * 0.092; ctx.font = font(s);
+  const tw = ctx.measureText(text).width; if (tw > W * 0.88) { s *= W * 0.88 / tw; ctx.font = font(s); }
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillText(text, W / 2 + s * 0.05, H / 2 + s * 0.06);
+  ctx.shadowColor = "rgba(0,0,0,.7)"; ctx.shadowBlur = s * 0.3;
+  ctx.fillStyle = "#FBF8F2"; ctx.fillText(text, W / 2, H / 2);
+  ctx.restore();
 }
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, k: number) {
   ctx.font = `600 ${22 * k}px ${COND}`;
@@ -193,6 +242,10 @@ export async function composeTemplate(t: Template, photos: Img[], originals: Img
       cover(ctx, photos[i], cell.x, cell.y, cell.w, cell.h);
       if (o.preview && o.lookId === "body-pocket-ccd") ledStamp(ctx, stampText(o.date ?? new Date()), cell.x + cell.w - 22 * k, cell.y + cell.h - 22 * k, k * Math.min(1, cell.w / W * 1.6));
     });
+  } else if (t.layout === "quad") {
+    ctx.fillStyle = "#0B0908"; ctx.fillRect(0, 0, W, H);
+    quadCells(photos.length, W, H, 6 * k).forEach((cell, i) => cover(ctx, photos[i], cell.x, cell.y, cell.w, cell.h));
+    typeLine(ctx, (o.caption ?? "").trim() || t.caption?.fallback || "", W, H);
   } else if (t.layout === "strip") {
     ctx.fillStyle = "#16110D"; ctx.fillRect(0, 0, W, H);
     const side = 120 * k, top = 70 * k, n = photos.length, gap = 26 * k;

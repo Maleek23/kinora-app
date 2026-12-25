@@ -10,7 +10,8 @@ import { ensureFilmTable } from "./colorworker";
 import { exportPhoto, DEFAULT_PHOTO_CHOICE } from "./photoexport";
 import { frameSeed, textureState } from "./texture";
 import { encodeRecipe, canEncode } from "./recipecode";
-import { composeTemplate, type Template } from "./templates";
+import { composeTemplate, type Img, type Template } from "./templates";
+import { crushLut, dimPixels, drawVideoFrame, encodePhotoVideo, makeLowLight, posterTime, type TemplateResult, type VideoPictures } from "./templatevideo";
 import { applyLut, decodeImage } from "@/components/lut/lookPreview";
 import type { GalleryItem } from "./gallery";
 
@@ -55,19 +56,27 @@ export async function originalPhoto(photo: TemplatePhoto): Promise<HTMLCanvasEle
   return c;
 }
 
-/** Make the template from the person's photos. Returns a JPEG. */
-export async function makeTemplate(t: Template, lookId: string, photos: TemplatePhoto[], caption: string | undefined, onProgress: (done: number, total: number) => void): Promise<Blob> {
+/** Make the template from the person's photos or clips: a JPEG, or an MP4/WebM. `say` gets a line for the button. */
+export async function makeTemplate(t: Template, lookId: string, photos: TemplatePhoto[], caption: string | undefined, say: (line: string) => void, signal?: AbortSignal): Promise<TemplateResult> {
+  const pct = (what: string) => (f: number) => say(`${what} ${Math.round(f * 100)}%`);
+  if (t.clips) { say("Reading your clips…"); return makeLowLight(photos.map(p => p.blob), lookId, pct("Making the video"), signal); }
   const graded: ImageBitmap[] = [];
   for (let i = 0; i < photos.length; i++) {
-    onProgress(i, photos.length);
+    if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+    say(`Developing photo ${i + 1} of ${photos.length}…`);
     graded.push(await developPhoto(photos[i], lookId));
   }
-  onProgress(photos.length, photos.length);
+  if (t.video) {
+    const originals: Img[] = t.layout === "fromTo" ? await Promise.all(photos.map(originalPhoto)) : [];
+    try { return await encodePhotoVideo(t, { graded, originals }, caption ?? "", pct("Making the video"), signal); }
+    finally { graded.forEach(b => b.close()); }
+  }
+  say("Laying it out…");
   const needOriginals = t.layout === "beforeAfter" || t.layout === "recipe";
   const originals = needOriginals ? [await originalPhoto(photos[0])] : [];
   const canvas = await composeTemplate(t, graded, originals, { lookId, lookName: lookName(lookId), code: lookRecipeCode(lookId), caption });
   graded.forEach(b => b.close());
-  return new Promise((res, rej) => canvas.toBlob(b => (b ? res(b) : rej(new Error("Couldn't save the image."))), "image/jpeg", 0.92));
+  return new Promise((res, rej) => canvas.toBlob(b => (b ? res({ blob: b, ext: "jpg" }) : rej(new Error("Couldn't save the image."))), "image/jpeg", 0.92));
 }
 
 // ---------------------------------------------------------------- card previews
@@ -88,13 +97,23 @@ function imageDataCanvas(img: ImageData): HTMLCanvasElement {
   return c;
 }
 
-/** A small preview of the template on its sample photos (colour only). */
+/** The template's samples in the look (colour only) and untouched, small. */
+export async function previewPictures(t: Template, lookId: string): Promise<VideoPictures> {
+  const base = await previewLut(lookId);
+  const lut = t.layout === "lowLight" ? { ...base, data: crushLut(base.data) } : base;
+  const imgs = await Promise.all(t.samples.slice(0, t.photos[1]).map(s => decodeImage(s, 720)));
+  if (t.layout === "lowLight") imgs.forEach(i => dimPixels(i.data));
+  return { graded: imgs.map(i => imageDataCanvas(applyLut(i, lut))), originals: imgs.map(imageDataCanvas) };
+}
+
+/** A small still of the template on its sample photos (a video's most telling frame). */
 export async function previewTemplate(t: Template, lookId: string, scale = 0.42): Promise<string> {
-  const lut = await previewLut(lookId);
-  const srcs = t.layout === "dump" || t.layout === "strip" ? t.samples.slice(0, t.photos[1]) : t.samples.slice(0, 1);
-  const imgs = await Promise.all(srcs.map(s => decodeImage(s, 720)));
-  const graded = imgs.map(i => imageDataCanvas(applyLut(i, lut)));
-  const originals = imgs.map(imageDataCanvas);
+  const { graded, originals } = await previewPictures(t, lookId);
+  if (t.video) {
+    const c = document.createElement("canvas"); c.width = Math.round(1080 * scale); c.height = Math.round(1080 * scale * t.size.h / t.size.w);
+    drawVideoFrame(t, c.getContext("2d")!, c.width, c.height, posterTime(t, graded.length), { graded, originals });
+    return c.toDataURL("image/jpeg", 0.82);
+  }
   const canvas = await composeTemplate(t, graded, originals, { lookId, lookName: lookName(lookId), code: lookRecipeCode(lookId), preview: true }, scale);
   return canvas.toDataURL("image/jpeg", 0.82);
 }
