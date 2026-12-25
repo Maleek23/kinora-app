@@ -5,9 +5,9 @@
  */
 import { bakeHeadLut, bakeLut, filmTableFor, lutPixels, type CustomLut, type LabParams } from "./pipeline";
 import { bakeFilmLut } from "./filmsim/sim";
-import type { WorkerJob, WorkerReply } from "./colorworker";
+import type { WorkerJob, WorkerReply, WorkerStarted } from "./colorworker";
 
-type Scope = { onmessage: ((e: MessageEvent<WorkerJob>) => void) | null; postMessage(m: WorkerReply, transfer: Transferable[]): void };
+type Scope = { onmessage: ((e: MessageEvent<WorkerJob>) => void) | null; postMessage(m: WorkerReply | WorkerStarted, transfer: Transferable[]): void };
 const scope = self as unknown as Scope;
 
 function run(job: WorkerJob): { reply: WorkerReply; transfer: Transferable[] } {
@@ -29,6 +29,7 @@ function run(job: WorkerJob): { reply: WorkerReply; transfer: Transferable[] } {
 }
 
 scope.onmessage = e => {
+  scope.postMessage({ id: e.data.id, started: true }, []); // proof of life: see colorworker.ts
   try {
     const { reply, transfer } = run(e.data);
     scope.postMessage(reply, transfer);

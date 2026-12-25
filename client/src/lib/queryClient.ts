@@ -7,12 +7,22 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
+/** Give up on a server that never answers, so a screen can say so instead of waiting for ever. */
+export async function fetchWithin(ms: number, url: string, init: RequestInit = {}): Promise<Response> {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try { return await fetch(url, { ...init, signal: ctl.signal }); }
+  catch (e) {
+    if (ctl.signal.aborted) throw new Error("Kinora's server isn't answering. Check your connection and try again.");
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
 export async function apiRequest(
   method: string,
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const res = await fetch(url, {
+  const res = await fetchWithin(60_000, url, {
     method,
     headers: data ? { "Content-Type": "application/json" } : {},
     body: data ? JSON.stringify(data) : undefined,
@@ -26,10 +36,11 @@ export async function apiRequest(
 type UnauthorizedBehavior = "returnNull" | "throw";
 export const getQueryFn: <T>(options: {
   on401: UnauthorizedBehavior;
+  timeoutMs?: number;
 }) => QueryFunction<T> =
-  ({ on401: unauthorizedBehavior }) =>
+  ({ on401: unauthorizedBehavior, timeoutMs = 20_000 }) =>
   async ({ queryKey }) => {
-    const res = await fetch(queryKey.join("/") as string, {
+    const res = await fetchWithin(timeoutMs, queryKey.join("/") as string, {
       credentials: "include",
     });
 

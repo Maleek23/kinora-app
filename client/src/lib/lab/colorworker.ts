@@ -5,6 +5,11 @@
  * camera. One worker serves everything through a small queue: the editor and the
  * camera go first, thumbnails fill the gaps. Without workers (tests, very old
  * browsers) the same work runs here, one job per task.
+ *
+ * iOS can end a worker while the app is in the background, or when memory runs low,
+ * without telling the page. Every job after that waited for ever: looks stopped
+ * changing and exports sat at 0%. So the worker says it has started each job, and
+ * one that stays silent is replaced and the job run again.
  */
 import { bakeHeadLut, bakeLut, filmTableFor, filmTableReady, lutPixels, type CustomLut, type LabParams } from "./pipeline";
 import { primeFilmLut, type FilmOptions, type FilmStockId } from "./filmsim/sim";
@@ -16,10 +21,17 @@ export type WorkerReply =
   | { id: number; ok: true; lut: Float32Array; head: Float32Array | null; film: { stock: FilmStockId; opts?: FilmOptions; data: Float32Array } | null }
   | { id: number; ok: true; px: Uint8ClampedArray }
   | { id: number; ok: false; error: string };
+export type WorkerStarted = { id: number; started: true };
+
+/** How long to wait: for a new worker to load, for a running one to pick a job up, and for one job. */
+export const WORKER_WAIT = { load: 10_000, start: 2_500, job: 30_000 };
+/** Workers lost in a row before the work moves to this thread. */
+const MAX_LOST = 3;
 
 type Job = { job: WorkerJob; high: boolean; slot?: string; signal?: AbortSignal; resolve: (r: WorkerReply) => void; reject: (e: Error) => void };
 const queue: Job[] = [];
 let worker: Worker | null | undefined, busy: Job | null = null, nextId = 1;
+let alive = false, lost = 0, watch: ReturnType<typeof setTimeout> | undefined;
 
 /** Rejection for work that was replaced or no longer wanted (callers ignore it). */
 class Cancelled extends Error { name = "AbortError"; }
@@ -31,18 +43,44 @@ function getWorker(): Worker | null {
     worker = typeof Worker === "undefined" ? null : new Worker(new URL("./color.worker.ts", import.meta.url), { type: "module" });
   } catch { worker = null; }
   if (worker) {
-    worker.onmessage = (e: MessageEvent<WorkerReply>) => finish(e.data);
-    // A worker that fails to load: do the work here from now on
-    worker.onerror = () => { worker?.terminate(); worker = null; const j = busy; busy = null; if (j) queue.unshift(j); pump(); };
+    const w = worker;
+    w.onmessage = (e: MessageEvent<WorkerReply | WorkerStarted>) => {
+      if (w !== worker) return;
+      alive = true;
+      if ("started" in e.data) { if (busy?.job.id === e.data.id) guard(e.data.id, WORKER_WAIT.job); }
+      else finish(e.data);
+    };
+    w.onerror = () => { if (w === worker) replaceWorker(); };
   }
   return worker;
 }
 
-function finish(r: WorkerReply) {
+/** Replace the worker unless it answers in time. */
+function guard(id: number, ms: number) {
+  clearTimeout(watch);
+  watch = setTimeout(() => {
+    // Back from the background, the timer can run before a waiting reply does: let that in first
+    watch = setTimeout(() => { if (busy?.job.id === id) replaceWorker(); }, 300);
+  }, ms);
+}
+
+/** The worker is gone: put its job back at the front and start again. */
+function replaceWorker() {
+  clearTimeout(watch);
+  worker?.terminate();
+  // One that never loaded, or keeps dying: do the work on this thread from now on
+  worker = !alive || ++lost >= MAX_LOST ? null : undefined;
+  alive = false;
   const j = busy; busy = null;
-  if (j && j.job.id === r.id) {
-    if (r.ok) j.resolve(r); else j.reject(new Error(r.error));
-  }
+  if (j) queue.unshift(j);
+  pump();
+}
+
+function finish(r: WorkerReply) {
+  const j = busy;
+  if (!j || j.job.id !== r.id) return; // an answer to work that has already been handed on
+  busy = null; lost = 0; clearTimeout(watch);
+  if (r.ok) j.resolve(r); else j.reject(new Error(r.error));
   pump();
 }
 
@@ -65,7 +103,7 @@ function pump() {
   if (!j) return;
   busy = j;
   const w = getWorker();
-  if (w) { w.postMessage(j.job); return; }
+  if (w) { guard(j.job.id, alive ? WORKER_WAIT.start : WORKER_WAIT.load); w.postMessage(j.job); return; }
   setTimeout(() => {
     try { finish(runHere(j.job)); }
     catch (e) { finish({ id: j.job.id, ok: false, error: String((e as Error)?.message ?? e) }); }

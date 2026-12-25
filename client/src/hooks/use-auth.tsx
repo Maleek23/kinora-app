@@ -32,7 +32,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading,
   } = useQuery<SelectUser | undefined, Error>({
     queryKey: ["/api/user"],
-    queryFn: getQueryFn({ on401: "returnNull" }),
+    // Screens wait on this: carry on signed out if the server is slow, and keep asking
+    queryFn: getQueryFn({ on401: "returnNull", timeoutMs: 6_000 }),
+    refetchInterval: (q) => (q.state.status === "error" ? 20_000 : false),
   });
 
   const loginMutation = useMutation({

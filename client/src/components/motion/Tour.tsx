@@ -7,7 +7,11 @@ import { onboarded } from "@/lib/firstrun";
 /**
  * Coach marks (docs/design/prototype: Coach marks). A spotlight dims the
  * screen except one control, with a card that says what it does: 1 of n,
- * Back, Next, Skip. Escape skips, arrow keys step, Tab stays inside the card.
+ * Back, Next, Skip. Escape skips, and arrow keys step while the card has focus.
+ *
+ * Tips never block the screen: a tap anywhere outside the card does what it
+ * normally does and closes the tips. They also stay away while a menu or sheet
+ * is open, and close if one opens.
  *
  * Each tour runs once by itself (Home after onboarding, Develop the first
  * time a photo is open); Me → Replay tips and Develop's menu run them again.
@@ -22,7 +26,7 @@ export const TOURS: Record<TourName, Step[]> = {
   home: [
     { sel: '[data-testid="tab-create"] .dk-disc', t: "Create", d: "Edit a photo, shoot, or make a look. Press and hold for the camera.", pad: 6, round: 40 },
     { sel: '[data-testid="tab-looks"]', t: "Looks", d: "Every look, grouped by mood: night out, portraits, food and more. Make your own in Look Lab.", pad: 2 },
-    { sel: '[data-testid="tab-library"]', t: "Library", d: "Everything you've made: photos, rolls, looks and exports.", pad: 2 },
+    { sel: '[data-testid="tab-library"]', t: "Library", d: "Everything you've made: photos, rolls, trips and exports.", pad: 2 },
     { sel: '[data-testid="home-continue"], [data-testid="home-first"]', t: "Pick up here", d: "Your last edit waits here. Tap to carry on where you left off.", pad: 6 },
     { sel: '[data-testid="tab-me"]', t: "Me", d: "Plan, style, settings and help. Replay these tips from Me.", pad: 2 },
   ],
@@ -55,12 +59,20 @@ function autoAllowed(): boolean {
   return !new URLSearchParams(window.location.search).has("notour");
 }
 
+/** A menu, sheet or full-screen panel has the screen. */
+export const sheetOpen = () => document.body.hasAttribute("data-scroll-locked")
+  || !!document.querySelector('[role="dialog"]:not([data-testid="tour"])');
+
 /** Runs a tour once, a moment after `ready` turns true, if onboarding is done and it hasn't been seen. */
 export function useAutoTour(name: TourName, ready: boolean, delay = 900) {
   useEffect(() => {
     if (!ready || !autoAllowed() || !onboarded() || tours.seen(name)) return;
-    const t = setTimeout(() => { if (!tours.seen(name)) tours.start(name); }, prefersReducedMotion() ? 200 : delay);
-    return () => clearTimeout(t);
+    // Someone already tapping around doesn't need tips dropped on top of them: leave it for next time
+    let busy = false;
+    const touched = () => { busy = true; };
+    window.addEventListener("pointerdown", touched, true);
+    const t = setTimeout(() => { if (!busy && !sheetOpen() && !tours.seen(name)) tours.start(name); }, prefersReducedMotion() ? 200 : delay);
+    return () => { clearTimeout(t); window.removeEventListener("pointerdown", touched, true); };
   }, [name, ready, delay]);
 }
 
@@ -89,7 +101,7 @@ export function TourHost() {
     if (done) haptic("success");
     setName(null); setBox(null);
     const o = opener.current as HTMLElement | null;
-    if (o && document.contains(o)) o.focus?.({ preventScroll: true });
+    if (o && document.contains(o) && card.current?.contains(document.activeElement)) o.focus?.({ preventScroll: true });
   }, [name]);
 
   useEffect(() => {
@@ -130,10 +142,13 @@ export function TourHost() {
   useLayoutEffect(() => {
     if (!name || i < 0) return;
     const st = TOURS[name][i];
-    let raf = 0;
+    let raf = 0, missing = 0;
     const measure = () => {
+      if (sheetOpen()) { end(); return; }
       const el = find(st.sel);
-      if (!el) { setBox(null); return; }
+      // Its control went away (a panel changed): don't leave a tip pointing at nothing
+      if (!el) { setBox(null); if (++missing > 30) end(); return; }
+      missing = 0;
       const r = el.getBoundingClientRect(), pd = st.pad ?? 8;
       const h = r.height + pd * 2;
       const b = { x: r.left - pd, y: r.top - pd, w: r.width + pd * 2, h, r: Math.min(h / 2, st.round ?? 22) };
@@ -142,7 +157,15 @@ export function TourHost() {
     const loop = () => { measure(); raf = requestAnimationFrame(loop); };
     loop(); // follows smooth scrolling and layout shifts; cheap (one rect a frame)
     return () => cancelAnimationFrame(raf);
-  }, [name, i]);
+  }, [name, i, end]);
+
+  // A tap outside the card goes through to the page and closes the tips
+  useEffect(() => {
+    if (!name) return;
+    const on = (e: PointerEvent) => { if (!card.current?.contains(e.target as Node)) end(); };
+    window.addEventListener("pointerdown", on, true);
+    return () => window.removeEventListener("pointerdown", on, true);
+  }, [name, end]);
 
   useEffect(() => {
     if (!name) return;
@@ -153,16 +176,10 @@ export function TourHost() {
   useEffect(() => {
     if (!name) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); end(); }
-      else if (e.key === "ArrowRight") { e.preventDefault(); go(i + 1, 1); }
+      if (e.key === "Escape") { e.preventDefault(); end(); return; }
+      if (!card.current?.contains(document.activeElement)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); go(i + 1, 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); if (i > 0) go(i - 1, -1); }
-      else if (e.key === "Tab") {
-        const f = [...(card.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-        if (!f.length) return;
-        e.preventDefault();
-        const at = f.indexOf(document.activeElement as HTMLButtonElement);
-        f[(at + (e.shiftKey ? f.length - 1 : 1) + f.length) % f.length].focus();
-      }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -180,8 +197,7 @@ export function TourHost() {
   } else { cardStyle.left = (W - cw) / 2; cardStyle.bottom = 24; }
 
   return createPortal(
-    <div className="dk-coach" role="dialog" aria-modal="true" aria-labelledby="dk-coach-t" aria-describedby="dk-coach-d" data-testid="tour">
-      <div className="dk-coach-dim" onClick={(e) => e.stopPropagation()} />
+    <div className="dk-coach" role="dialog" aria-labelledby="dk-coach-t" aria-describedby="dk-coach-d" data-testid="tour">
       {box && <div className="dk-coach-hole" aria-hidden="true" style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.r }} />}
       <div ref={card} key={anim} className="dk-coach-card dk-glass-hi" style={cardStyle}>
         <p className="dk-eyebrow-c">{i + 1}/{n} · Tips</p>

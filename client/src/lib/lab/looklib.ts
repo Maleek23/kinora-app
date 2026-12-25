@@ -15,6 +15,7 @@ import { DEFAULT_PARAMS, LOOKS, bakeLut, haldClut, sampleCustom, writeCube, type
 import { lookPixelsAsync } from "./colorworker";
 import { gallery, library, DEFAULT_CATEGORIES, type SavedLook } from "./gallery";
 import { bakeLogLut, dwgCubeFileName, writeLogCube, shortName, type LogSpace, type ResolveProject } from "./logexport";
+import { sharedDb } from "./idb";
 import { track } from "@/lib/analytics";
 import { betaStep } from "@/lib/beta";
 
@@ -199,20 +200,14 @@ export async function previewSource(): Promise<{ key: string; pixels: Pixels; ba
 }
 
 // Thumbnail cache: its own small database, keyed by look + preview photo
-function thumbDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open("kinora-thumbs", 1);
-    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("thumbs")) req.result.createObjectStore("thumbs"); };
-    req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
-  });
-}
+const thumbDb = sharedDb("kinora-thumbs", 1, d => { if (!d.objectStoreNames.contains("thumbs")) d.createObjectStore("thumbs"); });
 export const thumbCache = {
   async get(key: string): Promise<string | undefined> {
-    try { const db = await thumbDb(); return await new Promise(res => { const r = db.transaction("thumbs").objectStore("thumbs").get(key); r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); }); }
+    try { return await thumbDb.use(db => new Promise<string | undefined>((res, rej) => { const r = db.transaction("thumbs").objectStore("thumbs").get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); }
     catch { return undefined; }
   },
   async put(key: string, url: string) {
-    try { const db = await thumbDb(); db.transaction("thumbs", "readwrite").objectStore("thumbs").put(url, key); } catch { /* cache is optional */ }
+    try { await thumbDb.use(async db => { db.transaction("thumbs", "readwrite").objectStore("thumbs").put(url, key); }); } catch { /* cache is optional */ }
   },
 };
 
