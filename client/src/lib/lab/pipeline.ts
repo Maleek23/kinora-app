@@ -30,6 +30,10 @@ export interface LabParams {
   unbake?: number;     // 0..1: undo the contrast/saturation a phone bakes into JPEG/HEIC
   /** Hidden: linear gain restoring a source stored with highlight headroom (RAW/DNG). Never part of a look. */
   sourceGain?: number;
+  /** 0..1 per photo: ease the colour cast and fix clear exposure mistakes before the look (see autobalance.ts). */
+  autoBalance?: number;
+  /** Hidden: this photo's measured auto balance as linear RGB multipliers, at the chosen strength. Never part of a look. */
+  autoGain?: [number, number, number];
   /** 0..1: film white balance, 0 = neutral (camera-balanced), 1 = as shot on the stock's own balance. Film looks only. */
   filmBalance?: number;
   /** Hidden: colour temperature (K) of the light the photo was balanced for (metadata or estimate). Never part of a look. */
@@ -147,7 +151,7 @@ export const FRAMING_KEYS = ["aspect", "cropZoom", "cropX", "cropY", "cropTurn",
 /** Everything that belongs to one photo, never to a look: framing, phone unbake and source readings. */
 export const PHOTO_KEYS = [
   ...FRAMING_KEYS,
-  "unbake", "sourceGain", "sceneKelvin", "sourceGamut", "stampDate", "skinAutoHue",
+  "unbake", "sourceGain", "sceneKelvin", "sourceGamut", "stampDate", "skinAutoHue", "autoBalance", "autoGain",
 ] as const;
 
 export const DEFAULT_PARAMS: LabParams = {
@@ -847,7 +851,8 @@ export function transform(c: Vec3, p: LabParams, custom: CustomLut | null): Vec3
   // Display P3 sources: convert to Rec.709 light, bringing colours sRGB can't hold
   // back by desaturating toward their own luminance (hue kept) instead of clipping
   if (p.sourceGamut === "p3") lin = fitToGamut(applyMatrix(P3_TO_REC709, lin));
-  lin = lin.map((v, i) => v * ev * wb[i]) as Vec3;
+  const ag = p.autoGain ?? [1, 1, 1];
+  lin = lin.map((v, i) => v * ev * wb[i] * ag[i]) as Vec3;
   return transformScene(lin, p, custom);
 }
 

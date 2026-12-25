@@ -26,6 +26,7 @@ import { TIER_CONFIG, lutGate, normalizeTier, photoGate, videoGate } from "@shar
 import { ExportGateError, countLut, lutsUsed } from "@/lib/exportGate";
 import { PhotoFormatSection, VideoQualitySection } from "./ExportFormat";
 import { estimateSceneKelvin } from "@/lib/lab/filmbalance";
+import { autoGain, describeAutoBalance, linearFromRgba, measureAutoBalance, type AutoBalance, type Gain } from "@/lib/lab/autobalance";
 import { describeSource, readSourceInfo } from "@/lib/lab/meta";
 import { LOG_SPACES, RESOLVE_PROJECTS, bakeLogLut, dwgCubeFileName, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, shortName, writeLogCube, type ResolveProject } from "@/lib/lab/logexport";
 import {
@@ -525,12 +526,15 @@ const DEV_TABS: [Tab | "export", string, LucideIcon][] = [
 /** A ±100 scrub wheel (contrast, highlights, saturation...). */
 const PM100: WheelSpec = { min: -100, max: 100, step: 1, minor: 5, majorEvery: 50, def: 0, fmt: v => signed(v), lab: v => signed(v) };
 
+/** Cache key part for a photo's auto balance, so look thumbnails follow it. */
+const gainKey = (g?: Gain) => (g ? `|${g.map(v => v.toFixed(3)).join(",")}` : "");
+
 /**
  * The LOOK strip: section chips, then this photo through every look in the
  * section, rendered by Kinora's engine (17³ LUT per look over a small copy).
  */
-function DevLookStrip({ params, setParams, custom, thumbSrc }: {
-  params: LabParams; setParams: (p: Partial<LabParams>) => void; custom: CustomLut | null; thumbSrc: SourcePixels | null;
+function DevLookStrip({ params, setParams, custom, thumbSrc, autoGain: ag }: {
+  params: LabParams; setParams: (p: Partial<LabParams>) => void; custom: CustomLut | null; thumbSrc: SourcePixels | null; autoGain?: Gain;
 }) {
   const currentLook = LOOKS.find(l => l.id === params.look);
   const [section, setSection] = useState<LookFilter>(() => startSection(currentLook));
@@ -538,8 +542,8 @@ function DevLookStrip({ params, setParams, custom, thumbSrc }: {
   const looks = arrange(looksFor(section), l => lookKey.builtin(l.id), lookPrefs);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
   // Thumbnails follow exposure in 1/3-stop steps, so a slider drag doesn't redo all 150 of them on every tick
-  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3 };
-  const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
+  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3, autoGain: ag };
+  const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}${gainKey(ag)}`;
   const customKey = custom ? `custom:${custom.title}:${custom.size}:${custom.data.length}${bk}` : "";
   const jobs = useMemo<ThumbJob[]>(() => [
     { key: "neutral" + bk, params: { ...DEFAULT_PARAMS, ...base, look: "neutral" }, custom: null },
@@ -888,6 +892,13 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     for (let i = 0, j = 0; i < src.data.length; i += 4, j += 3) for (let k = 0; k < 3; k++) { const c = src.data[i + k] / 255; lin[j + k] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
     setEstK(estimateSceneKelvin(lin));
   }, [srcSize.w, srcSize.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Auto balance: this shot's colour cast and exposure, measured on a small copy (never saved with a look)
+  const [autoM, setAutoM] = useState<AutoBalance | null>(null);
+  useEffect(() => {
+    if (!srcSize.w) return;
+    const src = getSource(160); if (!src) return;
+    setAutoM(measureAutoBalance(linearFromRgba(src.data)));
+  }, [srcSize.w, srcSize.h, item.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Auto skin balance: this shot's measured skin hue offset (never saved with a look)
   const [skinMeasure, setSkinMeasure] = useState<SkinMeasure | null>(null);
   const [skinMask, setSkinMask] = useState(false);
@@ -905,11 +916,12 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     const pl = Object.fromEntries(PRINT_LAB_KEYS.map((k, i) => [k, vals[i] ?? undefined])) as Partial<LabParams>;
     // Each photo is its own frame on the roll (and a clip keeps one shape throughout): the
     // leak's ragged shape follows the roll's seed plus this frame's
-    return { ...params, ...pl, sceneKelvin: params.sceneKelvin ?? estK, skinAutoHue: skinMeasure?.offset ?? 0, leakSeed: (params.leakSeed ?? 0) + frameSeed(item.id) };
-  }, [params, printDeb, estK, skinMeasure, item.id]);
+    const ag = autoM && (params.autoBalance ?? 0) > 0 ? autoGain(autoM, params.autoBalance ?? 0) : undefined;
+    return { ...params, ...pl, sceneKelvin: params.sceneKelvin ?? estK, skinAutoHue: skinMeasure?.offset ?? 0, leakSeed: (params.leakSeed ?? 0) + frameSeed(item.id), autoGain: ag };
+  }, [params, printDeb, estK, skinMeasure, item.id, autoM]);
 
   // Re-bake the LUT whenever color settings change
-  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.skinLine, params.skinRange, params.skinWarmth, params.grade, printDeb, eff.sceneKelvin, custom?.title]);
+  const colorKey = JSON.stringify([params.exposure, params.contrast, params.highlights, params.shadows, params.temperature, params.tint, params.saturation, params.look, params.lookStrength, params.boldness, params.unbake, params.filmBalance, params.rolloff, params.skinBright, params.skinSat, params.skinTint, params.skinLine, params.skinRange, params.skinWarmth, params.grade, printDeb, eff.sceneKelvin, eff.autoGain, custom?.title]);
   const neutralLut = useMemo(() => identityLut(17), []); // the untouched source
   // The full look LUT (and the leak's headroom LUT) for the current colour settings.
   // They're baked in the colour worker, so a new look or a first film look never
@@ -1253,7 +1265,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   const showTab = (t: Tab) => { setTab(t); setAdv(null); setSwap(s => s + 1); };
   const openAdv = (a: "looks" | "grade" | "texture") => { setAdv(a); setSwap(s => s + 1); };
   const tabIndex = DEV_TABS.findIndex(t => t[0] === tab);
-  const thumbBase = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure };
+  const thumbBase = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: params.exposure, autoGain: eff.autoGain };
   // Cancel: close as-is when nothing changed; otherwise a second tap discards this session's edits
   const cancel = () => {
     const changed = hist.past.length > 0 || custom !== initial.current.custom;
@@ -1355,7 +1367,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
                 <button type="button" className="dk-back" onClick={() => { setAdv(null); setSwap(s => s + 1); }} data-testid="lab-adv-back"><ChevronLeft /> Back</button>
                 <span className="dk-ln">{adv === "looks" ? "Look tools" : adv === "grade" ? "Full grade" : "Film & texture"}</span>
               </div>
-              {adv === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} thumbSrc={thumbSrc} />}
+              {adv === "looks" && <LooksPanel params={params} setParams={setParams} custom={custom} setCustom={setCustom} getSource={getSource} thumbSrc={thumbSrc} autoGain={eff.autoGain} />}
               {adv === "grade" && (
                 <GradePanel params={params} setParams={setParams} skin={{ mask: skinMask, setMask: setSkinMask, measure: skinMeasure }} lightNotes={<>
                   <p className="text-xs leading-relaxed text-[var(--lab-muted)]" data-testid="lab-film-balance-note">{
@@ -1386,7 +1398,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
                 <button type="button" className="dk-reset is-amber" onClick={() => setShelfOpen(true)} data-testid="lab-film-view">Film view</button>
                 <span className="dk-ln">{curName ?? "Original"}</span>
               </div>
-              <DevLookStrip params={params} setParams={setParams} custom={custom} thumbSrc={thumbSrc} />
+              <DevLookStrip params={params} setParams={setParams} custom={custom} thumbSrc={thumbSrc} autoGain={eff.autoGain} />
               <TickWheel label="Strength" unit="%" testId="wheel-strength" value={pct(params.lookStrength)}
                 spec={{ min: 0, max: 100, step: 1, minor: 2, majorEvery: 25, def: 100, unitText: "percent" }}
                 onChange={v => setParams({ lookStrength: v / 100 })} />
@@ -1400,6 +1412,14 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
                 <span className="dk-eb">Light</span>
                 <button type="button" className="dk-reset" style={{ marginLeft: "auto" }} onClick={() => setParams({ exposure: 0, contrast: 0, highlights: 0, shadows: 0 })}>Reset</button>
               </div>
+              <TickWheel label="Auto balance" testId="wheel-auto-balance" value={pct(params.autoBalance ?? 0)}
+                spec={{ min: 0, max: 100, step: 1, minor: 5, majorEvery: 50, def: 100, fmt: v => `${Math.round(v)}%`, lab: v => (v <= 0 ? "Off" : `${Math.round(v)}%`) }}
+                onChange={v => setParams({ autoBalance: v / 100 })} />
+              <p className="dk-autobal" data-testid="lab-auto-balance-note">{
+                (params.autoBalance ?? 0) <= 0
+                  ? "Off: the look sees the photo as shot. Auto balance eases a colour cast and fixes clear exposure mistakes first."
+                  : autoM ? describeAutoBalance(autoM) : "Reading the photo…"
+              }</p>
               <TickWheel label="Exposure" unit="EV" testId="wheel-exposure" value={params.exposure}
                 spec={{ min: -2, max: 2, step: 0.05, minor: 0.1, majorEvery: 1, def: 0, fmt: v => signed(v, 2), lab: v => signed(v), unitText: "stops" }}
                 onChange={v => setParams({ exposure: v })} />
@@ -1592,9 +1612,9 @@ function LookTile({ name, sub, thumb, swatch, on, onClick, title }: { name: stri
   );
 }
 
-function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc }: {
+function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc, autoGain: ag }: {
   params: LabParams; setParams: (p: Partial<LabParams>) => void; custom: CustomLut | null; setCustom: (c: CustomLut | null) => void;
-  getSource: (edge?: number) => SourcePixels | null; thumbSrc: SourcePixels | null;
+  getSource: (edge?: number) => SourcePixels | null; thumbSrc: SourcePixels | null; autoGain?: Gain;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
   const swatches = useMemo(() => Object.fromEntries(LOOKS.map(l => [l.id, swatchFor({ ...DEFAULT_PARAMS, look: l.id }, null)])), []);
@@ -1614,8 +1634,8 @@ function LooksPanel({ params, setParams, custom, setCustom, getSource, thumbSrc 
   const shownSaved = arrange(saved, l => lookKey.saved(l.id), lookPrefs);
   // Thumbnails show this photo through each look's colour only (no texture), on the photo's own base settings
   // Thumbnails follow exposure in 1/3-stop steps, so a slider drag doesn't redo all 150 of them on every tick
-  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3 };
-  const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}`;
+  const base = { unbake: params.unbake ?? 0, sourceGain: params.sourceGain, exposure: Math.round((params.exposure ?? 0) * 3) / 3, autoGain: ag };
+  const bk = `|${base.unbake}|${base.sourceGain ?? 1}|${base.exposure}${gainKey(ag)}`;
   const customKey = custom ? `custom:${custom.title}:${custom.size}:${custom.data.length}${bk}` : "";
   const thumbJobs = useMemo<ThumbJob[]>(() => [
     ...sectionLooks.map(l => ({ key: l.id + bk, params: { ...DEFAULT_PARAMS, ...base, look: l.id }, custom: null })),
