@@ -417,3 +417,16 @@
 .dk-dtab { min-width: 0; }
 .dk-ex-share { width: 100%; gap: 8px; }
 .dk-ex-share svg { width: 17px; height: 17px; }
+
+/* ---------- look search ---------- */
+.dk-chip-ic { padding: 0 10px; }
+.dk-chip-ic svg { width: 15px; height: 15px; }
+.dk-lsearch { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 12px; border-radius: 999px; background: var(--dk-field); box-shadow: inset 0 0 0 1px var(--dk-glass-line); color: var(--dk-ink-2); }
+.dk-lsearch > svg { flex: 0 0 auto; width: 16px; height: 16px; color: var(--dk-ink-3); }
+/* 16px keeps iOS Safari from zooming in on focus */
+.dk-lsearch input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--dk-ink); font: 500 16px/1 var(--dk-f-ui); }
+.dk-lsearch input::placeholder { color: var(--dk-ink-3); }
+.dk-lsearch input::-webkit-search-cancel-button { display: none; }
+.dk-lsearch-x { flex: 0 0 auto; height: 32px; padding: 0 12px; border-radius: 999px; font: 600 12.5px/1 var(--dk-f-ui); color: var(--dk-ink); background: transparent; }
+.dk-lsearch-x:focus-visible, .dk-lsearch:focus-within { box-shadow: inset 0 0 0 1.5px var(--dk-focus); }
+.dk-lsearch-none { align-self: center; padding: 0 8px; font: 500 12px/1.4 var(--dk-f-ui); color: var(--dk-ink-3); white-space: normal; }

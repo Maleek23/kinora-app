@@ -3,14 +3,19 @@ import { LOOKS, LOOKS_BY_SECTION, STYLES_BY_FAMILY, sectionOf, type LookSection,
 import { prefs as lookPrefs } from "@/lib/lab/looklib";
 import { STARTER_LOOKS } from "@/lib/firstrun";
 import { inSeason, type StyleFamily } from "@/lib/lab/styles";
+import { KITS, kitLooks } from "@/lib/lab/kits";
 
 /** The real film stocks, grouped under one "Film" chip with these as sub-chips. */
 export const FILM_SECTIONS: LookSection[] = ["Cinema", "Photo", "Slide & Instant", "Black & White"];
 const FILM_LOOKS = LOOKS_BY_SECTION.filter(g => FILM_SECTIONS.includes(g.section));
 const isFilm = (f: string) => f === "Film" || (FILM_SECTIONS as string[]).includes(f);
 
-/** A section of the look strip, one family of the style library, all film stocks, the seasonal looks, or every look at once. */
-export type LookFilter = LookSection | "For you" | "All" | "Film" | "Seasonal" | `fam:${StyleFamily}`;
+/** A section of the look strip, a kit, one family of the style library, all film stocks, the seasonal looks, or every look at once. */
+export type LookFilter = LookSection | "For you" | "All" | "Film" | "Seasonal" | `fam:${StyleFamily}` | `kit:${string}`;
+/** The kits as filters, for the chip rows: "kit:night" and so on. */
+export const KIT_FILTERS = KITS.map(k => ({ id: `kit:${k.id}` as LookFilter, label: k.name, n: k.looks.length }));
+/** A filter's label on its chip. */
+export const filterLabel = (f: LookFilter) => f.startsWith("kit:") ? KITS.find(k => `kit:${k.id}` === f)?.name ?? f : f.startsWith("fam:") ? f.slice(4) : f;
 /** "For you": the person's favourite looks (onboarding pins its picks), then a few starters. A short list to begin with; All is one tap away. */
 export const forYouLooks = () => {
   const favs = lookPrefs.get().favs.filter(k => k.startsWith("k:")).map(k => k.slice(2));
@@ -33,6 +38,7 @@ export const looksFor = (f: LookFilter) => {
   if (f === "For you") return forYouLooks();
   if (f === "Seasonal") return seasonalLooks();
   if (f === "Film") return FILM_LOOKS.flatMap(g => g.looks);
+  if (f.startsWith("kit:")) return kitLooks(f.slice(4));
   if (f.startsWith("fam:")) return STYLES_BY_FAMILY.find(g => g.family === f.slice(4))?.looks ?? LOOKS;
   return LOOKS_BY_SECTION.find(g => g.section === f)?.looks ?? LOOKS;
 };
@@ -52,9 +58,11 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
   const live = seasonal.filter(l => inSeason(l.season)).length;
   const seasonChip = seasonal.length ? [{ section: "Seasonal" as LookFilter, count: seasonal.length }] : [];
   const mine = { section: "For you" as LookFilter, count: forYouLooks().length };
+  // For you, then the kits, then the whole library
+  const kits = KIT_FILTERS.map(k => ({ section: k.id, count: k.n }));
   const all: { section: LookFilter; count: number }[] = live
-    ? [mine, { section: "All", count: LOOKS.length }, ...seasonChip, ...rest.slice(0, 1), film, ...rest.slice(1)]
-    : [mine, { section: "All", count: LOOKS.length }, ...rest.slice(0, 1), film, ...rest.slice(1), ...seasonChip];
+    ? [mine, ...kits, { section: "All", count: LOOKS.length }, ...seasonChip, ...rest.slice(0, 1), film, ...rest.slice(1)]
+    : [mine, ...kits, { section: "All", count: LOOKS.length }, ...rest.slice(0, 1), film, ...rest.slice(1), ...seasonChip];
   const inStyles = value === "Styles" || value.startsWith("fam:");
   const inFilm = isFilm(value);
   const pill = (on: boolean) => dark
@@ -72,7 +80,7 @@ export function SectionChips({ value, onChange, dark = false, onSurprise }: { va
             <button key={section} type="button" role="tab" aria-selected={on} onClick={() => onChange(section)}
               data-testid={`look-section-${tid(section)}`}
               className={`${size} shrink-0 whitespace-nowrap rounded-full border transition-colors duration-150 ${pill(on)}`}>
-              {section === "Seasonal" ? <>Seasonal<span lang="ja" className="ml-1 opacity-70">季節</span></> : section} <span className="opacity-60">{count}</span>
+              {section === "Seasonal" ? <>Seasonal<span lang="ja" className="ml-1 opacity-70">季節</span></> : filterLabel(section)} <span className="opacity-60">{count}</span>
             </button>
           );
         })}
