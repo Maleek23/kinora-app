@@ -42,6 +42,8 @@ export interface ReelOptions {
   textShadow?: boolean;
   /** The user's own audio, mixed under the clips' sound. */
   music?: Blob | null;
+  /** Drawn over each decoded frame before the look: seconds into the clip, and which clip (Low-light clips template). */
+  before?: (ctx: CanvasRenderingContext2D, w: number, h: number, t: number, clip: number) => void;
   onProgress?: (f: number) => void;
   signal?: AbortSignal;
 }
@@ -324,11 +326,13 @@ export async function makeReel(o: ReelOptions): Promise<ReelResult> {
     try {
       // take the latest decoded frame at each output time
       while (f < want && cur) {
+        if (o.signal?.aborted) throw new DOMException("Reel cancelled", "AbortError");
         const tOut = t0 + f * frameDur;
         while (nxt && nxt.timestamp <= tOut + 1e-6) { cur.close(); cur = nxt; nxt = ended ? null : await nextSample(); }
         const sw = cur.displayWidth, sh = cur.displayHeight;
         if (staging.width !== sw || staging.height !== sh) { staging.width = sw; staging.height = sh; }
         cur.draw(sctx, 0, 0, sw, sh);
+        o.before?.(sctx, sw, sh, (from + f) * frameDur, k);
         r.setImage(staging, sw, sh);
         r.render({ ...state, clipSeed: state.clipSeed ?? state.seed ?? 0, seed: (state.seed ?? 0) + written + f, crop: cr, device: null, outScale: 1 }, w, h);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);

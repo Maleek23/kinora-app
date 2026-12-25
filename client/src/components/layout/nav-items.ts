@@ -35,7 +35,7 @@ export const NAV = {
   convert: { key: "convert", href: "/convert", label: "Convert LUT", hint: "Change a LUT's file format", icon: RefreshCw },
   check: { key: "check", href: "/analyze", label: "Check LUT", hint: "Find banding & clipping", icon: BarChart3 },
   repair: { key: "repair", href: "/optimize", label: "Repair LUT", hint: "Smooth & fix bad points", icon: Zap },
-  looks: { key: "looks", href: "/looks", label: "Looks", hint: "Your saved looks · export · LUT tools", icon: Library },
+  looks: { key: "looks", href: "/looks", label: "Looks", hint: "By mood, yours, and Look Lab", icon: Library },
   guides: { key: "guides", href: "/guides", label: "Guides", hint: "Editor guides & how Kinora works", icon: Clapperboard },
   learn: { key: "learn", href: "/guides?tab=learn", label: "How Kinora works", hint: "The colour science, in plain words", icon: BookOpen },
   plans: { key: "plans", href: "/upgrade", label: "Plans", hint: "Plans & limits", icon: Crown },

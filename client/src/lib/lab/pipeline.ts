@@ -105,6 +105,8 @@ export interface LabParams {
   smear?: number;        // 0..1 digital sensor: vertical streaks from blown highlights
   noise?: number;        // 0..1 digital sensor noise (instead of film grain)
   flash?: number;        // 0..1 on-camera flash: bright centre, falling off, slightly cool
+  tape?: number;         // 0..1 analogue video tape: low-resolution colour, line wobble, dropouts, scan lines (tape.ts)
+  tapeText?: "none" | "play" | "date"; // the recorder's on-screen text
   dateStamp?: boolean;   // LED-style date in the corner
   dateCorner?: "br" | "bl" | "tr" | "tl";
   /** Hidden: the date the photo was taken, "YYYY-MM-DD" (metadata), used by the date stamp. Never part of a look. */
@@ -431,7 +433,7 @@ const DIGITAL: Stock[] = [
 ];
 
 /** Settings a camera body owns; picking a body sets them, leaving one clears them. */
-export const BODY_KEYS = ["cornerSoft", "distortion", "lensFalloff", "flare", "mist", "mistSpread", "mistType", "glow", "smear", "noise", "flash", "dateStamp", "dateCorner", "frame"] as const;
+export const BODY_KEYS = ["cornerSoft", "distortion", "lensFalloff", "flare", "mist", "mistSpread", "mistType", "glow", "smear", "noise", "flash", "dateStamp", "dateCorner", "frame", "tape", "tapeText"] as const;
 
 /** A whole camera: a film or digital look plus lens, filter and extras. Names are Kinora's own. */
 function body(id: string, name: string, baseId: string, note: string, preset: Partial<LabParams>): Stock {

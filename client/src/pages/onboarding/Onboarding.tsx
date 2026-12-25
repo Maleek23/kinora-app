@@ -6,8 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { LOOKS, DEFAULT_PARAMS } from "@/lib/lab/pipeline";
 import { gallery } from "@/lib/lab/gallery";
 import { decodeTo } from "@/lib/lab/pairs";
-import { hideWebPurchases, isNativeApp } from "@/lib/native/platform";
-import { TIER_CONFIG, annualSavingPercent, formatUsd } from "@shared/tiers";
+import { isNativeApp } from "@/lib/native/platform";
 import { pinLooks, readFirstRun, writeFirstRun, type Editor, type FirstRun, type Lang, type Shoot } from "@/lib/firstrun";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { FilmShelf } from "@/pages/lab/develop/FilmShelf";
@@ -22,8 +21,11 @@ const SCREENS: Screen[] = ["landing", "splash", "carousel", "stepper", "personal
 const nameOf = (id: string) => LOOKS.find((l) => l.id === id)?.name ?? id;
 
 /**
- * Onboarding (/start; docs/design/prototype: landing → splash → carousel →
- * stepper → personalize → permission primers → Home). Every frame is one of
+ * Onboarding (/start): landing → pick your vibe → try it on a photo → Home.
+ * Account and plans are offered after the first export (PostExportPlans), the
+ * camera/editor choices live under Me (/start?s=personal&from=me), and the
+ * system asks for camera and photo access the first time each is used. The
+ * splash, carousel and primer screens stay reachable by ?s=. Every frame is one of
  * Kinora's sample originals, or your own photo, developed live by the engine.
  * Progress is kept on this device, so signing in mid-way picks up where you were.
  */
@@ -33,13 +35,12 @@ export default function Onboarding() {
   const { user } = useAuth();
   const saved = useMemo(() => readFirstRun(), []);
   const [screen, setScreen] = useState<Screen>(() => (SCREENS as string[]).includes(search.get("s") ?? "") ? (search.get("s") as Screen) : "landing");
-  const [step, setStep] = useState(() => Math.min(4, Math.max(1, Number(search.get("step")) || 1)));
+  const [step, setStep] = useState(() => Math.min(2, Math.max(1, Number(search.get("step")) || 1)));
+  const fromMe = search.get("from") === "me";
   const [card, setCard] = useState(0);
   const [vibe, setVibe] = useState<number[]>(() => VIBE.map((v, i) => (saved.vibe.includes(v[1]) ? i : -1)).filter((i) => i >= 0));
   const [extra, setExtra] = useState<string[]>([]); // looks added from the film shelf
   const [shelf, setShelf] = useState(false);
-  const [plan, setPlan] = useState<FirstRun["plan"]>(saved.plan === "free" ? "plus" : saved.plan);
-  const [billing, setBilling] = useState<FirstRun["billing"]>(saved.billing);
   const [shoot, setShoot] = useState<Shoot[]>(saved.shoot);
   const [editors, setEditors] = useState<Editor[]>(saved.editors);
   const [lang, setLang] = useState<Lang>(saved.lang ?? (typeof navigator !== "undefined" && /^ja\b/i.test(navigator.language) ? "ja" : "en"));
@@ -60,23 +61,24 @@ export default function Onboarding() {
   }, [vibe, extra]);
 
   // Keep progress on this device as it happens
-  useEffect(() => { writeFirstRun({ vibe: top, shoot, editors, lang, plan, billing, perms }); }, [top, shoot, editors, lang, plan, billing, perms]);
+  useEffect(() => { writeFirstRun({ vibe: top, shoot, editors, lang, perms }); }, [top, shoot, editors, lang, perms]);
 
   const go = (s: Screen) => { setScreen(s); window.scrollTo(0, 0); };
   const finish = (skipped = false) => {
     writeFirstRun({ done: true, ...(skipped ? {} : { vibe: top }) });
     if (!skipped) pinLooks(top.slice(0, 3));
     haptic([10, 60, 20]);
-    const buy = !skipped && plan !== "free" && !hideWebPurchases();
-    navigate(buy ? "/upgrade" : "/", { replace: true });
+    navigate("/", { replace: true });
   };
 
-  if (screen === "landing") return <DarkroomLanding signIn={!user} onStart={() => go("splash")} onOpenApp={() => finish(true)} />;
+  if (screen === "landing") return <DarkroomLanding signIn={!user} onStart={() => { setStep(1); go("stepper"); }} onOpenApp={() => finish(true)} />;
   if (screen === "splash") return <Splash onNext={() => go("carousel")} />;
   if (screen === "carousel") return <Carousel card={card} setCard={setCard} onSkip={() => { setStep(1); go("stepper"); }} onDone={() => { setStep(1); go("stepper"); }} />;
+  // Camera and editor choices, opened from Me; the choices save as they change
+  const leavePersonal = () => (fromMe ? navigate("/me", { replace: true }) : go("primers"));
   if (screen === "personal") {
     return (
-      <Frame field="warm" eyebrow="Make it yours" onBack={() => { setStep(4); go("stepper"); }} right={<button type="button" className="kob-link" onClick={() => go("primers")}>Skip</button>}>
+      <Frame field="warm" eyebrow="Make it yours" onBack={leavePersonal} right={<button type="button" className="kob-link" onClick={leavePersonal}>Skip</button>}>
         <h2 className="dk-serif kob-h2">What do you shoot with?</h2>
         <p className="kob-p">Kinora sets up the right LUT targets for you. You can change these later.</p>
         <Chips label="I shoot with" multi options={["iPhone", "Android", "DJI", "Camera"]} value={shoot} onChange={(v) => setShoot(v as Shoot[])} />
@@ -84,7 +86,7 @@ export default function Onboarding() {
         <div className="kob-field-g"><span className="dk-flabel kob-flabel">Pick your style</span><SkinPicks /></div>
         <Chips label="Language" options={["en", "ja"]} labels={{ en: "English", ja: "日本語" }} value={[lang]} onChange={(v) => setLang((v[0] ?? "en") as Lang)} />
         <p className="dk-fine">Language: Japanese labels appear where Kinora has them today; a full translation is on the way.</p>
-        <button type="button" className="kob-btn is-white kob-next" onClick={() => go("primers")} data-testid="ob-personal-next">Continue</button>
+        <button type="button" className="kob-btn is-white kob-next" onClick={leavePersonal} data-testid="ob-personal-next">{fromMe ? "Done" : "Continue"}</button>
       </Frame>
     );
   }
@@ -94,22 +96,19 @@ export default function Onboarding() {
       onSkip={() => finish()} />;
   }
 
-  // ---- the four-step setup (three in the iPhone app, which sells nothing: App Store 3.1.1) ----
-  const sells = !hideWebPurchases();
-  const steps: [string, string][] = [["Pick your vibe", "3 or more"], ["Try it on a photo", "Real render"], ["Account", "Optional"], ...(sells ? [["Choose plan", "Free to start"] as [string, string]] : [])];
-  const afterAccount = () => (sells ? setStep(4) : go("personal"));
+  // ---- the two-step setup: pick a vibe, see it on a photo, then straight into the app ----
+  const steps: [string, string][] = [["Pick your vibe", "3 or more"], ["Try it on a photo", "Real render"]];
   return (
     <Frame field="warm" eyebrow={`Step ${Math.min(step, steps.length)} of ${steps.length}`}
-      onBack={() => (step > 1 ? setStep(step - 1) : go("carousel"))}
+      onBack={() => (step > 1 ? setStep(step - 1) : go("landing"))}
       right={<button type="button" className="kob-link" onClick={() => finish(true)} data-testid="ob-skip">Skip</button>}>
       <ol className="kob-steps" aria-label="Setup steps">
-        {steps.map(([t, s], k) => (
+        {steps.map(([t, sub], k) => (
           <li key={t} className={`kob-stepc dk-glass${k + 1 < step ? " is-done" : ""}${k + 1 === step ? " is-now" : ""}`} aria-current={k + 1 === step ? "step" : undefined}>
-            <span className="kob-stepn">{k + 1 < step ? <Check aria-hidden /> : k + 1}</span><span><b>{t}</b><small>{s}</small></span>
+            <span className="kob-stepn">{k + 1 < step ? <Check aria-hidden /> : k + 1}</span><span><b>{t}</b><small>{sub}</small></span>
           </li>
         ))}
       </ol>
-
       {step === 1 && <>
         <h2 className="dk-serif kob-h2">Pick your vibe</h2>
         <p className="kob-p">Tap at least three frames you'd want to have shot. Each one is rendered by Kinora's engine right now.</p>
@@ -123,57 +122,11 @@ export default function Onboarding() {
         <button type="button" className="kob-btn is-dark kob-next" disabled={vibe.length + extra.length < 3} onClick={() => setStep(2)} data-testid="ob-next">Continue</button>
       </>}
 
-      {step === 2 && <TryOnPhoto top={top} onNext={() => (user ? afterAccount() : setStep(3))} />}
-
-      {step === 3 && <>
-        <h2 className="dk-serif kob-h2">Your account</h2>
-        <p className="kob-p">An account keeps your plan and purchases, and lets you use Look Lab. Photos and looks stay on this device either way. You can do this later.</p>
-        {user ? (
-          <div className="kob-note dk-glass"><Check aria-hidden /><span><b>Signed in</b> as {user.email}</span></div>
-        ) : (
-          <button type="button" className="kob-btn is-dark kob-next" onClick={() => navigate(`/auth?next=${encodeURIComponent("/start?s=stepper&step=4")}`)} data-testid="ob-create-account">Create an account or log in</button>
-        )}
-        <button type="button" className="kob-link" onClick={afterAccount} data-testid="ob-no-account">{user ? "Continue" : "Continue without an account"}</button>
-      </>}
-
-      {step === 4 && !sells && <SkipTo go={() => go("personal")} />}
-      {step === 4 && sells && <>
-        <h2 className="dk-serif kob-h2">Choose your plan</h2>
-        <div className="dk-seg kob-bill" role="radiogroup" aria-label="Billing" style={{ "--n": 2, "--i": billing === "year" ? 1 : 0 } as React.CSSProperties}>
-          <span className="dk-seg-i" aria-hidden="true" />
-          <button type="button" role="radio" aria-checked={billing === "month"} onClick={() => setBilling("month")}>Monthly</button>
-          <button type="button" role="radio" aria-checked={billing === "year"} onClick={() => setBilling("year")}>Yearly · save {annualSavingPercent("plus")}%</button>
-        </div>
-        <div className="kob-plans" role="radiogroup" aria-label="Plan">
-          {(["free", "plus", "pro"] as const).map((id) => {
-            const t = TIER_CONFIG[id], y = billing === "year";
-            const price = id === "free" ? "$0" : formatUsd(y ? t.priceYearly : t.priceMonthly);
-            const per = id === "free" ? "" : y ? "/yr" : "/mo";
-            const note = id === "free" ? "Forever" : y ? `${formatUsd(Math.round((t.priceYearly / 12) * 100) / 100)} a month, billed yearly` : "Billed monthly";
-            return (
-              <button key={id} type="button" role="radio" aria-checked={plan === id} className={`kob-plan dk-glass${id === "plus" ? " is-hi" : ""}`} onClick={() => setPlan(id)} data-testid={`ob-plan-${id}`}>
-                <span className="kob-plan-h"><b>{t.displayName}</b><span><b>{price}</b><i>{per}</i></span></span>
-                <small>{note}</small>
-                <ul>{t.features.slice(0, 3).map((f) => <li key={f}>{f}</li>)}</ul>
-              </button>
-            );
-          })}
-        </div>
-        <button type="button" className="kob-btn is-amber kob-next" onClick={() => go("personal")} data-testid="ob-plan-next">
-          {plan === "free" ? "Continue with Free" : `Continue with ${TIER_CONFIG[plan].displayName}`}
-        </button>
-        <button type="button" className="kob-link" onClick={() => { setPlan("free"); go("personal"); }}>Maybe later</button>
-        <p className="dk-fine">{plan === "free" ? "No card needed." : "You'll check out on the Plans page when setup is done. Prices in US dollars."}</p>
-      </>}
+      {step === 2 && <TryOnPhoto top={top} onNext={() => finish()} />}
     </Frame>
   );
 }
 
-/** Coming back from sign-in to step 4 in the iPhone app (no plan step there): carry on to personalize. */
-function SkipTo({ go }: { go: () => void }) {
-  useEffect(() => { go(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return null;
-}
 
 // ---------------------------------------------------------------- screens
 

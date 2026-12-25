@@ -1,15 +1,17 @@
 /**
- * The Darkroom shell's five tabs, as in the prototype (docs/design/prototype):
- * Home · Community · Create · Library · Me. Community (key "darkroom") holds For you,
- * Following, Looks and Play, so the looks catalog sits under it too and which tab every existing route
- * belongs to, so nothing in today's app is left without a home
- * (docs/design/nav-map: "Nothing is lost").
+ * The app's five tabs: Home · Looks · Create · Library · Me.
+ *  Home: what to do next, templates, looks by mood, the community
+ *  Looks: every look, Look Lab (make your own) and compare
+ *  Create: a sheet of ways to start (edit, shoot, template, make a look, shared roll)
+ *  Library: what's yours (photos, rolls, trips, exports and LUT tools)
+ *  Me: profile, plan, settings, help
+ * Every route belongs to one tab, so nothing is left without a home.
  */
-export type TabKey = "home" | "darkroom" | "create" | "library" | "me";
+export type TabKey = "home" | "looks" | "create" | "library" | "me";
 
 export const TABS: { key: TabKey; label: string; href?: string }[] = [
   { key: "home", label: "Home", href: "/" },
-  { key: "darkroom", label: "Community", href: "/community" },
+  { key: "looks", label: "Looks", href: "/looks" },
   { key: "create", label: "Create" },
   { key: "library", label: "Library", href: "/library" },
   { key: "me", label: "Me", href: "/me" },
@@ -17,28 +19,31 @@ export const TABS: { key: TabKey; label: string; href?: string }[] = [
 
 /** Route prefix → tab. First match wins; "/" only matches itself. */
 export const ROUTE_TABS: [string, TabKey][] = [
-  // Darkroom: the community, profiles, posts, the looks catalog and Play
-  ["/community", "darkroom"],
-  ["/u", "darkroom"],
-  ["/p", "darkroom"],
-  ["/looks", "darkroom"],
-  ["/look", "darkroom"],
-  ["/play", "darkroom"],
-  // Library: your photos (Develop's gallery), your looks, Look Lab, exports and LUT tools
+  // Home: the community, profiles, posts, templates and Play
+  ["/community", "home"],
+  ["/u", "home"],
+  ["/p", "home"],
+  ["/play", "home"],
+  ["/templates", "home"],
+  // Looks: the catalogue, one look, Look Lab
+  ["/looks", "looks"],
+  ["/look", "looks"],
+  ["/studio", "looks"],
+  // Library: your photos (Develop's gallery), rolls, trips, exports and LUT tools
   ["/library", "library"],
   ["/lab", "library"],
-  ["/studio", "library"],
-  ["/downloads", "library"],
-  ["/purchase", "library"],
+  ["/rolls", "library"],
+  ["/trip", "library"],
+  ["/map", "library"],
   ["/convert", "library"],
   ["/analyze", "library"],
   ["/optimize", "library"],
-  // Shared rolls: frames you shot with friends
-  ["/rolls", "library"],
-  // Me: profile, plan, settings, help and guides, admin
+  // Me: profile, plan, purchases, settings, help and guides, admin
   ["/me", "me"],
   ["/settings", "me"],
   ["/upgrade", "me"],
+  ["/downloads", "me"],
+  ["/purchase", "me"],
   ["/guides", "me"],
   ["/help", "me"],
   ["/resources", "me"],

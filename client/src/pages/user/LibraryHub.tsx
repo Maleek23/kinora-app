@@ -14,18 +14,20 @@ import { useLookThumbs } from "@/pages/lab/develop/thumbs";
 import { SAMPLES, useSample } from "@/pages/onboarding/samples";
 import { SafeThumb } from "@/components/lab/SafeThumb";
 import { BatchBar } from "./LibraryBatch";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/use-auth";
 
 /**
  * Library (tab, L1): what's yours, in four sections (docs/design/prototype: Library).
  *  Photos: everything you've developed or shot, on this device
  *  Rolls: rolls from Shoot, developing or back from the lab, and the diary
- *  Looks: favourites, the looks you made, packs
- *  Exports: LUTs for your editor and the LUT tools
+ *  Exports: LUTs for your editor, saved LUTs and the LUT tools
+ * Looks (favourites, the ones you made) live on the Looks tab.
  * Photos never leave the device; everything here reads local storage.
  */
 
-type Sec = "photos" | "rolls" | "trips" | "looks" | "exports";
-const ALL_SECS: [Sec, string][] = [["photos", "Photos"], ["rolls", "Rolls"], ["trips", "Trips"], ["looks", "Looks"], ["exports", "Exports"]];
+type Sec = "photos" | "rolls" | "trips" | "exports";
+const ALL_SECS: [Sec, string][] = [["photos", "Photos"], ["rolls", "Rolls"], ["trips", "Trips"], ["exports", "Exports"]];
 const PAGE = 48;
 
 const dayLabel = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -44,6 +46,8 @@ export default function LibraryHub() {
   const trips = useFlag("trips");
   const SECS = trips ? ALL_SECS : ALL_SECS.filter(([k]) => k !== "trips");
   const sec: Sec = SECS.some(([k]) => k === q) ? (q as Sec) : "photos";
+  // Looks moved to their own tab: old links to Library › Looks land there
+  useEffect(() => { if (q === "looks") navigate("/looks?f=mine", { replace: true }); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const setSec = (k: Sec) => navigate(k === "photos" ? "/library" : `/library?s=${k}`, { replace: true });
 
   const [photos, setPhotos] = useState<GalleryItem[] | null>(null);
@@ -57,13 +61,14 @@ export default function LibraryHub() {
   const i = SECS.findIndex(([k]) => k === sec);
   return (
     <div className="dk-hub lib" data-testid="library-hub">
-      <div className="dk-seg dk-glass lib-seg" role="tablist" aria-label="Library sections"
+      <div className="dk-seg dk-glass lib-seg" role="tablist" aria-label="Library sections" style={{ "--n": SECS.length, "--i": i } as React.CSSProperties}
         onKeyDown={(e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
           e.preventDefault();
           const n = SECS[(i + (e.key === "ArrowRight" ? 1 : SECS.length - 1)) % SECS.length][0];
           setSec(n); requestAnimationFrame(() => document.getElementById(`lib-tab-${n}`)?.focus());
         }}>
+        <span className="dk-seg-i" aria-hidden="true" />
         {SECS.map(([k, l]) => (
           <button key={k} id={`lib-tab-${k}`} type="button" role="tab" aria-selected={k === sec} aria-controls="lib-panel"
             tabIndex={k === sec ? 0 : -1} onClick={() => setSec(k)} data-testid={`library-tab-${k}`}>{l}</button>
@@ -73,7 +78,6 @@ export default function LibraryHub() {
         {sec === "photos" && <Photos photos={photos} reload={() => setRev((r) => r + 1)} />}
         {sec === "rolls" && <Rolls photos={photos} />}
         {sec === "trips" && <TripsList />}
-        {sec === "looks" && <MyLooks />}
         {sec === "exports" && <Exports latest={photos?.[0] ?? null} />}
       </div>
     </div>
@@ -197,74 +201,6 @@ function Rolls({ photos }: { photos: GalleryItem[] | null }) {
   );
 }
 
-/* ---------- Looks ---------- */
-type LookChip = "saved" | "mine" | "packs";
-function MyLooks() {
-  const lp = useLookPrefs();
-  const [chip, setChip] = useState<LookChip>("saved");
-  const [saved, setSaved] = useState<SavedLook[] | null>(null);
-  const rev = useLibraryRevision();
-  useEffect(() => { library.list().then(setSaved).catch(() => setSaved([])); }, [rev]);
-
-  const rows = useMemo(() => {
-    const list = saved ?? [];
-    const fromKey = (key: string) => {
-      if (key.startsWith("k:")) { const l = LOOKS.find((x) => x.id === key.slice(2)); return l ? { key, name: l.name, sub: l.family ?? "Kinora look", params: builtinParams(l.id, {}), custom: null, thumb: undefined as string | undefined } : null; }
-      const s = list.find((x) => x.id === key.slice(2));
-      return s ? { key, name: s.name, sub: s.category, params: { ...DEFAULT_PARAMS, ...s.params }, custom: s.custom ?? null, thumb: s.thumb } : null;
-    };
-    if (chip === "saved") return lp.favs.map(fromKey).filter((x): x is NonNullable<typeof x> => !!x);
-    if (chip === "mine") return list.map((s) => fromKey(lookKey.saved(s.id))).filter((x): x is NonNullable<typeof x> => !!x);
-    return [];
-  }, [chip, lp.favs, saved]);
-
-  const px = useSample(SAMPLES.tallinn.src, 160);
-  const jobs = useMemo(() => rows.filter((r) => !r.thumb).map((r) => ({ key: r.key, params: r.params, custom: r.custom })), [rows]);
-  const thumbs = useLookThumbs(px, jobs);
-
-  return (
-    <>
-      <div className="lib-bar">
-        <div className="lib-chips" role="group" aria-label="Which looks">
-          {([["saved", "Saved"], ["mine", "Mine"], ["packs", "Packs"]] as [LookChip, string][]).map(([k, l]) => (
-            <button key={k} type="button" className="lib-chip dk-glass" aria-pressed={chip === k} onClick={() => setChip(k)} data-testid={`library-looks-${k}`}>{l}</button>
-          ))}
-        </div>
-        <Link href="/studio" className="lib-pill is-amber" data-testid="library-make-look"><Wand2 aria-hidden /> Make a look</Link>
-      </div>
-      {chip === "packs" ? (
-        <div className="dk-list dk-glass">
-          <Row href="/downloads" icon={Download} title="Packs you own" sub="Download them again any time" />
-          <Row href="/looks#looks-packs" icon={Layers} title="Browse packs" sub="Night, Seasons, Cine and more, as .cube files" />
-        </div>
-      ) : rows.length ? (
-        <div className="dk-list dk-glass">
-          {rows.map((r) => (
-            <Link key={r.key} href={`/look/${encodeURIComponent(r.key)}`} className="dk-row" data-testid="library-look">
-              {r.thumb || thumbs[r.key] ? <img className="lib-rthumb" src={r.thumb ?? thumbs[r.key]} alt="" /> : <span className="lib-rthumb lib-ph" aria-hidden />}
-              <span className="min-w-0"><b><span className="lib-lcode">{lookCode(r.name)}</span> {lookTitle(r.name)}</b><small>{r.sub}</small></span>
-              <ChevronRight className="dk-chev" aria-hidden />
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="dk-empty dk-glass">
-          <p className="dk-serif" style={{ fontSize: 20, lineHeight: 1.1 }}>{chip === "saved" ? "Nothing saved yet" : "No looks of your own yet"}</p>
-          <p className="dk-fine">{chip === "saved" ? "Tap the bookmark on any look to keep it here, first in Develop and Shoot." : "Look Lab builds one from a reference photo you love."}</p>
-          {chip === "saved"
-            ? <Link href="/looks" className="dk-btn-amber">Browse looks</Link>
-            : <Link href="/studio" className="dk-btn-amber"><Wand2 className="h-4 w-4" aria-hidden /> Make a look</Link>}
-        </div>
-      )}
-      <div className="dk-list dk-glass">
-        <Row href="/looks/compare" icon={Columns2} title="Compare looks" sub="Up to six looks side by side on your photos" />
-      </div>
-      <Link href="/looks" className="lib-all" data-testid="library-all-looks">All looks <ChevronRight aria-hidden /></Link>
-      {chip !== "packs" && <p className="lib-engine">Thumbnails rendered with Kinora's film engine</p>}
-    </>
-  );
-}
-
 /* ---------- Exports ---------- */
 function Exports({ latest }: { latest: GalleryItem | null }) {
   return (
@@ -279,6 +215,7 @@ function Exports({ latest }: { latest: GalleryItem | null }) {
         { href: "/analyze", icon: BarChart3, title: "Check a LUT", sub: "Find banding and clipping" },
         { href: "/optimize", icon: Zap, title: "Repair a LUT", sub: "Smooth and fix bad points" },
       ]} />
+      <SavedLuts />
       <p className="dk-fine">Every LUT is baked on this device from the look. Your photos aren't uploaded to export.</p>
     </>
   );
@@ -308,6 +245,29 @@ export function Group({ id, title, rows, fold }: { id: string; title: string; ro
       <div className="dk-section-h"><h2 id={id} className="dk-eyebrow-c">{title}</h2></div>
       <div className="dk-list dk-glass">
         {rows.map((r) => <Row key={r.href + r.title} {...r} />)}
+      </div>
+    </section>
+  );
+}
+
+interface SavedLut { id: number; name: string; format: string; folder?: string | null; createdAt: string }
+
+/** LUTs saved to your account (signed in only). */
+function SavedLuts() {
+  const { user } = useAuth();
+  const { data, isLoading } = useQuery<SavedLut[]>({ queryKey: ["/api/presets"], enabled: !!user });
+  const list = Array.isArray(data) ? data : [];
+  if (!user || isLoading || !list.length) return null;
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="lib-saved" data-testid="library-saved-luts">
+      <h2 id="lib-saved" className="dk-eyebrow-c">Saved LUTs · {list.length}</h2>
+      <div className="dk-list dk-glass">
+        {list.slice(0, 8).map((p) => (
+          <a key={p.id} href={`/api/presets/${p.id}/download`} className="dk-row">
+            <span className="dk-ic-sq"><Download /></span>
+            <span className="min-w-0"><b>{p.name}</b><small>.{p.format}{p.folder ? ` · ${p.folder}` : ""} · {new Date(p.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</small></span>
+          </a>
+        ))}
       </div>
     </section>
   );

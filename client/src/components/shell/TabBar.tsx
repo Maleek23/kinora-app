@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { Camera, History, Map, SlidersHorizontal, Users, Wand2 } from "lucide-react";
+import { Camera, History, LayoutTemplate, SlidersHorizontal, Users, Wand2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { gallery } from "@/lib/lab/gallery";
 import { lastEdit, ago } from "@/lib/lab/recent";
@@ -8,11 +8,11 @@ import { KSheet } from "./KSheet";
 import { IconCreate, IconHome, IconLibrary, IconLooks, IconMe } from "./icons";
 import { TABS, tabFor, type TabKey } from "./tabs";
 import { haptic } from "@/lib/motion";
-import { useFlag } from "@/lib/flags";
+import { useAuth } from "@/hooks/use-auth";
 
 const ICONS: Record<TabKey, () => JSX.Element> = {
   home: IconHome,
-  darkroom: IconLooks,
+  looks: IconLooks,
   create: IconCreate,
   library: IconLibrary,
   me: IconMe,
@@ -22,7 +22,7 @@ const ICONS: Record<TabKey, () => JSX.Element> = {
 const HOLD_MS = 450;
 
 /**
- * The tab bar: Home · Community · Create · Library · Me. A floating pill
+ * The tab bar: Home · Looks · Create · Library · Me. A floating pill
  * on phones and tablets; a left rail from 1024px (darkroom.css). Create opens
  * the Create sheet; press and hold it to open the camera.
  */
@@ -118,35 +118,33 @@ interface Tile {
 export function CreateSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [, navigate] = useLocation();
   const [cont, setCont] = useState<{ href: string; sub: string } | null>(null);
+  const { user } = useAuth();
 
   // "Continue editing" offers the last photo opened in Develop, if it is still on this device.
   useEffect(() => {
     if (!open) return;
     const last = lastEdit.get();
-    if (!last) { setCont(null); return; }
     let alive = true;
     gallery.list()
       .then((list) => {
         if (!alive) return;
-        const hit = list.find((p) => p.id === last.id);
-        setCont(hit ? { href: `/lab?photo=${encodeURIComponent(hit.id)}`, sub: `${last.look || hit.name} · ${ago(last.at)}` } : null);
+        const hit = last ? list.find((p) => p.id === last.id) : undefined;
+        setCont(hit && last ? { href: `/lab?photo=${encodeURIComponent(hit.id)}`, sub: `${last.look || hit.name} · ${ago(last.at)}` } : null);
       })
       .catch(() => alive && setCont(null));
     return () => { alive = false; };
   }, [open]);
 
-  const trips = useFlag("trips");
+  // Only what someone can do right now: no empty "Continue editing", a note where an account is needed,
+  // and trips once there is a photo with a place
+  const needsAccount = user ? "" : " · free account";
   const tiles: Tile[] = [
-    { key: "edit", icon: SlidersHorizontal, title: "Edit a photo", sub: "From your Library or files", href: "/lab" },
-    { key: "shoot", icon: Camera, title: "Shoot", sub: "Camera with a look live", href: "/lab?camera=1" },
-    cont
-      ? { key: "continue", icon: History, title: "Continue editing", sub: cont.sub, href: cont.href }
-      : { key: "continue", icon: History, title: "Continue editing", sub: "Nothing yet: start an edit", href: "/lab" },
-    { key: "look", icon: Wand2, title: "Make a look", sub: "Look Lab, from a reference", href: "/studio" },
-    { key: "roll", icon: Users, title: "Shared roll", sub: "Shoot together, develop overnight", href: "/rolls" },
-    trips
-      ? { key: "trip", icon: Map, title: "Your trips", sub: "Days and places from your photos", href: "/library?s=trips" }
-      : { key: "trip", icon: Map, title: "Make a trip", sub: "Days and places from your photos", soon: true },
+    ...(cont ? [{ key: "continue", icon: History, title: "Continue editing", sub: cont.sub, href: cont.href }] : []),
+    { key: "edit", icon: SlidersHorizontal, title: "Edit a photo", sub: "In Develop, from your Library or files", href: "/lab" },
+    { key: "shoot", icon: Camera, title: "Shoot", sub: "The camera, with a look live", href: "/lab?camera=1" },
+    { key: "template", icon: LayoutTemplate, title: "Use a template", sub: "A finished post from your photos", href: "/templates" },
+    { key: "look", icon: Wand2, title: "Make a look", sub: `Look Lab: from a photo you like${needsAccount}`, href: "/studio" },
+    { key: "roll", icon: Users, title: "Shared roll", sub: `Shoot together, develop overnight${needsAccount}`, href: "/rolls" },
   ];
 
   return (

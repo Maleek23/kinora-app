@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
   Aperture, BarChart3, Check, Columns2, Copy, Download, FileImage, Eye, EyeOff, FolderInput, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Shuffle, Star, Trash2, Upload, Wand2, X, Zap,
@@ -15,6 +15,9 @@ import { syncLooks, useLookSyncStatus } from "@/lib/lab/sync";
 import { previewPhotoFor, type ComparePhoto } from "@/lib/lab/compare";
 import { PackCards } from "@/components/shop/PackCards";
 import { RecipeSheet } from "./RecipeSheet";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MoodShelves } from "./MoodShelves";
+import { MOODS, moodById } from "@/lib/lab/moods";
 import { lookCode, lookTitle } from "@/pages/lab/develop/film";
 import { LOG_SPACES, RESOLVE_PROJECTS, lastLogSpace, lastResolveProject, managedHint, managedLabel, rememberLogSpace, rememberResolveProject, type ResolveProject } from "@/lib/lab/logexport";
 import { track } from "@/lib/analytics";
@@ -43,7 +46,7 @@ interface Entry {
   custom?: CustomLut | null;
 }
 
-type Filter = "all" | "favs" | "mine" | "hidden" | "seasonal" | `cat:${string}` | `sec:${string}` | `fam:${string}`;
+type Filter = "moods" | "all" | "favs" | "mine" | "hidden" | "seasonal" | `cat:${string}` | `sec:${string}` | `fam:${string}`;
 
 /** One quiet line: account sync is working, waiting or offline. Tap to retry. */
 function SyncLine({ userId }: { userId: number }) {
@@ -71,11 +74,12 @@ export default function Looks() {
   const [, navigate] = useLocation();
   const search = useSearch();
   const newId = new URLSearchParams(search).get("new");
+  const moodId = moodById(new URLSearchParams(search).get("mood"))?.id ?? null;
   const lp = useLookPrefs();
 
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [filter, setFilter] = useState<Filter>(newId ? "mine" : "all");
+  const [filter, setFilter] = useState<Filter>(newId || new URLSearchParams(search).get("f") === "mine" ? "mine" : "moods");
   const [query, setQuery] = useState("");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -83,6 +87,7 @@ export default function Looks() {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState<Entry[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
   const [recipe, setRecipe] = useState<{ entry: Entry; photo: ComparePhoto } | null>(null);
 
   const rev = useLibraryRevision();
@@ -121,6 +126,7 @@ export default function Looks() {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (filter === "moods" && !q) return [];
     let list = entries.filter(e => (filter === "hidden" ? hidden.has(e.key) : !hidden.has(e.key)));
     if (filter === "favs") list = list.filter(e => favs.has(e.key));
     else if (filter === "mine") list = list.filter(e => e.kind === "saved");
@@ -139,6 +145,15 @@ export default function Looks() {
     loaded,
     shownOn,
   );
+
+  const showMoods = filter === "moods" && !query.trim();
+  // /looks?mood=… opens on that mood
+  useEffect(() => {
+    if (!moodId) return;
+    setFilter("moods");
+    const t = setTimeout(() => document.getElementById(`mood-${moodId}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 250);
+    return () => clearTimeout(t);
+  }, [moodId]);
 
   useEffect(() => {
     if (!newId || !loaded) return;
@@ -190,6 +205,7 @@ export default function Looks() {
     hidden: entries.filter(e => hidden.has(e.key)).length,
   };
   const chips: { f: Filter; label: string; n?: number }[] = [
+    { f: "moods", label: "By mood", n: MOODS.length },
     { f: "all", label: "All", n: counts.all },
     ...(counts.favs ? [{ f: "favs" as Filter, label: "Favourites", n: counts.favs }] : []),
     { f: "mine", label: "My looks", n: counts.mine },
@@ -203,25 +219,10 @@ export default function Looks() {
     ...(counts.hidden ? [{ f: "hidden" as Filter, label: "Hidden", n: counts.hidden }] : []),
   ];
 
-  const tools = [
-    { entry: NAV.convert, icon: RefreshCw, locked: false, testid: "looks-tool-convert" },
-    { entry: NAV.check, icon: BarChart3, locked: !canUseAnalyzer(tier), testid: "looks-tool-check" },
-    { entry: NAV.repair, icon: Zap, locked: !canUseOptimizer(tier), testid: "looks-tool-repair" },
-  ];
 
   return (
     <div className="looks-page" data-testid="looks-page">
-      <header className="looks-head">
-        <div className="min-w-0">
-          <h2 className="looks-title">Looks</h2>
-          <p className="looks-sub">Every look you've made and Kinora's film looks, shown on a real photo. Favourite, sort and hide them, or export to any editor.</p>
-          {user && <SyncLine userId={user.id} />}
-        </div>
-        <div className="looks-head-actions">
-          <Link href="/looks/compare" className="looks-btn" data-testid="looks-compare"><Columns2 className="h-4 w-4" aria-hidden /> Compare</Link>
-          <Link href="/studio" className="looks-btn primary" data-testid="looks-new"><Wand2 className="h-4 w-4" aria-hidden /> Match a new look</Link>
-        </div>
-      </header>
+      {user && <div className="looks-sync"><SyncLine userId={user.id} /></div>}
 
       <div className="looks-toolbar">
         <label className="looks-search">
@@ -229,15 +230,23 @@ export default function Looks() {
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search looks" aria-label="Search looks" data-testid="looks-search" autoFocus={new URLSearchParams(search).has("find")} />
           {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </label>
-        <button type="button" className={`looks-btn ${selecting ? "on" : ""}`} onClick={() => (selecting ? endSelect() : setSelecting(true))} data-testid="looks-select">
-          {selecting ? <><X className="h-4 w-4" aria-hidden /> Done</> : <><Check className="h-4 w-4" aria-hidden /> Select</>}
-        </button>
-        <button type="button" className="looks-btn" onClick={() => setCategoriesOpen(true)} data-testid="looks-categories">
-          <FolderInput className="h-4 w-4" aria-hidden /> Categories
-        </button>
-        <label className="looks-btn" data-testid="looks-import" title="Open a .kinora look file">
-          <Upload className="h-4 w-4" aria-hidden /> Import
-          <input type="file" accept=".kinora,application/json" multiple className="sr-only" data-testid="looks-import-input" onChange={async e => {
+        {selecting ? (
+          <button type="button" className="looks-btn on" onClick={endSelect} data-testid="looks-select"><X className="h-4 w-4" aria-hidden /> Done</button>
+        ) : (
+          <Link href="/studio" className="looks-btn primary" data-testid="looks-new"><Wand2 className="h-4 w-4" aria-hidden /> Make a look</Link>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="looks-btn looks-more" aria-label="More: compare, select, categories, import" data-testid="looks-more"><MoreHorizontal className="h-5 w-5" aria-hidden /></button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="looks-menu">
+            <DropdownMenuItem onSelect={() => navigate("/looks/compare")} data-testid="looks-compare"><Columns2 className="h-4 w-4" aria-hidden /> Compare looks</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { if (filter === "moods") setFilter("all"); setSelecting(true); }} data-testid="looks-select-start"><Check className="h-4 w-4" aria-hidden /> Select looks</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setCategoriesOpen(true)} data-testid="looks-categories"><FolderInput className="h-4 w-4" aria-hidden /> Categories</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => importRef.current?.click()} data-testid="looks-import" title="Open a .kinora look file"><Upload className="h-4 w-4" aria-hidden /> Import a look file</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <input ref={importRef} type="file" accept=".kinora,application/json" multiple className="sr-only" data-testid="looks-import-input" onChange={async e => {
             const files = Array.from(e.target.files ?? []); e.target.value = "";
             const notes: string[] = []; let added = 0;
             for (const f of files) {
@@ -258,10 +267,9 @@ export default function Looks() {
             }
             setStatus(`${added ? `Imported ${added} look${added === 1 ? "" : "s"}.` : "Nothing imported."}${notes.length ? " " + notes.join(" ") : ""}`);
           }} />
-        </label>
       </div>
 
-      <div className="looks-shownon" role="radiogroup" aria-label="Show Kinora looks on">
+      {!showMoods && <div className="looks-shownon" role="radiogroup" aria-label="Show Kinora looks on">
         <span>Shown on</span>
         {photos.map(ph => (
           <button key={ph.id} type="button" role="radio" aria-checked={shownOn === ph.id} className={shownOn === ph.id ? "on" : ""} onClick={() => choosePreview(ph.id)} aria-label={`Show looks on ${ph.name}`}>
@@ -270,7 +278,7 @@ export default function Looks() {
         ))}
         <button type="button" role="radio" aria-checked={shownOn === "sample"} className={`sample ${shownOn === "sample" ? "on" : ""}`} onClick={() => choosePreview("sample")} data-testid="looks-preview-sample">Sample</button>
         {photos.length === 0 && <Link href="/lab" className="looks-muted underline">Import a photo to see looks on your own shots</Link>}
-      </div>
+      </div>}
 
       <div className="looks-chips" role="tablist" aria-label="Filter looks">
         {chips.map(c => (
@@ -302,7 +310,9 @@ export default function Looks() {
 
       {status && <p className="looks-status" role="status">{status}</p>}
 
-      {loaded && visible.length === 0 && (
+      {showMoods && <MoodShelves hidden={hidden} />}
+
+      {loaded && !showMoods && visible.length === 0 && (
         <div className="looks-empty">
           {filter === "mine" || filter.startsWith("cat:")
             ? <>No saved looks here yet. Match one in <Link href="/studio" className="underline">Look Lab</Link>, or open a photo in <Link href="/lab" className="underline">Develop</Link> and tap <b>Save this look</b>.</>
@@ -347,22 +357,6 @@ export default function Looks() {
           );
         })}
       </div>
-
-      <section className="looks-tools" aria-labelledby="looks-tools-h">
-        <h3 id="looks-tools-h">LUT tools</h3>
-        <p>For LUT files from anywhere: change the format, check for banding and clipping, or repair bad points.</p>
-        <div className="looks-tools-grid">
-          {tools.map(t => {
-            const Icon = t.icon;
-            return (
-              <Link key={t.entry.key} href={t.locked ? "/upgrade" : t.entry.href} className="looks-tool" data-testid={t.testid}>
-                <Icon className="h-5 w-5" aria-hidden />
-                <span><b>{t.entry.label}{t.locked && <Lock className="ml-1 inline h-3 w-3" aria-label="Pro plan" />}</b><span>{t.entry.hint}</span></span>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
 
       {selecting && (
         <div className="looks-bulk" role="toolbar" aria-label="Selected looks" data-testid="looks-bulk">
