@@ -9,7 +9,7 @@
  */
 import { LOOKS } from "./pipeline";
 
-export type TemplateLayout = "beforeAfter" | "dump" | "strip" | "instant" | "recipe" | "quad" | "fromTo" | "flashCuts" | "lowLight";
+export type TemplateLayout = "beforeAfter" | "dump" | "strip" | "instant" | "recipe" | "quad" | "fromTo" | "flashCuts" | "lowLight" | "tape";
 
 export interface Template {
   id: string;
@@ -43,6 +43,12 @@ export const TEMPLATES: Template[] = [
     format: "Video 9:16", layout: "fromTo", video: true, look: "body-pocket-ccd", alsoLooks: ["style-y2k-flash", "body-c35-flash", "body-disposable", "film-p400", "film-500t"],
     photos: [2, 4], size: { w: 1080, h: 1920 },
     samples: [L + "src-trio-1280.webp", L + "src-closeup-1280.webp", L + "tokyo-tower-a-1280.webp", C + "portrait-deep-woman-kuria-daylight-1280.jpg"],
+  },
+  {
+    id: "home-video", name: "Home video", blurb: "Your clips played back from an old tape: wobble, dropouts, smeared colour and the date on screen.",
+    format: "Video 9:16", layout: "tape", video: true, clips: true, look: "style-vhs", alsoLooks: ["style-hi8", "style-dv", "style-seventies"],
+    photos: [1, 6], size: { w: 720, h: 1280 },
+    samples: [L + "src-trio-1280.webp", L + "tokyo-street-b-1280.webp", L + "tokyo-tower-b-1280.webp"],
   },
   {
     id: "low-light-clips", name: "Low-light clips", blurb: "Your clips like an old pocket camera in a dim room: dark, noisy, the colour drifting blue to purple.",
@@ -109,8 +115,8 @@ export function templateProblems(list: Template[], known: Set<string> = new Set(
     if (t.samples.length < min) out.push(`${t.id}: needs ${min} sample photos`);
     if (t.layout === "strip" && max > 4) out.push(`${t.id}: a strip holds 4 frames`);
     if ((t.layout === "quad" || t.layout === "fromTo") && max > 4) out.push(`${t.id}: this layout holds 4 photos`);
-    if (!!t.video !== ["fromTo", "flashCuts", "lowLight"].includes(t.layout)) out.push(`${t.id}: video flag doesn't match its layout`);
-    if (t.clips && t.layout !== "lowLight") out.push(`${t.id}: only Low-light clips takes clips`);
+    if (!!t.video !== ["fromTo", "flashCuts", "lowLight", "tape"].includes(t.layout)) out.push(`${t.id}: video flag doesn't match its layout`);
+    if (!!t.clips !== ["lowLight", "tape"].includes(t.layout)) out.push(`${t.id}: clips flag doesn't match its layout`);
     if ((t.layout === "beforeAfter" || t.layout === "instant" || t.layout === "recipe") && max !== 1) out.push(`${t.id}: one photo only`);
   }
   return out;

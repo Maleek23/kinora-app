@@ -10,6 +10,7 @@
  * and a full-resolution export look the same.
  */
 import { LOOKS, type LabParams } from "./pipeline";
+import type { TapeText } from "./tape";
 import { skinRender, type SkinRender } from "./skin";
 
 export type Gauge = "8" | "16" | "35" | "65";
@@ -57,6 +58,8 @@ export interface TextureState {
   mist: number; mistSpread: number; glow: number; smear: number; noise: number; flash: number;
   dateStamp: boolean; dateCorner: "br" | "bl" | "tr" | "tl"; stampDate: string;
   frame: "none" | "film" | "print" | "instant";
+  /** Analogue video tape (0..1) and the recorder's on-screen text. See tape.ts. */
+  tape: number; tapeText: TapeText;
   /** Adaptive skin (protect, auto balance, mask overlay). Colour, not texture: kept when texture is bypassed. */
   skin?: SkinRender;
 }
@@ -68,7 +71,7 @@ export const NO_TEXTURE: TextureState = {
   grainType: "smooth", clump: 0, grainShadows: 1, grainMids: 1, grainHighs: 1, printGrain: 0,
   crossover: 0, crossoverHue: 220, mottle: 0, mottleFreeze: false, halationHue: 0.35, flicker: 0, edgeColor: 0,
   cornerSoft: 0, distortion: 0, lensFalloff: 0, flare: 0, mist: 0, mistSpread: 0.5, glow: 0, smear: 0, noise: 0, flash: 0,
-  dateStamp: false, dateCorner: "br", stampDate: "", frame: "none",
+  dateStamp: false, dateCorner: "br", stampDate: "", frame: "none", tape: 0, tapeText: "none",
 };
 
 /** A stable small number per photo or clip (its gallery id): its frame on the roll, for the leak's shape. */
@@ -115,5 +118,6 @@ export function textureState(p: Partial<LabParams>, opts: { video?: boolean; off
     cornerSoft: p.cornerSoft ?? 0, distortion: p.distortion ?? 0, lensFalloff: p.lensFalloff ?? 0, flare: p.flare ?? 0,
     mist: p.mist ?? 0, mistSpread: p.mistSpread ?? 0.5, glow: p.glow ?? 0, smear: p.smear ?? 0, noise: p.noise ?? 0, flash: p.flash ?? 0,
     dateStamp: !!p.dateStamp, dateCorner: p.dateCorner ?? "br", stampDate: p.stampDate ?? "", frame: p.frame ?? "none",
+    tape: p.tape ?? 0, tapeText: p.tapeText ?? "none",
   };
 }

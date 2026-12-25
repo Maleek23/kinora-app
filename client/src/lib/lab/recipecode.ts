@@ -57,7 +57,7 @@ const FIELDS: Field[] = [
   { k: "dateStamp", bool: true }, { k: "dateCorner", str: true }, { k: "frame", str: true }, { k: "grade", grade: true },
   { k: "printNeg", str: true }, { k: "printStock", str: true }, { k: "push", s: 1 }, { k: "bleach", s: 100 },
   { k: "flashNeg", s: 100 }, { k: "flashPrint", s: 100 }, { k: "printDensity", s: 10 }, { k: "printR", s: 10 },
-  { k: "printG", s: 10 }, { k: "printB", s: 10 },
+  { k: "printG", s: 10 }, { k: "printB", s: 10 }, { k: "tape", s: 100 }, { k: "tapeText", str: true },
 ];
 if (FIELDS.length > 127) throw new Error("recipe code: too many fields for one tag byte");
 

@@ -8,6 +8,7 @@
  * signed in and synced with the account's looks; thumbnails are cached in their
  * own IndexedDB database so the gallery's schema is untouched.
  */
+import { effectPixels, showsEffects } from "./effectthumb";
 import { useEffect, useState } from "react";
 import JSZip from "jszip";
 import { DEFAULT_PARAMS, LOOKS, bakeLut, haldClut, sampleCustom, writeCube, type CustomLut, type LabParams } from "./pipeline";
@@ -154,7 +155,7 @@ export function renderThumb(src: Pixels, params: LabParams, custom: CustomLut | 
 
 /** renderThumb, with the colour work done in the colour worker (for loops over many looks). */
 export async function renderThumbAsync(src: Pixels, params: LabParams, custom: CustomLut | null, signal?: AbortSignal): Promise<string> {
-  const px = await lookPixelsAsync(src, { ...params, grain: 0, halation: 0 }, custom, 17, signal);
+  const px = showsEffects(params) ? await effectPixels(src, params, custom, signal) : await lookPixelsAsync(src, { ...params, grain: 0, halation: 0 }, custom, 17, signal);
   const c = document.createElement("canvas"); c.width = src.width; c.height = src.height;
   c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), src.width, src.height), 0, 0);
   return c.toDataURL("image/jpeg", 0.82);
@@ -330,7 +331,7 @@ export function useLookImageThumbs(entries: ThumbEntry[], enabled = true, source
         if (!alive) return;
         if (performance.now() - flushedAt > 200) flush();
         if (e.stored) continue;
-        const cacheKey = `${e.key}|${src.key}`;
+        const cacheKey = `${e.key}|${src.key}${showsEffects(e.params) ? "|fx1" : ""}`;
         let url = await thumbCache.get(cacheKey);
         if (!url) {
           await idle();

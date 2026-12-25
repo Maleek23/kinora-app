@@ -2,9 +2,9 @@
  * Video templates. Two kinds:
  *  - From photos: "From this, to this" and "Flash cuts" are drawn frame by frame
  *    on a canvas and encoded here. The same drawing runs live as the preview.
- *  - From clips: "Low-light clips" joins the person's own clips with the reel
- *    exporter, darkened like a cheap camera in a dim room, with the white
- *    balance wandering as it hunts for a neutral.
+ *  - From clips: the person's own clips joined with the reel exporter. "Home
+ *    video" plays them back from tape; "Low-light clips" darkens them like a
+ *    cheap camera in a dim room, the white balance wandering as it hunts.
  * Everything is made on the device; nothing uploads. Photo videos are silent.
  */
 import type { Template } from "./templates";
@@ -134,13 +134,13 @@ export function drawVideoFrame(t: Template, ctx: CanvasRenderingContext2D, W: nu
       flash(ctx, W, H, l);
     }
   } else {
-    // Low-light clips: samples swaying as if handheld, under the wandering white balance
+    // Clips: samples swaying as if handheld, under the wandering white balance
     const k = Math.min(n - 1, Math.floor(s / PREVIEW_CLIP)), l = s - k * PREVIEW_CLIP;
     const dx = Math.sin(l * 2.1 + k) * W * 0.012, dy = Math.sin(l * 1.6 + k * 2) * H * 0.008;
-    ctx.save(); ctx.translate(dx, dy);
-    zoomed(ctx, W, H, 1.06 + 0.02 * l, () => cover(ctx, p.graded[k], 0, 0, W, H));
+    ctx.save(); if (t.layout === "lowLight") ctx.translate(dx, dy);
+    zoomed(ctx, W, H, t.layout === "lowLight" ? 1.06 + 0.02 * l : 1, () => cover(ctx, p.graded[k], 0, 0, W, H));
     ctx.restore();
-    multiply(ctx, W, H, driftAt(s * 1.6, k));
+    if (t.layout === "lowLight") multiply(ctx, W, H, driftAt(s * 1.6, k));
   }
 }
 
@@ -206,25 +206,26 @@ async function readClip(clip: Blob): Promise<{ seconds: number; p95: number }> {
   } finally { input.dispose?.(); }
 }
 
-/** Join the person's clips into one low-light video, with their own sound. */
-export async function makeLowLight(clips: Blob[], lookId: string, onProgress: (f: number) => void, signal?: AbortSignal): Promise<TemplateResult> {
+/** Join the person's clips into one video in the look, with their own sound. */
+export async function makeClips(t: Template, clips: Blob[], lookId: string, onProgress: (f: number) => void, signal?: AbortSignal): Promise<TemplateResult> {
   if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") throw new Error(NO_VIDEO);
   const [{ makeReel }, { DEFAULT_PARAMS, bakeLut, pickLook }, { ensureFilmTable }, { textureState }] =
     await Promise.all([import("./reel"), import("./pipeline"), import("./colorworker"), import("./texture")]);
   const info: { seconds: number; p95: number }[] = [];
   for (const c of clips) { stopIf(signal); info.push(await readClip(c)); }
+  const dim = t.layout === "lowLight";
   const params = { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, lookId), look: lookId };
   await ensureFilmTable(params);
   const r = await makeReel({
     clips, lengths: clipLengths(info.map(i => i.seconds)),
-    lut: crushLut(bakeLut(params, null, 33)), lutSize: 33,
+    lut: dim ? crushLut(bakeLut(params, null, 33)) : bakeLut(params, null, 33), lutSize: 33,
     // no date stamp or frame on moving pictures
     state: { ...textureState({ ...params, dateStamp: false, frame: "none" }, { video: true }), seed: 7 },
     aspect: "9:16", maxEdge: 1280, fps: VIDEO_FPS, signal, onProgress,
-    before: (ctx, w, h, t, k) => {
+    before: dim ? (ctx, w, h, t, k) => {
       const g = lowLightGain(info[k].p95), d = driftAt(t, k);
       multiply(ctx, w, h, [d[0] * g, d[1] * g, d[2] * g]);
-    },
+    } : undefined,
   });
   return { blob: r.blob, ext: r.ext, notice: r.notice };
 }

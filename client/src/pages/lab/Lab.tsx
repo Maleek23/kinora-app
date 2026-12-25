@@ -662,6 +662,14 @@ function TexturePanel({ params, setParams, video }: { params: LabParams; setPara
         <Slider label="Edge contrast" min={0} max={1} value={params.acutance ?? 0} onChange={v => setParams({ acutance: v })} />
         <More label="More sharpness">
           <Slider label="Colour fringing" min={0} max={1} value={params.aberration ?? 0} onChange={v => setParams({ aberration: v })} />
+          <Slider label="Video tape" min={0} max={1} value={params.tape ?? 0} onChange={v => setParams({ tape: v })} />
+          {(params.tape ?? 0) > 0 && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="On-screen text">
+              {([["none", "No text"], ["date", "Date"], ["play", "Play and date"]] as const).map(([id, name]) => (
+                <Chip key={id} on={(params.tapeText ?? "none") === id} onClick={() => setParams({ tapeText: id })}>{name}</Chip>
+              ))}
+            </div>
+          )}
           <Slider label="Tape colour bleed" min={0} max={1} value={params.chromaBleed ?? 0} onChange={v => setParams({ chromaBleed: v })} />
           <Slider label="Edge colour" min={0} max={1} value={params.edgeColor ?? 0} onChange={v => setParams({ edgeColor: v })} />
           <Slider label="Layer interaction" min={0} max={1} value={params.layerInteraction ?? 0} onChange={v => setParams({ layerInteraction: v })} />

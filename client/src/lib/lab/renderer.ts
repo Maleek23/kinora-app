@@ -28,6 +28,7 @@
  * match. The same pass renders photo and video exports and the camera view.
  */
 
+import { TAPE_GLSL, TAPE_REACH, TAPE_UNIFORMS, drawTapeText, tapeLines } from "./tape";
 import type { DeviceProfile } from "./pipeline";
 import { GAUGE_SCALE, type Gauge, type TextureState } from "./texture";
 import { MASK_GAIN, SKIN_GLSL, deepSkinRef, type SkinRender } from "./skincore";
@@ -332,6 +333,19 @@ vec3 sampleSrc(vec2 uv) {
   return srcTex(uv).rgb;
 }
 
+${TAPE_GLSL}
+// Straighten and flip about the crop centre, in output pixels so the angle is true on any aspect
+vec2 orientUv(vec2 U) {
+  if (uOrient.x != 0.0 || uOrient.z < 0.0 || uOrient.w < 0.0) {
+    vec2 oc = uCrop.xy + uCrop.zw * 0.5;
+    vec2 od = (U - oc) / uCrop.zw * uImgPx * uOrient.zw;
+    float ocs = cos(uOrient.x), osn = sin(uOrient.x);
+    od = vec2(ocs * od.x - osn * od.y, osn * od.x + ocs * od.y) / uOrient.y;
+    U = oc + od / uImgPx * uCrop.zw;
+  }
+  return U;
+}
+
 void main() {
   // Frame: the picture sits inside a border, cropped to the border's window
   vec2 q = (vUv - uCrop.xy) / uCrop.zw;
@@ -345,16 +359,17 @@ void main() {
     inside = dc <= 0.0;
     U = uCrop.xy + (uFrameSrc.xy + clamp(Q, 0.0, 1.0) * uFrameSrc.zw) * uCrop.zw;
   }
-  // Straighten and flip about the crop centre, in output pixels so the angle is true on any aspect
-  if (uOrient.x != 0.0 || uOrient.z < 0.0 || uOrient.w < 0.0) {
-    vec2 oc = uCrop.xy + uCrop.zw * 0.5;
-    vec2 od = (U - oc) / uCrop.zw * uImgPx * uOrient.zw;
-    float ocs = cos(uOrient.x), osn = sin(uOrient.x);
-    od = vec2(ocs * od.x - osn * od.y, osn * od.x + ocs * od.y) / uOrient.y;
-    U = oc + od / uImgPx * uCrop.zw;
+  vec2 still = U;
+  float tapeL = 0.0;
+  if (uTape > 0.0) {
+    // Tape: the picture is a stack of lines, each slipped sideways a little
+    tapeL = floor(Q.y * uTapeN);
+    vec2 span = uCrop.zw * (uFrame > 0.5 ? uFrameSrc.zw : vec2(1.0));
+    U += vec2(tapeShift(Q.y), (tapeL + 0.5) / uTapeN - Q.y) * span;
   }
+  U = orientUv(U); still = orientUv(still);
   vec2 uv = U + uWeave;
-  vec3 srcLin = toLin(sampleSrc(uv));
+  vec3 srcLin = toLin(uTape > 0.0 ? tapeSignal(uv, tapeL) : sampleSrc(uv));
 
   // Resolution: lens + emulsion MTF (and the user's softness), in linear light.
   // One ring of samples feeds MTF, irradiation (light spreading in the emulsion)
@@ -601,6 +616,8 @@ void main() {
     c = clamp(c + uNoise * (0.05 * nl + 0.035 * nc) * (1.0 - 0.7 * ll), 0.0, 1.0);
   }
 
+  if (uTape > 0.0 && inside) c = tapePlayback(c, Q);
+
   // Date stamp: orange LED digits printed into the corner
   if (uStamp > 0.5) {
     vec2 P = Q * uImgPx * uFrameRect.zw;                 // picture pixels
@@ -630,7 +647,7 @@ void main() {
   if ((uSplit >= 0.0 || uBefore > 0.0) && inside) {
     float b = uBefore;
     if (uSplit >= 0.0 && (q.x - uSplit) * uImgPx.x + (q.y - 0.5) * uImgPx.y * uSplitTan < 0.0) b = 1.0;
-    if (b > 0.0) c = mix(c, clamp(srcTex(U).rgb, 0.0, 1.0), b);
+    if (b > 0.0) c = mix(c, clamp(srcTex(still).rgb, 0.0, 1.0), b);
   }
 
   // Skin mask overlay (Develop only): the picture greyed, skin tinted pink
@@ -666,6 +683,8 @@ export interface RenderState extends Partial<TextureState> {
    * leak comes in from, use this. Defaults to seed (photos).
    */
   clipSeed?: number;
+  /** Lines of video tape down the picture; thumbnails use fewer so the lines still show. */
+  tapeLines?: number;
   /** Kept for callers; texture is now sized as a fraction of the frame. */
   outScale?: number;
   /** Cheaper scatter while the user is dragging a slider. */
@@ -719,6 +738,8 @@ export class LabRenderer {
   private black: WebGLTexture;
   private noiseTex: WebGLTexture;
   private headTex: WebGLTexture;
+  private tapeTex: WebGLTexture;
+  private tapeKey = "";
   private headSize = 0;
   private grainNorm = 1;
 
@@ -751,7 +772,7 @@ export class LabRenderer {
       "uDevGamma", "uDevBlack", "uDevWhite", "uDevSat", "uDevWb",
       "uMistTex", "uGlowTex", "uSmearTex", "uCornerSoft", "uDist", "uFalloff", "uFlare", "uMist", "uGlow", "uSmear", "uNoise", "uFlash",
       "uFrame", "uFrameR", "uFrameRect", "uFrameSrc", "uImgPx", "uStamp", "uStampN", "uStampH", "uStampD", "uStampAt", "uSplit", "uSplitTan", "uBefore",
-      "uSrcLut", "uSkinTex", "uSrcLutSize", "uSkin", "uOut", "uSrc", "uSkinProtect", "uSkinBal", "uSkinRange", "uSkinShow", "uSkinDeep", "uSkinDeepRef"];
+      "uSrcLut", "uSkinTex", "uSrcLutSize", "uSkin", "uOut", "uSrc", "uSkinProtect", "uSkinBal", "uSkinRange", "uSkinShow", "uSkinDeep", "uSkinDeepRef", ...TAPE_UNIFORMS];
     for (const n of names) this.loc[n] = gl.getUniformLocation(this.prog, n);
     for (const n of ["uImage", "uStep", "uMode", "uSrc", "uOut"]) this.locSrc[n] = gl.getUniformLocation(this.progSrc, n);
     for (const n of ["uTex", "uDir", "uSigma"]) this.locBlur[n] = gl.getUniformLocation(this.progBlur, n);
@@ -767,11 +788,32 @@ export class LabRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.black);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
     this.noiseTex = makeNoiseTexture(gl);
+    this.tapeTex = gl.createTexture()!;
     this.headTex = gl.createTexture()!;
     this.upload3d(this.headTex, 13, new Float32Array(24), 2);
     // The source LUT sampler always needs a 3D texture bound, even with skin off
     this.srcLutTex = gl.createTexture()!;
     this.upload3d(this.srcLutTex, 8, new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1]), 2);
+  }
+
+  /** Tape settings and the recorder's on-screen text (redrawn only when it changes). */
+  private bindTape(s: RenderState, w: number, h: number) {
+    const gl = this.gl, L = this.loc, text = s.tapeText ?? "none", on = (s.tape ?? 0) > 0;
+    gl.uniform1f(L.uTape, s.tape ?? 0);
+    gl.uniform1f(L.uTapeN, s.tapeLines ?? tapeLines(w, h));
+    gl.uniform1f(L.uTapeW, s.crop[2]);
+    gl.uniform1f(L.uTapeText, on && text !== "none" ? 1 : 0);
+    gl.uniform1i(L.uTapeTex, 14);
+    gl.activeTexture(gl.TEXTURE14);
+    if (!on || text === "none") { gl.bindTexture(gl.TEXTURE_2D, this.black); return; }
+    gl.bindTexture(gl.TEXTURE_2D, this.tapeTex);
+    const key = `${text}|${s.stampDate ?? ""}|${(w / h).toFixed(3)}`;
+    if (key === this.tapeKey) return;
+    this.tapeKey = key;
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawTapeText(text, s.stampDate ?? "", w, h));
+    for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR);
+    for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
   }
 
   private upload3d(tex: WebGLTexture, unit: number, data: Float32Array, size: number) {
@@ -1319,6 +1361,7 @@ export class LabRenderer {
     gl.uniform1f(L.uFrameR, fr.radius);
     gl.uniform4fv(L.uFrameRect, fr.rect);
     gl.uniform4fv(L.uFrameSrc, fr.src);
+    this.bindTape(s, outW * fr.rect[2], outH * fr.rect[3]);
     const digits = stampDigits(s.stampDate);
     gl.uniform1f(L.uStamp, s.dateStamp ? 1 : 0);
     gl.uniform1f(L.uStampN, digits.length);
@@ -1411,7 +1454,8 @@ export function tileSourceRect(s: RenderState, imgW: number, imgH: number, outW:
   // Chromatic aberration moves red and blue by up to k * (half the crop's diagonal); weave by its amplitude
   const aber = (s.aberration ?? 0) * 0.0025 * 0.75 * longEdge;
   const weave = (s.weave ?? 0) * 0.0009 * longEdge;
-  const m = R + aber + weave + 2;
+  const tape = (s.tape ?? 0) * TAPE_REACH * imgW * c[2];
+  const m = R + aber + weave + tape + 2;
   return [Math.floor(x0 - m), Math.floor(y0 - m), Math.ceil(x1 + m), Math.ceil(y1 + m)];
 }
 

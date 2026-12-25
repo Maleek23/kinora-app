@@ -10,8 +10,9 @@ import { ensureFilmTable } from "./colorworker";
 import { exportPhoto, DEFAULT_PHOTO_CHOICE } from "./photoexport";
 import { frameSeed, textureState } from "./texture";
 import { encodeRecipe, canEncode } from "./recipecode";
+import { effectPixels, showsEffects } from "./effectthumb";
 import { composeTemplate, type Img, type Template } from "./templates";
-import { crushLut, dimPixels, drawVideoFrame, encodePhotoVideo, makeLowLight, posterTime, type TemplateResult, type VideoPictures } from "./templatevideo";
+import { crushLut, dimPixels, drawVideoFrame, encodePhotoVideo, makeClips, posterTime, type TemplateResult, type VideoPictures } from "./templatevideo";
 import { applyLut, decodeImage } from "@/components/lut/lookPreview";
 import type { GalleryItem } from "./gallery";
 
@@ -25,7 +26,8 @@ function paramsFor(photo: TemplatePhoto, lookId: string): LabParams {
   const own: Partial<LabParams> = {};
   for (const k of PHOTO_KEYS) if (photo.params && photo.params[k as keyof LabParams] !== undefined) (own as Record<string, unknown>)[k] = photo.params[k as keyof LabParams];
   if (!photo.params && /image\/(jpe?g|heic|heif)/.test(photo.blob.type)) own.unbake = 0.5; // phone files: ease the phone's processing
-  return { ...DEFAULT_PARAMS, ...own, ...pickLook(DEFAULT_PARAMS, lookId), look: lookId } as LabParams;
+  // On-screen tape text belongs to a whole frame; a template crops photos into cells
+  return { ...DEFAULT_PARAMS, ...own, ...pickLook(DEFAULT_PARAMS, lookId), look: lookId, tapeText: "none" } as LabParams;
 }
 
 async function toBitmap(blob: Blob): Promise<ImageBitmap> {
@@ -59,7 +61,7 @@ export async function originalPhoto(photo: TemplatePhoto): Promise<HTMLCanvasEle
 /** Make the template from the person's photos or clips: a JPEG, or an MP4/WebM. `say` gets a line for the button. */
 export async function makeTemplate(t: Template, lookId: string, photos: TemplatePhoto[], caption: string | undefined, say: (line: string) => void, signal?: AbortSignal): Promise<TemplateResult> {
   const pct = (what: string) => (f: number) => say(`${what} ${Math.round(f * 100)}%`);
-  if (t.clips) { say("Reading your clips…"); return makeLowLight(photos.map(p => p.blob), lookId, pct("Making the video"), signal); }
+  if (t.clips) { say("Reading your clips…"); return makeClips(t, photos.map(p => p.blob), lookId, pct("Making the video"), signal); }
   const graded: ImageBitmap[] = [];
   for (let i = 0; i < photos.length; i++) {
     if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
@@ -97,13 +99,27 @@ function imageDataCanvas(img: ImageData): HTMLCanvasElement {
   return c;
 }
 
-/** The template's samples in the look (colour only) and untouched, small. */
+/** The middle of a picture at another shape. */
+function coverPixels(img: ImageData, aspect: number): ImageData {
+  const w = Math.round(Math.min(img.width, img.height * aspect)), h = Math.round(Math.min(img.height, img.width / aspect));
+  return imageDataCanvas(img).getContext("2d")!.getImageData(Math.round((img.width - w) / 2), Math.round((img.height - h) / 2), w, h);
+}
+
+/** The template's samples in the look (colour, plus tape and flash) and untouched, small. */
 export async function previewPictures(t: Template, lookId: string): Promise<VideoPictures> {
   const base = await previewLut(lookId);
+  const p = { ...DEFAULT_PARAMS, ...pickLook(DEFAULT_PARAMS, lookId), look: lookId, frame: "none", dateStamp: false } as LabParams;
   const lut = t.layout === "lowLight" ? { ...base, data: crushLut(base.data) } : base;
   const imgs = await Promise.all(t.samples.slice(0, t.photos[1]).map(s => decodeImage(s, 720)));
   if (t.layout === "lowLight") imgs.forEach(i => dimPixels(i.data));
-  return { graded: imgs.map(i => imageDataCanvas(applyLut(i, lut))), originals: imgs.map(imageDataCanvas) };
+  const graded: HTMLCanvasElement[] = [];
+  for (const i of imgs) {
+    if (!showsEffects(p)) { graded.push(imageDataCanvas(applyLut(i, lut))); continue; }
+    // Clips fill the frame, so their preview is cropped first and keeps the recorder's text
+    const from = t.clips ? coverPixels(i, t.size.w / t.size.h) : i;
+    graded.push(imageDataCanvas(new ImageData(await effectPixels(from, t.clips ? p : { ...p, tapeText: "none" }, null, undefined, lut.data), from.width, from.height)));
+  }
+  return { graded, originals: imgs.map(imageDataCanvas) };
 }
 
 /** A small still of the template on its sample photos (a video's most telling frame). */
