@@ -113,12 +113,12 @@ export function tapeDate(iso?: string): string {
 /** Can the character set write this line? */
 export const tapeCanWrite = (s: string) => [...s].every(ch => ch in GLYPHS);
 
-/** The on-screen text for a w x h picture, on a transparent canvas. */
-export function drawTapeText(kind: TapeText, date: string, w: number, h: number): HTMLCanvasElement {
+/** The on-screen text for a w x h picture, on a transparent canvas. `scale` enlarges it for thumbnails. */
+export function drawTapeText(kind: TapeText, date: string, w: number, h: number, scale = 1): HTMLCanvasElement {
   const k = 1280 / Math.max(w, h), W = Math.max(2, Math.round(w * k)), H = Math.max(2, Math.round(h * k));
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d")!; g.fillStyle = "#F4F6F2";
-  const px = Math.min(W, H) * 0.0056, py = px * 1.18; // a character's dot
+  const px = Math.min(W, H) * 0.0056 * scale, py = px * 1.18; // a character's dot
   const line = (s: string, x: number, y: number) => {
     [...s].forEach((ch, i) => (GLYPHS[ch] ?? GLYPHS[" "]).forEach((row, r) => {
       for (let b = 0; b < 5; b++) if (row & (16 >> b)) g.fillRect(x + (i * 6 + b) * px, y + r * py, px + 0.4, py + 0.4);

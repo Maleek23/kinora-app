@@ -61,13 +61,14 @@ export default function LibraryHub() {
   const i = SECS.findIndex(([k]) => k === sec);
   return (
     <div className="dk-hub lib" data-testid="library-hub">
-      <div className="dk-seg dk-glass lib-seg" role="tablist" aria-label="Library sections"
+      <div className="dk-seg dk-glass lib-seg" role="tablist" aria-label="Library sections" style={{ "--n": SECS.length, "--i": i } as React.CSSProperties}
         onKeyDown={(e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
           e.preventDefault();
           const n = SECS[(i + (e.key === "ArrowRight" ? 1 : SECS.length - 1)) % SECS.length][0];
           setSec(n); requestAnimationFrame(() => document.getElementById(`lib-tab-${n}`)?.focus());
         }}>
+        <span className="dk-seg-i" aria-hidden="true" />
         {SECS.map(([k, l]) => (
           <button key={k} id={`lib-tab-${k}`} type="button" role="tab" aria-selected={k === sec} aria-controls="lib-panel"
             tabIndex={k === sec ? 0 : -1} onClick={() => setSec(k)} data-testid={`library-tab-${k}`}>{l}</button>

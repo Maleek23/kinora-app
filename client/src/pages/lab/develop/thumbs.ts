@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CustomLut, LabParams } from "@/lib/lab/pipeline";
 import { lookPixelsAsync } from "@/lib/lab/colorworker";
-import { effectPixels, showsEffects } from "@/lib/lab/effectthumb";
+import { effectPixels, showsEffects, withLookEffects } from "@/lib/lab/effectthumb";
 
 /** A small copy of a photo or video frame (RGBA, sRGB). */
 export type SourcePixels = { data: Uint8ClampedArray; width: number; height: number };
@@ -44,7 +44,8 @@ export function useLookThumbs(src: SourcePixels | null, jobs: ThumbJob[]): Recor
       for (const job of queue) {
         if (ctl.signal.aborted) return;
         try {
-          const px = showsEffects(job.params) ? await effectPixels(src, job.params, job.custom, ctl.signal) : await lookPixelsAsync(src, job.params, job.custom, g, ctl.signal);
+          const full = withLookEffects(job.params);
+          const px = showsEffects(full) ? await effectPixels(src, full, job.custom, ctl.signal) : await lookPixelsAsync(src, job.params, job.custom, g, ctl.signal);
           if (ctl.signal.aborted) return;
           ctx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer), src.width, src.height), 0, 0);
           const url = canvas.toDataURL("image/jpeg", big ? 0.92 : 0.82);

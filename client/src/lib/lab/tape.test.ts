@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LOOKS, pickLook, DEFAULT_PARAMS } from "./pipeline";
 import { decodeRecipe, encodeRecipe } from "./recipecode";
-import { showsEffects } from "./effectthumb";
+import { showsEffects, withLookEffects } from "./effectthumb";
 import { textureState } from "./texture";
 import { tapeCanWrite, tapeDate, tapeLines } from "./tape";
 
@@ -35,4 +35,11 @@ test("a recipe code carries the tape", () => {
 
 test("every template and mood still names real looks", () => {
   for (const id of ["style-vhs", "style-hi8", "style-dv"]) assert.ok(LOOKS.some(l => l.id === id), id);
+});
+
+test("a preview that only names the look still shows its effects, unless they were turned off", () => {
+  assert.ok(showsEffects(withLookEffects({ ...DEFAULT_PARAMS, look: "style-vhs" })));
+  assert.ok(showsEffects(withLookEffects({ ...DEFAULT_PARAMS, look: "body-pocket-ccd" })));
+  assert.ok(!showsEffects(withLookEffects({ ...DEFAULT_PARAMS, look: "style-vhs", tape: 0 })));
+  assert.ok(!showsEffects(withLookEffects({ ...DEFAULT_PARAMS, look: "film-p400" })));
 });

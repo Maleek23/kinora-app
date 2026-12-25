@@ -685,6 +685,8 @@ export interface RenderState extends Partial<TextureState> {
   clipSeed?: number;
   /** Lines of video tape down the picture; thumbnails use fewer so the lines still show. */
   tapeLines?: number;
+  /** Enlarges the on-screen text, for thumbnails. */
+  tapeTextScale?: number;
   /** Kept for callers; texture is now sized as a fraction of the frame. */
   outScale?: number;
   /** Cheaper scatter while the user is dragging a slider. */
@@ -807,11 +809,11 @@ export class LabRenderer {
     gl.activeTexture(gl.TEXTURE14);
     if (!on || text === "none") { gl.bindTexture(gl.TEXTURE_2D, this.black); return; }
     gl.bindTexture(gl.TEXTURE_2D, this.tapeTex);
-    const key = `${text}|${s.stampDate ?? ""}|${(w / h).toFixed(3)}`;
+    const key = `${text}|${s.stampDate ?? ""}|${(w / h).toFixed(3)}|${s.tapeTextScale ?? 1}`;
     if (key === this.tapeKey) return;
     this.tapeKey = key;
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawTapeText(text, s.stampDate ?? "", w, h));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawTapeText(text, s.stampDate ?? "", w, h, s.tapeTextScale));
     for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR);
     for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
   }
