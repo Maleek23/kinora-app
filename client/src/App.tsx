@@ -9,7 +9,7 @@ import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { startStoreSync } from "@/lib/native/store";
 import { useLookSync } from "@/lib/lab/sync";
 import { NavBar } from "@/components/layout/NavBar";
-import { AppRoute, ShellRoute } from "@/lib/protected-route";
+import { AppRoute, ShellRoute, Spinner } from "@/lib/protected-route";
 import { AppShell } from "@/components/layout/AppShell";
 import { TourHost } from "@/components/motion/Tour";
 import { flagOn } from "@/lib/flags";
@@ -19,7 +19,7 @@ import GuessPage from "@/pages/play/GuessPage";
 import { TabBar } from "@/components/shell/TabBar";
 import { NAV } from "@/components/layout/nav-items";
 import { isAppRoute, isPublicAppRoute } from "@/lib/app-routes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CinemaBackground } from "@/components/visual/CinemaBackground";
 import { ColorParticles3D } from "@/components/visual/ColorParticles3D";
 import DarkroomHome from "@/pages/user/DarkroomHome";
@@ -193,7 +193,7 @@ function Router() {
           <Redirect to="/guides?tab=learn" replace />
         </Route>
         <Route path="/library">
-          {() => <AppShell title="Library" description="Your photos, looks and exports"><LibraryHub /></AppShell>}
+          {() => <AppShell title="Library" description="Your photos, rolls, trips and exports"><LibraryHub /></AppShell>}
         </Route>
         <Route path="/rolls/join/:code">
           {(params: { code: string }) => <RollJoin code={params.code} />}
@@ -306,15 +306,18 @@ function HomeRoute() {
   const { user, isLoading } = useAuth();
   const [, navigate] = useLocation();
   const done = useOnboarded();
-  if (isLoading) return null;
+  if (!done && isLoading) return <Spinner />;
   if (user || done) return <AppShell title="Home" description="Your photos, looks and LUTs"><DarkroomHome /></AppShell>;
   return <DarkroomLanding onStart={() => navigate("/start?s=stepper&step=1")} onOpenApp={() => writeFirstRun({ done: true })} />;
 }
 
 function LabRoute() {
   const { user, isLoading } = useAuth();
-  if (isLoading) return null;
-  if (!user) return <Lab />;
+  // Decided once per visit: a late sign-in answer must not restart the editor mid-edit
+  const shell = useRef<boolean | null>(null);
+  if (shell.current === null && !isLoading) shell.current = !!user;
+  if (shell.current === null) return <Spinner />;
+  if (!shell.current) return <Lab />;
   return (
     <AppShell title={NAV.develop.label} description={NAV.develop.hint} flush>
       <Lab inShell />

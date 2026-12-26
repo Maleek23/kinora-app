@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { lookOnly, type CustomLut, type LabParams } from "./pipeline";
 import type { SourceInfo } from "./meta";
 import { rollHidden, type LabRoll } from "./shoot";
+import { sharedDb } from "./idb";
 
 export interface GalleryItem {
   id: string;
@@ -29,36 +30,24 @@ export interface GalleryItem {
 
 const DB = "chroma-lab", STORE = "photos", EDITS = "edits", LOOKS = "looks", ROLLS = "rolls";
 
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 4);
-    req.onupgradeneeded = () => {
-      // Media and edits live in separate stores, so saving a slider change never rewrites the photo or video
-      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: "id" });
-      if (!req.result.objectStoreNames.contains(EDITS)) req.result.createObjectStore(EDITS, { keyPath: "id" });
-      if (!req.result.objectStoreNames.contains(LOOKS)) req.result.createObjectStore(LOOKS, { keyPath: "id" });
-      // Rolls at the lab (ラボ時間): when each roll was finished and when it's ready
-      if (!req.result.objectStoreNames.contains(ROLLS)) req.result.createObjectStore(ROLLS, { keyPath: "id" });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+const db = sharedDb(DB, 4, d => {
+  // Media and edits live in separate stores, so saving a slider change never rewrites the photo or video.
+  // ROLLS: rolls at the lab (ラボ時間), when each roll was finished and when it's ready
+  for (const name of [STORE, EDITS, LOOKS, ROLLS]) if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, { keyPath: "id" });
+});
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const req = fn(db.transaction(store, mode).objectStore(store));
+const tx = <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> =>
+  db.use(d => new Promise<T>((resolve, reject) => {
+    const t = d.transaction(store, mode), req = fn(t.objectStore(store));
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
-  });
-}
+    t.onabort = () => reject(t.error ?? new Error("The save was interrupted."));
+  }));
 
 /** Read and conditionally rewrite one look in a single transaction, so a local edit and a sync can't overwrite each other. */
 async function txUpdate(id: string, update: (current: SavedLook | undefined) => SavedLook | null): Promise<SavedLook | null> {
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const t = db.transaction(LOOKS, "readwrite");
+  return db.use(d => new Promise((resolve, reject) => {
+    const t = d.transaction(LOOKS, "readwrite");
     const s = t.objectStore(LOOKS);
     const req = s.get(id);
     let result: SavedLook | null = null;
@@ -71,7 +60,7 @@ async function txUpdate(id: string, update: (current: SavedLook | undefined) => 
     t.oncomplete = () => resolve(result);
     t.onerror = () => reject(t.error ?? new Error("Could not update the look."));
     t.onabort = () => reject(t.error ?? new Error("Could not update the look."));
-  });
+  }));
 }
 
 /** The local look shelf changed: pages showing looks should read it again. */
@@ -312,9 +301,8 @@ export const library = {
   /** Attach this device's anonymous looks to the account before the first sync. */
   async claim(ownerId: number): Promise<number> {
     try {
-      const db = await open();
-      return await new Promise((resolve, reject) => {
-        const t = db.transaction(LOOKS, "readwrite");
+      return await db.use(d => new Promise<number>((resolve, reject) => {
+        const t = d.transaction(LOOKS, "readwrite");
         const s = t.objectStore(LOOKS);
         const req = s.getAll();
         let count = 0;
@@ -338,7 +326,7 @@ export const library = {
         t.oncomplete = () => resolve(count);
         t.onerror = () => reject(t.error ?? new Error("Could not claim looks."));
         t.onabort = () => reject(t.error ?? new Error("Could not claim looks."));
-      });
+      }));
     } catch { return 0; }
   },
   /** Tell pages to read the shelf again after a sync batch (one notification, not one per row). */

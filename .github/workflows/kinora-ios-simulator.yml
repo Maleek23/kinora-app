@@ -134,12 +134,14 @@ jobs:
           test -f ios/App/App/public/index.html || { echo "::error::Web assets did not land in ios/App/App/public"; exit 1; }
           echo -e "Web build + cap sync\tpass" >> "$OUT/results.tsv"
 
-      - name: Restore Swift packages and DerivedData
+      # Only the downloaded packages. Compiled modules break when GitHub updates
+      # Xcode on its machines ("has been modified since the module file was built").
+      - name: Restore Swift packages
         uses: actions/cache@v4
         with:
-          path: ${{ github.workspace }}/.derived-data
-          key: kinora-sim-dd-${{ runner.os }}-${{ hashFiles('**/ios/App/App.xcodeproj/project.pbxproj', '**/ios/App/CapApp-SPM/Package.swift', '**/ios/App/App/*.swift') }}
-          restore-keys: kinora-sim-dd-${{ runner.os }}-
+          path: ${{ github.workspace }}/.derived-data/SourcePackages
+          key: kinora-sim-spm-${{ runner.os }}-${{ hashFiles('**/ios/App/App.xcodeproj/project.pbxproj', '**/ios/App/CapApp-SPM/Package.swift', '**/ios/App/App/*.swift') }}
+          restore-keys: kinora-sim-spm-${{ runner.os }}-
 
       - name: Build for the simulator (no signing)
         id: build
@@ -315,3 +317,12 @@ jobs:
             simulator-output/results.tsv
           retention-days: 14
           if-no-files-found: warn
+
+      # The walkthrough step keeps going so everything above still uploads;
+      # this is what turns the check red when one of its flows failed.
+      - name: Every walkthrough step passed
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          if [ "${{ steps.walk.outcome }}" != success ]; then
+            echo "::error::Walkthrough: $(grep -E 'Maestro: .*fail' "$OUT/results.tsv" | cut -f1 | tr '\n' ' ')"; exit 1
+          fi

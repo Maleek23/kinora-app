@@ -345,16 +345,16 @@ body[data-focus-tool] .dk-tabbar { display: none; }
 }
 
 /* ---------- Coach marks (components/motion/Tour.tsx) ---------- */
-.dk-coach { position: fixed; inset: 0; z-index: 90; }
-.dk-coach-dim { position: absolute; inset: 0; }
+/* Only the card takes taps; everything else goes to the page underneath */
+.dk-coach { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
 .dk-coach-hole {
   position: fixed; pointer-events: none;
-  box-shadow: 0 0 0 2px var(--dk-amber), 0 0 0 9999px rgba(8, 5, 4, .66);
+  box-shadow: 0 0 0 2px var(--dk-amber), 0 0 0 9999px rgba(8, 5, 4, .5);
   transition: left .35s var(--dk-ease), top .35s var(--dk-ease), width .35s var(--dk-ease), height .35s var(--dk-ease), border-radius .35s;
 }
 .dk-coach-hole::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; border: 2px solid var(--dk-amber); animation: dk-coach-pulse 1.6s ease-out infinite; }
 @keyframes dk-coach-pulse { 0% { opacity: .9; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.18); } }
-.dk-coach-card { position: fixed; border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 6px; color: var(--dk-ink); animation: dk-coach-in .3s var(--dk-ease) both; }
+.dk-coach-card { position: fixed; pointer-events: auto; border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 6px; color: var(--dk-ink); animation: dk-coach-in .3s var(--dk-ease) both; }
 @keyframes dk-coach-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 .dk-coach-card > b { font-size: 22px; font-weight: 400; line-height: 1.05; }
 .dk-coach-card > p:not(.dk-eyebrow-c) { font-size: 12.5px; line-height: 1.45; color: var(--dk-ink-2); }

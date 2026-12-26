@@ -1,11 +1,13 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useLocation } from "wouter";
 import * as Dialog from "@radix-ui/react-dialog";
 import { IconClose } from "./icons";
 
 /**
  * The Darkroom sheet: slides up from the bottom on phones, and shows as a
  * centred card on tablets and desktops (see .dk-sheet in darkroom.css).
- * Radix handles focus, Escape and the scrim tap.
+ * Radix handles focus, Escape and the scrim tap. Going to another screen (or
+ * swiping back) closes it: left open, it locked the page it landed on.
  */
 export function KSheet({
   open,
@@ -24,6 +26,13 @@ export function KSheet({
   children: ReactNode;
   testId?: string;
 }) {
+  const [location] = useLocation();
+  const at = useRef(location);
+  useEffect(() => {
+    if (at.current === location) return;
+    at.current = location;
+    if (open) onOpenChange(false);
+  }, [location]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>

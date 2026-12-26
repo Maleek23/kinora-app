@@ -15,7 +15,8 @@ const exportButton = () => document.querySelector<HTMLButtonElement>('[data-test
  * Activation step 2: when a look first goes on a photo in Develop, the develop
  * reveal plays; as it ends, a small card says "now export it" and opens the
  * editor's Export sheet. Once per browser, never after an export, and it goes
- * away by itself on export or with the close button. Mounted once in App and
+ * away on export, with the next tap elsewhere, or after a few seconds. It sits
+ * under the top bar, so it never covers the looks or the Export screen. Mounted once in App and
  * driven by lib/onboarding's events, so the Lab needs no changes for it.
  */
 export function ExportNudge() {
@@ -31,7 +32,7 @@ export function ExportNudge() {
       window.clearTimeout(timer);
       // Wait for the develop reveal to finish before speaking up.
       timer = window.setTimeout(() => {
-        if (seen() || exportedBefore() || !exportButton()) return;
+        if (seen() || exportedBefore() || !exportButton() || document.querySelector('[role="dialog"]')) return;
         markSeen();
         setShow(true);
         track("export_prompt_view", { once: true });
@@ -40,13 +41,21 @@ export function ExportNudge() {
     window.addEventListener("kinora:step", onStep);
     return () => { window.removeEventListener("kinora:step", onStep); window.clearTimeout(timer); };
   }, []);
+  useEffect(() => {
+    if (!show) return;
+    const off = () => setShow(false);
+    const t = window.setTimeout(off, 8000);
+    const tap = (e: PointerEvent) => { if (!(e.target as Element).closest?.('[data-testid="export-nudge"]')) off(); };
+    window.addEventListener("pointerdown", tap, true);
+    return () => { window.clearTimeout(t); window.removeEventListener("pointerdown", tap, true); };
+  }, [show]);
   // Leaving Develop closes it.
   useEffect(() => { if (!location.startsWith("/lab")) setShow(false); }, [location]);
 
   if (!show) return null;
   return (
     <div role="status" data-testid="export-nudge"
-      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)_+_96px)] z-[60] mx-auto flex max-w-md items-center gap-3 rounded-2xl border px-4 py-3 shadow-lg"
+      className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)_+_72px)] z-[60] mx-auto flex max-w-md items-center gap-3 rounded-2xl border px-4 py-3 shadow-lg"
       style={{ background: "var(--dr-raised, hsl(var(--card)))", borderColor: "var(--dr-line, hsl(var(--border)))", color: "var(--dr-fg, inherit)" }}>
       <span className="min-w-0 flex-1 text-sm">
         <b className="block font-medium">Developed. Now export it.</b>
