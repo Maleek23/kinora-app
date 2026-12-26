@@ -7,12 +7,11 @@ appId: app.kinora.camera
 ---
 - runFlow: common/open-home.yaml
 - tapOn: "Looks"
-# A specific look card: plain "Open .*" also matches the Looks page's file import
-- scrollUntilVisible:
-    element: "Open K-1.*"
-    direction: DOWN
+# The Looks tab opens on the mood shelves; Night Cine is the first look on the first shelf
+- extendedWaitUntil:
+    visible: "N-500T.*"
     timeout: 30000
-- tapOn: "Open K-1.*"
+- tapOn: "N-500T.*"
 - extendedWaitUntil:
     visible: "Use this look"
     timeout: 30000

@@ -317,3 +317,12 @@ jobs:
             simulator-output/results.tsv
           retention-days: 14
           if-no-files-found: warn
+
+      # The walkthrough step keeps going so everything above still uploads;
+      # this is what turns the check red when one of its flows failed.
+      - name: Every walkthrough step passed
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          if [ "${{ steps.walk.outcome }}" != success ]; then
+            echo "::error::Walkthrough: $(grep -E 'Maestro: .*fail' "$OUT/results.tsv" | cut -f1 | tr '\n' ' ')"; exit 1
+          fi

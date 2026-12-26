@@ -2,10 +2,15 @@
 appId: app.kinora.camera
 ---
 - runFlow: common/open-home.yaml
-- scrollUntilVisible:
-    element: "Compare looks.*"
-    direction: DOWN
-    timeout: 20000
+# Compare is in the Looks tab's … menu
+- tapOn: "Looks"
+- extendedWaitUntil:
+    visible: "More: compare.*"
+    timeout: 30000
+- tapOn: "More: compare.*"
+- extendedWaitUntil:
+    visible: "Compare looks.*"
+    timeout: 10000
 - tapOn: "Compare looks.*"
 - extendedWaitUntil:
     visible: "Compare looks"
