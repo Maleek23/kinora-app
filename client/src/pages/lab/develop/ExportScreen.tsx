@@ -7,7 +7,9 @@ import { ExportPaywall } from "@/components/shop/ExportPaywall";
 import { isGate, lutsUsed } from "@/lib/exportGate";
 import { EDITOR_TARGETS } from "@shared/resolve-workflows";
 import { cropRect, type CustomLut, type LabParams } from "@/lib/lab/pipeline";
-import { exportSize, loadPhotoChoice, savePhotoChoice, type PhotoChoice, type SizeId } from "@/lib/lab/photoexport";
+import { exportSize, isIOS, loadPhotoChoice, oversizeWarning, savePhotoChoice, type PhotoChoice, type SizeId } from "@/lib/lab/photoexport";
+import { deliveryStatusText, deliveryVerified, type FinishedDelivery } from "@/lib/lab/deliver";
+import { isNativeApp } from "@/lib/native/platform";
 import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexport";
 import { type SourcePixels } from "./thumbs";
 import { TARGETS, jobFor, lutBytes, type LutFormat, type Target } from "./exportTargets";
@@ -36,7 +38,7 @@ export function ExportScreen({
   thumbSrc: SourcePixels | null;
   onLut: (size: number, format: LutFormat) => Promise<string | void> | void;
   onLog: (spaceId: string, size: number, onProgress: (f: number) => void, project: ResolveProject) => Promise<string | void> | void;
-  onFinished: (onProgress: (f: number) => void, o?: { fit?: boolean }) => Promise<string | void> | void;
+  onFinished: (onProgress: (f: number) => void, o?: { fit?: boolean }) => Promise<string | FinishedDelivery | void> | void;
   onMore: () => void;
   onClose: () => void;
   /** Open the look card (before/after with a link that opens this look) to share. */
@@ -61,7 +63,9 @@ export function ExportScreen({
   const [used, setUsed] = useState(() => lutsUsed());
   useEffect(() => { const on = () => setUsed(lutsUsed()); window.addEventListener("kinora:lut-quota", on); return () => window.removeEventListener("kinora:lut-quota", on); }, []);
   const [progress, setProgress] = useState(0);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  // verified: the file's arrival is confirmed (a native save or a completed
+  // share) — only then may the button claim "✓ Exported".
+  const [status, setStatus] = useState<{ ok: boolean; verified?: boolean; text: string } | null>(null);
   const [shake, setShake] = useState(0);
   const [flash, setFlash] = useState(0);
   const target = TARGETS[t];
@@ -70,6 +74,7 @@ export function ExportScreen({
   const [photo, setPhoto] = useState<PhotoChoice>(() => loadPhotoChoice());
   const setPhotoChoice = (p: Partial<PhotoChoice>) => setPhoto(c => { const n = { ...c, ...p }; savePhotoChoice(n); return n; });
   const outPx = fullSize.w ? exportSize(fullSize.w, fullSize.h, cropRect(params, fullSize.w, fullSize.h), photo.size) : null;
+  const photoWarning = !video && outPx ? oversizeWarning(photo, outPx.width, outPx.height) : null;
   const can65 = canUseGridSize(tier, 65);
   const lutFormat: LutFormat = target.id === "lightroom" ? "xmp" : target.log === true || (target.id === "resolve" && foot === "log") ? "cube" : format;
   const job = jobFor(target.id, foot, grid, lutFormat, logSpace);
@@ -94,12 +99,20 @@ export function ExportScreen({
   const run = async (free = false) => {
     setBusy(true); setStatus(null); setProgress(0); setGate(null);
     try {
-      let note: string | void;
+      let note: string | FinishedDelivery | void;
       if (job.kind === "finished") note = await onFinished(setProgress, { fit: free });
       else if (job.kind === "lut") note = free ? await onLut(job.format === "xmp" ? 32 : 33, job.format === "xmp" ? "xmp" : "cube") : await onLut(job.size, job.format);
       else note = await onLog(job.spaceId, job.size, setProgress, job.project);
-      setStatus({ ok: true, text: note ? `Saved: ${note}` : "Saved to your device." });
-      haptic([8, 50, 14]);
+      if (note && typeof note === "object") {
+        // A finished photo reports how it actually left the device; the verb
+        // (and the ✓) follow the verified outcome, never a blanket "Saved".
+        const ok = note.outcome !== "cancelled";
+        setStatus({ ok, verified: deliveryVerified(note.outcome), text: deliveryStatusText(note.outcome, note.stats, { ios: isIOS() }) });
+        if (ok) haptic([8, 50, 14]);
+      } else {
+        setStatus({ ok: true, verified: true, text: note ? `Saved: ${note}` : "Saved to your device." });
+        haptic([8, 50, 14]);
+      }
     } catch (e) {
       if (isGate(e)) { setGate(e.gate); haptic("select"); }
       else setStatus({ ok: false, text: (e as Error).message || "Export failed. Try again." });
@@ -200,11 +213,12 @@ export function ExportScreen({
             <Seg name="Photo format" value={["jpeg", "png", "tiff"].includes(photo.format) ? photo.format : "jpeg"} onChange={v => setPhotoChoice({ format: v as PhotoChoice["format"] })}
               options={[["jpeg", "JPEG"], ["png", "PNG"], ["tiff", "TIFF"]]} />
           </div>
+          {photoWarning && <p className="dk-fine">{photoWarning}</p>}
         </>}
 
         <button type="button" className={`dk-btn-amber dk-ex-go${busy ? " is-busy" : ""}`} onClick={() => run()} disabled={busy} data-testid="export-go"
           style={{ "--p": `${Math.round(progress * 100)}%` } as React.CSSProperties}>
-          {status?.ok && !busy ? <><Check aria-hidden /> Exported</> : buttonText}
+          {status?.ok && status.verified && !busy ? <><Check aria-hidden /> Exported</> : buttonText}
         </button>
         {status && <p className={`dk-ex-status${status.ok ? "" : " is-err"}`} role="status">{status.text}</p>}
         {finished && !busy && (
@@ -226,7 +240,11 @@ export function ExportScreen({
           More export options: file name, photo format and size, video quality, .3dl and HALD, .kinora file, before/after, recipe card
         </button>
         <p className="dk-fine" style={{ textAlign: "center" }}>
-          {finished ? "Full resolution with grain, halation and every texture setting. Nothing uploads: it saves to your device." : "A LUT carries colour only. Grain, halation and other texture stay in Kinora, or go on top in your editor."}
+          {finished
+            ? isNativeApp()
+              ? "Full resolution with grain, halation and every texture setting. Nothing uploads: it saves to your device."
+              : "Full resolution with grain, halation and every texture setting. Nothing uploads: Save opens the share sheet — tap Save Image to put it in Photos — or the file downloads instead."
+            : "A LUT carries colour only. Grain, halation and other texture stay in Kinora, or go on top in your editor."}
         </p>
       </div>
     </div>
@@ -330,7 +348,9 @@ function Guide({ target }: { target: Target }) {
       "Camera Raw / Photoshop: drop the .xmp into Camera Raw's Settings folder, or use Import Profiles in its Profile Browser.",
       "Find it under Profiles › Kinora. The Amount slider runs 0-200%.",
     ] : target.guide === "photo" ? [
-      "It saves to your device: Photos on iPhone, Downloads on a computer.",
+      isNativeApp()
+        ? "It saves to your device: Photos on iPhone, Downloads on a computer."
+        : "It leaves through the share sheet or a download: tap Save Image in the sheet to put it in Photos. A download lands in Files › Downloads on iPhone, or Downloads on a computer — a browser can't save straight to Photos.",
       "Exported photos keep grain, halation and every texture setting.",
     ] : editor ? editor.applySteps : [];
   const where = target.guide === "photo" || target.guide === "lightroom" ? null : editor?.lutFolder;

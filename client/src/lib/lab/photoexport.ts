@@ -65,7 +65,7 @@ export interface PhotoCaps {
   maxTexture: number;
 }
 
-const isIOS = () => typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+export const isIOS = () => typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 const isSafari = () => typeof navigator !== "undefined" && /Safari\//.test(navigator.userAgent) && !/Chrom(e|ium)|Edg\//.test(navigator.userAgent);
 
 /** iOS Safari won't make a canvas over 16.7 MP; desktop browsers allow far more, but each pixel costs 4 bytes. */
@@ -105,6 +105,21 @@ export function estimateBytes(c: PhotoChoice, w: number, h: number): number {
     : c.format === "png" ? (c.depth === 16 ? 4.5 : 1.2)
     : c.tiffDeflate ? (c.depth === 16 ? 4.5 : 1.25) : 3 * (c.depth / 8);
   return Math.round(px * bpp + 3000);
+}
+
+/** Above roughly this size a finished photo is worth a warning before it renders (~25 MB). */
+export const OVERSIZE_PHOTO_BYTES = 25_000_000;
+
+/**
+ * A one-line warning for the choices JPEG beats on size alone — full-size
+ * PNG/TIFF run to tens of MB, which makes share sheets slow and downloads
+ * easy to lose — or null when the choice is a reasonable size.
+ */
+export function oversizeWarning(c: PhotoChoice, w: number, h: number): string | null {
+  if (c.format !== "png" && c.format !== "tiff") return null;
+  const est = estimateBytes(c, w, h);
+  if (est <= OVERSIZE_PHOTO_BYTES) return null;
+  return `This ${FORMAT_INFO[c.format].label} will be about ${Math.round(est / 1e6)} MB — JPEG keeps the same pixels at a fraction of the size.`;
 }
 
 /** Output size for an estimate, from the source size and crop (no decode). */

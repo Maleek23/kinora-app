@@ -20,7 +20,8 @@ import { SafeThumb } from "@/components/lab/SafeThumb";
 import { copyEdit, pastePatch, readCopiedEdit } from "@/lib/lab/batch";
 import { histPath, readHistogram, type Histogram } from "@/lib/lab/histogram";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, maxEdgeFor, HDR_VIDEO_NOTE, type VideoChoice } from "@/lib/lab/video";
-import { FORMAT_INFO, exportPhoto, exportSize, fileSuffix, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
+import { FORMAT_INFO, exportPhoto, exportSize, fileSuffix, isIOS, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
+import { deliverFile, deliveryStatusText, type FinishedDelivery } from "@/lib/lab/deliver";
 import { useAuth } from "@/hooks/use-auth";
 import { TIER_CONFIG, lutGate, normalizeTier, photoGate, videoGate } from "@shared/tiers";
 import { ExportGateError, countLut, lutsUsed } from "@/lib/exportGate";
@@ -1109,12 +1110,22 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     }, choice);
     const info = FORMAT_INFO[choice.format];
     const file = new File([res.blob], `${base}${fileSuffix(choice)}.${res.ext}`, { type: info.mime });
-    const done = `${res.width} × ${res.height}, ${(res.blob.size / 1e6).toFixed(1)} MB`;
-    if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name }); return done; } catch { /* fall back to download */ }
-    }
-    await download(res.blob, file.name);
-    return done;
+    // The stats describe the render only; the delivery outcome says what
+    // actually happened to the file, so the UI never claims "Saved" for a
+    // dismissed share sheet or a download the user didn't ask for.
+    const stats = `${res.width} × ${res.height} · ${(res.blob.size / 1e6).toFixed(1)} MB`;
+    const outcome = await deliverFile({
+      canShare: () => !!navigator.canShare?.({ files: [file] }),
+      share: async () => { await navigator.share({ files: [file], title: name }); },
+      fallback: async () => {
+        // download() routes through the native save bridge when one is installed
+        const host = (window as unknown as { chromaLabSave?: HostSave }).chromaLabSave;
+        await download(res.blob, file.name);
+        return host ? "native-saved" : "downloaded";
+      },
+    });
+    const delivery: FinishedDelivery = { outcome, stats };
+    return delivery;
   };
 
   // Before/after export (the "Before / After" section of the export sheet)
@@ -2025,7 +2036,7 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
   onRecipe: (name: string) => void;
   srcFull: { w: number; h: number }; crop: [number, number, number, number];
   onKinora: (name: string) => Promise<unknown> | void;
-  onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts?: ExportOpts) => Promise<string | void> | void;
+  onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts?: ExportOpts) => Promise<string | FinishedDelivery | void> | void;
   onLogExport: (spaceId: string, size: number, name: string, onProgress?: (f: number) => void, project?: ResolveProject) => Promise<string | void> | void;
   onClose: () => void;
 }) {
@@ -2073,7 +2084,13 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
             onClick={async () => {
               setBusy(t.id); setStatus(null); setProgress(0);
               const label = t.id === "photo" ? photoLabel : t.label;
-              try { const note = await onExport(t, name, setProgress, { photo: photoChoice, video: videoChoice }); setStatus(note ? `${label} ready: ${note}.` : `${label} ready.`); }
+              try {
+                const note = await onExport(t, name, setProgress, { photo: photoChoice, video: videoChoice });
+                if (note && typeof note === "object") {
+                  // A finished photo reports its delivery outcome, not a blanket "ready"
+                  setStatus(note.outcome === "cancelled" ? `${label} not saved — export cancelled.` : `${label} ready: ${deliveryStatusText(note.outcome, note.stats, { ios: isIOS() })}.`);
+                } else setStatus(note ? `${label} ready: ${note}.` : `${label} ready.`);
+              }
               catch (e) { setStatus((e as Error).message || "Export failed. Try again."); }
               finally { setBusy(null); }
             }}
