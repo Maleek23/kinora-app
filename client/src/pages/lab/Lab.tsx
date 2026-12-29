@@ -34,7 +34,7 @@ import {
   filmTableReady, transform, write3dl, writeCube, type CustomLut, type DeviceProfile, type ExportTarget, type LabParams,
 } from "@/lib/lab/pipeline";
 import { LabRenderer } from "@/lib/lab/renderer";
-import { bakeLutAsync, ensureFilmTable } from "@/lib/lab/colorworker";
+import { bakeLutAsync, ensureFilmTable, ensureFilmTableBounded } from "@/lib/lab/colorworker";
 import { GAUGES, frameSeed, textureState, type Gauge } from "@/lib/lab/texture";
 import { RecipeSheet } from "@/pages/looks/RecipeSheet";
 import { RecipeCodeError, decodeRecipe, encodeRecipe, recipePatch } from "@/lib/lab/recipecode";
@@ -1053,8 +1053,10 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
 
   const exportFile = async (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts: ExportOpts = {}) => {
     const base = slug(name);
-    // The look's film table is built in the colour worker, not here (the bakes below reuse it)
-    await ensureFilmTable(eff); await ensureFilmTable(lookOnly(params));
+    // The look's film table is built in the colour worker, not here (the bakes below reuse it).
+    // Bounded: a worker that never answers must not hang the export — the bakes
+    // below build a missing table on this thread if the pre-warm didn't land.
+    await Promise.all([ensureFilmTableBounded(eff), ensureFilmTableBounded(lookOnly(params))]);
     if (t.id === "video") {
       // Free: up to the plan's length; 4K comes with Plus (fit = export at 1080p instead)
       const srcLong = Math.max(srcSize.w, srcSize.h);
@@ -1239,7 +1241,7 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
   // Export screen: the look's name is the file name; every LUT is baked here from this look
   const exportName = () => `${(params.look === "custom" ? custom?.title : LOOKS.find(l => l.id === params.look)?.name) ?? "Kinora"} look`;
   const exportLut = async (size: number, format: LutFormat) => {
-    await ensureFilmTable(lookOnly(params));
+    await ensureFilmTableBounded(lookOnly(params));
     // A Lightroom profile counts like a standard .cube (32 points sits inside the free 33 grid)
     lutCheck({ grid: format === "3dl" ? 17 : format === "xmp" ? 33 : size, format: format === "xmp" ? "cube" : format });
     if (freeLuts) countLut();

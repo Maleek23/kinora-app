@@ -102,6 +102,26 @@ export async function ensureFilmTable(params: LabParams, signal?: AbortSignal): 
   await bakeLutAsync(params, null, 2, { signal });
 }
 
+/**
+ * ensureFilmTable with a bound, for callers that must not hang (exports).
+ * The pre-warm is an optimisation only: the synchronous bakes build a missing
+ * table inline (bakeLut's prepareLook), so proceeding without it costs time,
+ * not correctness. The queue above recovers only through worker.onerror —
+ * a worker that never answers and never errors (a module worker whose load
+ * failed silently, as WebKit does for some bad worker URLs) would leave the
+ * await pending forever and the export button stuck at 0% with no error.
+ * After the bound, proceed and let the bakes do the work on this thread.
+ */
+export async function ensureFilmTableBounded(params: LabParams, ms = 2500, signal?: AbortSignal): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      ensureFilmTable(params, signal),
+      new Promise<void>(res => { timer = setTimeout(res, ms); }),
+    ]);
+  } finally { if (timer) clearTimeout(timer); }
+}
+
 /** A small photo (RGBA) through a look's colour, rendered in the worker. Low priority. */
 export async function lookPixelsAsync(px: { data: Uint8ClampedArray; width: number; height: number }, params: LabParams,
   custom: CustomLut | null, size: number, signal?: AbortSignal): Promise<Uint8ClampedArray> {
