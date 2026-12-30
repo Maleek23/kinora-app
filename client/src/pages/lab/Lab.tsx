@@ -21,7 +21,7 @@ import { copyEdit, pastePatch, readCopiedEdit } from "@/lib/lab/batch";
 import { histPath, readHistogram, type Histogram } from "@/lib/lab/histogram";
 import { exportVideo, isVideo, onEachFrame, probeVideoExport, probeVideoColor, maxEdgeFor, HDR_VIDEO_NOTE, type VideoChoice } from "@/lib/lab/video";
 import { FORMAT_INFO, exportPhoto, exportSize, fileSuffix, isIOS, loadPhotoChoice, type PhotoChoice } from "@/lib/lab/photoexport";
-import { deliverFile, deliveryStatusText, type FinishedDelivery } from "@/lib/lab/deliver";
+import { deliverFile, deliveryStatusText, isPreparedDelivery, prepareDelivery, type DeliverDeps, type FinishedDelivery, type PreparedDelivery } from "@/lib/lab/deliver";
 import { useAuth } from "@/hooks/use-auth";
 import { TIER_CONFIG, lutGate, normalizeTier, photoGate, videoGate } from "@shared/tiers";
 import { ExportGateError, countLut, lutsUsed } from "@/lib/exportGate";
@@ -112,7 +112,11 @@ async function decode(blob: Blob, max: number, raw = false, onFull?: (w: number,
 
 type HostSave = (data: Blob, filename: string) => Promise<void>;
 /** fit: export within the free tier instead of asking for a plan (the export sheet's "free" button). */
-type ExportOpts = { photo?: PhotoChoice; video?: VideoChoice; fit?: boolean };
+type ExportOpts = { photo?: PhotoChoice; video?: VideoChoice; fit?: boolean;
+  /** Deliver in this call instead of holding the render for a Save / Share tap
+   *  (the More-options sheet keeps its one-tap behaviour; the Export screen's
+   *  two-step flow leaves this off). */
+  deliverNow?: boolean };
 
 /** Embedded hosts (e.g. a sandboxed preview) can supply their own save; otherwise use a normal browser download. */
 function download(data: Blob, filename: string) {
@@ -1116,18 +1120,31 @@ function Editor({ item, onSave, onClose, applyLookId, applyCode, onApplied, open
     // actually happened to the file, so the UI never claims "Saved" for a
     // dismissed share sheet or a download the user didn't ask for.
     const stats = `${res.width} × ${res.height} · ${(res.blob.size / 1e6).toFixed(1)} MB`;
-    const outcome = await deliverFile({
+    // download() routes through the native save bridge when one is installed.
+    // The bridge exists only inside the app (installNativeSave), where writing
+    // to Photos needs no tap — so in the app delivery fires immediately,
+    // exactly as it always has.
+    const host = (window as unknown as { chromaLabSave?: HostSave }).chromaLabSave;
+    const deps: DeliverDeps = {
       canShare: () => !!navigator.canShare?.({ files: [file] }),
       share: async () => { await navigator.share({ files: [file], title: name }); },
       fallback: async () => {
-        // download() routes through the native save bridge when one is installed
-        const host = (window as unknown as { chromaLabSave?: HostSave }).chromaLabSave;
         await download(res.blob, file.name);
         return host ? "native-saved" : "downloaded";
       },
-    });
-    const delivery: FinishedDelivery = { outcome, stats };
-    return delivery;
+    };
+    if (host || opts.deliverNow) {
+      const outcome = await deliverFile(deps);
+      const delivery: FinishedDelivery = { outcome, stats };
+      return delivery;
+    }
+    // On the web, hold the render for a second tap: iOS only honours
+    // navigator.share() inside a tap's user-activation window, and the render
+    // above (seconds, longer with a dead colour worker) has long spent the
+    // Export tap's window — sharing from here rejects and the download
+    // fallback vanishes inside in-app webviews. The caller presents a
+    // Save / Share button whose own tap calls deliver() with fresh activation.
+    return prepareDelivery(deps, stats);
   };
 
   // Before/after export (the "Before / After" section of the export sheet)
@@ -2038,7 +2055,7 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
   onRecipe: (name: string) => void;
   srcFull: { w: number; h: number }; crop: [number, number, number, number];
   onKinora: (name: string) => Promise<unknown> | void;
-  onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts?: ExportOpts) => Promise<string | FinishedDelivery | void> | void;
+  onExport: (t: ExportTarget, name: string, onProgress?: (f: number) => void, opts?: ExportOpts) => Promise<string | FinishedDelivery | PreparedDelivery | void> | void;
   onLogExport: (spaceId: string, size: number, name: string, onProgress?: (f: number) => void, project?: ResolveProject) => Promise<string | void> | void;
   onClose: () => void;
 }) {
@@ -2087,8 +2104,12 @@ function ExportSheet({ video, defaultName, onExport, onLogExport, onKinora, onRe
               setBusy(t.id); setStatus(null); setProgress(0);
               const label = t.id === "photo" ? photoLabel : t.label;
               try {
-                const note = await onExport(t, name, setProgress, { photo: photoChoice, video: videoChoice });
-                if (note && typeof note === "object") {
+                const note = await onExport(t, name, setProgress, { photo: photoChoice, video: videoChoice, deliverNow: true });
+                if (isPreparedDelivery(note)) {
+                  // Unreachable with deliverNow above; deliver rather than strand the render.
+                  const d = await note.deliver();
+                  setStatus(d.outcome === "cancelled" ? `${label} not saved — export cancelled.` : `${label} ready: ${deliveryStatusText(d.outcome, d.stats, { ios: isIOS() })}.`);
+                } else if (note && typeof note === "object") {
                   // A finished photo reports its delivery outcome, not a blanket "ready"
                   setStatus(note.outcome === "cancelled" ? `${label} not saved — export cancelled.` : `${label} ready: ${deliveryStatusText(note.outcome, note.stats, { ios: isIOS() })}.`);
                 } else setStatus(note ? `${label} ready: ${note}.` : `${label} ready.`);

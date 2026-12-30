@@ -17,6 +17,15 @@
  * "Saved" may only be claimed for the verified endings: native-saved and
  * shared (see deliveryVerified). A cancelled sheet is never dressed up as a
  * download the user didn't ask for.
+ *
+ * Delivery is two-step on the web (see prepareDelivery): iOS only honours
+ * navigator.share() inside the user-activation window of a tap, and a photo
+ * render takes seconds — by the time a one-step export reaches share(), the
+ * activation has expired, share() rejects, and the silent download fallback
+ * is swallowed by in-app webviews. So the web flow renders first, holds the
+ * file in a ready state, and delivers from the Save / Share button's own tap.
+ * Inside the app the save bridge needs no activation, so delivery there still
+ * fires immediately after the render.
  */
 
 export type DeliveryOutcome = "native-saved" | "shared" | "downloaded" | "cancelled" | "failed";
@@ -68,6 +77,95 @@ export async function deliverFile(deps: DeliverDeps): Promise<Exclude<DeliveryOu
 /** The endings where claiming "Saved" is honest: the file's arrival is verified. */
 export function deliveryVerified(outcome: DeliveryOutcome): boolean {
   return outcome === "native-saved" || outcome === "shared";
+}
+
+/**
+ * A rendered photo held for its delivery tap. Preparing one attempts NO
+ * delivery — the share sheet and the download only run when deliver() is
+ * called from a fresh tap, inside iOS's user-activation window. deliver()
+ * may be called again after a cancel: the rendered file is retained, so a
+ * dismissed sheet never strands the render.
+ */
+export interface PreparedDelivery {
+  kind: "prepared";
+  /** "4050 × 5400 · 76.3 MB" — the render, stated without a delivery claim. */
+  stats: string;
+  /** Deliver the held file now. Safe to retry after a "cancelled" outcome. */
+  deliver: () => Promise<FinishedDelivery>;
+}
+
+export function isPreparedDelivery(x: unknown): x is PreparedDelivery {
+  return !!x && typeof x === "object"
+    && (x as { kind?: unknown }).kind === "prepared"
+    && typeof (x as PreparedDelivery).deliver === "function";
+}
+
+/** Hold a rendered file for a later delivery tap; nothing is shared or downloaded yet. */
+export function prepareDelivery(deps: DeliverDeps, stats: string): PreparedDelivery {
+  return {
+    kind: "prepared",
+    stats,
+    deliver: async () => ({ outcome: await deliverFile(deps), stats }),
+  };
+}
+
+/** The ready state's status line: the render is stated, the save is not claimed. */
+export function deliveryReadyText(stats: string): string {
+  return `Ready: ${stats} — not saved yet.`;
+}
+
+export type PhotoSessionState = "empty" | "ready" | "delivering" | "done";
+
+/**
+ * The two-step export's state machine, kept pure so it can be pinned by
+ * tests: attach a fresh render → "ready" (nothing delivered); deliver() from
+ * the Save / Share tap → the outcome decides: a verified or downloaded
+ * ending is "done" and the render is released, a cancelled sheet returns to
+ * "ready" with the file retained for another tap, and a hard failure also
+ * returns to "ready" (the error surfaces through the caller's status line).
+ */
+export interface PhotoExportSession {
+  readonly state: PhotoSessionState;
+  readonly prepared: PreparedDelivery | null;
+  readonly last: FinishedDelivery | null;
+  /** Hold a freshly rendered photo. Replaces any undelivered render. */
+  attach: (p: PreparedDelivery) => void;
+  /** Deliver the held photo from a fresh tap. */
+  deliver: () => Promise<FinishedDelivery>;
+  /** Drop the held photo (the edit or export choices changed under it). */
+  clear: () => void;
+}
+
+export function createPhotoExportSession(): PhotoExportSession {
+  let state: PhotoSessionState = "empty";
+  let prepared: PreparedDelivery | null = null;
+  let last: FinishedDelivery | null = null;
+  return {
+    get state() { return state; },
+    get prepared() { return prepared; },
+    get last() { return last; },
+    attach(p) { prepared = p; last = null; state = "ready"; },
+    async deliver() {
+      if (!prepared || state === "delivering") throw new Error("No rendered photo is waiting to be saved.");
+      const p = prepared;
+      state = "delivering";
+      try {
+        const d = await p.deliver();
+        last = d;
+        if (d.outcome === "cancelled") {
+          state = "ready"; // the file is retained — the Save / Share tap can be repeated
+        } else {
+          state = "done";
+          prepared = null;
+        }
+        return d;
+      } catch (e) {
+        state = "ready";
+        throw e;
+      }
+    },
+    clear() { prepared = null; last = null; state = "empty"; },
+  };
 }
 
 /** The status line for a finished photo: render stats plus the verb that happened. */

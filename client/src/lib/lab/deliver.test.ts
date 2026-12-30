@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliverFile, deliveryStatusText, deliveryVerified, isAbortError, type DeliverDeps } from "./deliver";
+import { createPhotoExportSession, deliverFile, deliveryReadyText, deliveryStatusText, deliveryVerified, isAbortError, isPreparedDelivery, prepareDelivery, type DeliverDeps } from "./deliver";
 
 const abortError = () => { const e = new Error("cancelled"); e.name = "AbortError"; return e; };
 
@@ -88,4 +88,95 @@ test("the status verb matches what actually happened", () => {
   const cancelled = deliveryStatusText("cancelled", stats);
   assert.equal(cancelled, "Not saved — export cancelled.");
   assert.ok(!cancelled.includes("Saved:"), "a cancel never reads as a save");
+});
+
+/* Two-step delivery: the render is held, the Save / Share tap delivers. */
+
+const STATS = "4050 × 5400 · 76.3 MB";
+
+test("preparing a delivery attempts nothing — no share, no download", () => {
+  const { d, calls } = deps();
+  const p = prepareDelivery(d, STATS);
+  assert.equal(p.kind, "prepared");
+  assert.equal(p.stats, STATS);
+  assert.equal(calls.share, 0, "the render step must not share: iOS activation is already spent");
+  assert.equal(calls.fallback, 0, "the render step must not download either");
+  assert.ok(isPreparedDelivery(p));
+  assert.ok(!isPreparedDelivery({ outcome: "shared", stats: STATS }));
+  assert.ok(!isPreparedDelivery(null));
+});
+
+test("session: a render lands in ready, and the Save / Share tap shares it", async () => {
+  const { d, calls } = deps();
+  const s = createPhotoExportSession();
+  assert.equal(s.state, "empty");
+  s.attach(prepareDelivery(d, STATS));
+  assert.equal(s.state, "ready");
+  assert.equal(calls.share, 0, "still nothing delivered before the tap");
+  const done = await s.deliver();
+  assert.equal(done.outcome, "shared");
+  assert.equal(done.stats, STATS);
+  assert.equal(calls.share, 1);
+  assert.equal(calls.fallback, 0);
+  assert.equal(s.state, "done");
+  assert.equal(s.prepared, null, "a delivered render is released");
+  assert.equal(s.last?.outcome, "shared");
+});
+
+test("session: a cancelled share returns to ready with the file retained — and a retry shares", async () => {
+  let attempts = 0;
+  const { d, calls } = deps({
+    share: async () => { attempts++; if (attempts === 1) throw abortError(); },
+  });
+  const s = createPhotoExportSession();
+  s.attach(prepareDelivery(d, STATS));
+  const first = await s.deliver();
+  assert.equal(first.outcome, "cancelled");
+  assert.equal(s.state, "ready", "a cancel must not strand the rendered file");
+  assert.ok(s.prepared, "the render is still held after a cancel");
+  assert.equal(calls.fallback, 0, "a cancel never falls back to a download");
+  const second = await s.deliver();
+  assert.equal(second.outcome, "shared");
+  assert.equal(attempts, 2, "the retry calls share again on the same render");
+  assert.equal(s.state, "done");
+});
+
+test("session: the download fallback is the outcome, labelled for Files on iOS", async () => {
+  const { d, calls } = deps({ canShare: () => false });
+  const s = createPhotoExportSession();
+  s.attach(prepareDelivery(d, STATS));
+  const done = await s.deliver();
+  assert.equal(done.outcome, "downloaded");
+  assert.equal(calls.fallback, 1);
+  assert.equal(s.state, "done");
+  assert.equal(
+    deliveryStatusText(done.outcome, done.stats, { ios: true }),
+    "4050 × 5400 · 76.3 MB · Downloaded to Files › Downloads",
+  );
+});
+
+test("session: a hard delivery failure returns to ready and propagates", async () => {
+  const { d } = deps({ canShare: () => false, fallback: async () => { throw new Error("Photos unavailable"); } });
+  const s = createPhotoExportSession();
+  s.attach(prepareDelivery(d, STATS));
+  await assert.rejects(() => s.deliver(), /Photos unavailable/);
+  assert.equal(s.state, "ready", "the render survives a failed delivery attempt");
+  assert.ok(s.prepared);
+});
+
+test("session: clear drops the held render; delivering with none held is an error", async () => {
+  const { d } = deps();
+  const s = createPhotoExportSession();
+  await assert.rejects(() => s.deliver(), /No rendered photo/);
+  s.attach(prepareDelivery(d, STATS));
+  s.clear();
+  assert.equal(s.state, "empty");
+  assert.equal(s.prepared, null);
+  await assert.rejects(() => s.deliver(), /No rendered photo/);
+});
+
+test("the ready line states the render and claims no save", () => {
+  const ready = deliveryReadyText(STATS);
+  assert.equal(ready, "Ready: 4050 × 5400 · 76.3 MB — not saved yet.");
+  assert.ok(!ready.includes("Saved:"), "ready is not a save");
 });

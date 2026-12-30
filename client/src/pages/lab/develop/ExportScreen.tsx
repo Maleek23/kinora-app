@@ -8,7 +8,7 @@ import { isGate, lutsUsed } from "@/lib/exportGate";
 import { EDITOR_TARGETS } from "@shared/resolve-workflows";
 import { cropRect, type CustomLut, type LabParams } from "@/lib/lab/pipeline";
 import { exportSize, isIOS, loadPhotoChoice, oversizeWarning, savePhotoChoice, type PhotoChoice, type SizeId } from "@/lib/lab/photoexport";
-import { deliveryStatusText, deliveryVerified, type FinishedDelivery } from "@/lib/lab/deliver";
+import { createPhotoExportSession, deliveryReadyText, deliveryStatusText, deliveryVerified, isPreparedDelivery, type FinishedDelivery, type PreparedDelivery } from "@/lib/lab/deliver";
 import { isNativeApp } from "@/lib/native/platform";
 import { LOG_SPACES, lastLogSpace, type ResolveProject } from "@/lib/lab/logexport";
 import { type SourcePixels } from "./thumbs";
@@ -38,7 +38,7 @@ export function ExportScreen({
   thumbSrc: SourcePixels | null;
   onLut: (size: number, format: LutFormat) => Promise<string | void> | void;
   onLog: (spaceId: string, size: number, onProgress: (f: number) => void, project: ResolveProject) => Promise<string | void> | void;
-  onFinished: (onProgress: (f: number) => void, o?: { fit?: boolean }) => Promise<string | FinishedDelivery | void> | void;
+  onFinished: (onProgress: (f: number) => void, o?: { fit?: boolean }) => Promise<string | FinishedDelivery | PreparedDelivery | void> | void;
   onMore: () => void;
   onClose: () => void;
   /** Open the look card (before/after with a link that opens this look) to share. */
@@ -66,13 +66,24 @@ export function ExportScreen({
   // verified: the file's arrival is confirmed (a native save or a completed
   // share) — only then may the button claim "✓ Exported".
   const [status, setStatus] = useState<{ ok: boolean; verified?: boolean; text: string } | null>(null);
+  // Two-step photo delivery: on the web a finished render is held here until
+  // the Save / Share button's own tap delivers it (iOS only honours
+  // navigator.share() inside a tap's activation window, which the render has
+  // already spent). In the app, onFinished delivers immediately and this
+  // session stays empty.
+  const [session] = useState(() => createPhotoExportSession());
+  const [, setSessionTick] = useState(0);
+  const syncSession = () => setSessionTick(n => n + 1);
+  const heldRender = session.state === "ready" || session.state === "delivering" ? session.prepared : null;
+  const delivering = session.state === "delivering";
+  const dropHeldRender = () => { if (session.state !== "empty") { session.clear(); syncSession(); } };
   const [shake, setShake] = useState(0);
   const [flash, setFlash] = useState(0);
   const target = TARGETS[t];
   const finished = target.id === "photo";
   // Finished photos: size and format, shared with the More options sheet (same saved choice)
   const [photo, setPhoto] = useState<PhotoChoice>(() => loadPhotoChoice());
-  const setPhotoChoice = (p: Partial<PhotoChoice>) => setPhoto(c => { const n = { ...c, ...p }; savePhotoChoice(n); return n; });
+  const setPhotoChoice = (p: Partial<PhotoChoice>) => { dropHeldRender(); setPhoto(c => { const n = { ...c, ...p }; savePhotoChoice(n); return n; }); };
   const outPx = fullSize.w ? exportSize(fullSize.w, fullSize.h, cropRect(params, fullSize.w, fullSize.h), photo.size) : null;
   const photoWarning = !video && outPx ? oversizeWarning(photo, outPx.width, outPx.height) : null;
   const can65 = canUseGridSize(tier, 65);
@@ -85,7 +96,7 @@ export function ExportScreen({
     const k = Math.max(0, Math.min(TARGETS.length - 1, i));
     if (k === t) return;
     const nt = TARGETS[k];
-    setT(k); setStatus(null); setFlash(f => f + 1);
+    setT(k); setStatus(null); setFlash(f => f + 1); dropHeldRender();
     if (nt.log === true) setFoot("log"); else if (nt.log === false) setFoot("normal");
     haptic(5);
   };
@@ -97,13 +108,19 @@ export function ExportScreen({
 
   // free: export within the free tier (the pay-at-export sheet's second button)
   const run = async (free = false) => {
-    setBusy(true); setStatus(null); setProgress(0); setGate(null);
+    setBusy(true); setStatus(null); setProgress(0); setGate(null); dropHeldRender();
     try {
-      let note: string | FinishedDelivery | void;
+      let note: string | FinishedDelivery | PreparedDelivery | void;
       if (job.kind === "finished") note = await onFinished(setProgress, { fit: free });
       else if (job.kind === "lut") note = free ? await onLut(job.format === "xmp" ? 32 : 33, job.format === "xmp" ? "xmp" : "cube") : await onLut(job.size, job.format);
       else note = await onLog(job.spaceId, job.size, setProgress, job.project);
-      if (note && typeof note === "object") {
+      if (isPreparedDelivery(note)) {
+        // Web photo flow: the render is done and held — no share, no download
+        // has been attempted. The primary button becomes Save / Share, whose
+        // own tap delivers with fresh user activation.
+        session.attach(note); syncSession();
+        setStatus({ ok: true, text: deliveryReadyText(note.stats) });
+      } else if (note && typeof note === "object") {
         // A finished photo reports how it actually left the device; the verb
         // (and the ✓) follow the verified outcome, never a blanket "Saved".
         const ok = note.outcome !== "cancelled";
@@ -117,6 +134,21 @@ export function ExportScreen({
       if (isGate(e)) { setGate(e.gate); haptic("select"); }
       else setStatus({ ok: false, text: (e as Error).message || "Export failed. Try again." });
     } finally { setBusy(false); }
+  };
+
+  // The Save / Share tap: deliver the held render now, inside this tap's
+  // activation window. A cancelled sheet returns the session to "ready", so
+  // the same button can be tapped again — the render is never stranded.
+  const deliverHeld = async () => {
+    const attempt = session.deliver();
+    syncSession();
+    try {
+      const d = await attempt;
+      setStatus({ ok: d.outcome !== "cancelled", verified: deliveryVerified(d.outcome), text: deliveryStatusText(d.outcome, d.stats, { ios: isIOS() }) });
+      if (d.outcome !== "cancelled") haptic([8, 50, 14]);
+    } catch (e) {
+      setStatus({ ok: false, text: (e as Error).message || "Export failed. Try again." });
+    } finally { syncSession(); }
   };
 
   // LCD readout
@@ -216,9 +248,11 @@ export function ExportScreen({
           {photoWarning && <p className="dk-fine">{photoWarning}</p>}
         </>}
 
-        <button type="button" className={`dk-btn-amber dk-ex-go${busy ? " is-busy" : ""}`} onClick={() => run()} disabled={busy} data-testid="export-go"
+        <button type="button" className={`dk-btn-amber dk-ex-go${busy || delivering ? " is-busy" : ""}`} onClick={heldRender ? deliverHeld : () => run()} disabled={busy || delivering} data-testid="export-go"
           style={{ "--p": `${Math.round(progress * 100)}%` } as React.CSSProperties}>
-          {status?.ok && status.verified && !busy ? <><Check aria-hidden /> Exported</> : buttonText}
+          {heldRender
+            ? (delivering ? "Opening…" : "Save / Share photo")
+            : status?.ok && status.verified && !busy ? <><Check aria-hidden /> Exported</> : buttonText}
         </button>
         {status && <p className={`dk-ex-status${status.ok ? "" : " is-err"}`} role="status">{status.text}</p>}
         {finished && !busy && (
